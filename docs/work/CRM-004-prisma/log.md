@@ -93,3 +93,73 @@
 - Блокуючих питань до користувача немає.
 
 **Наступний крок:** @database-engineer — кроки 1–6 плану `design.md` §7: залежності з точними версіями, конфіги + env/guard, схема та міграція `init`, сид, PrismaService/PrismaModule, тестова інфраструктура та інтеграційні тести S1–S3.
+
+## [CRM-004] [@database-engineer] [DONE] — 2026-12-12 22:40
+
+**Що зроблено (кроки 1–6 design.md §7):**
+- Залежності з точними версіями: `@prisma/client`/`@prisma/adapter-pg`/`prisma` = 7.10.1, `pg`/`@types/pg` = 8.23.1, `tsx` = 4.23.15; `onlyBuiltDependencies: [@prisma/engines, prisma]`. `prisma init` не запускався.
+- `DATABASE_URL` → експортований `postgresUrl` (`postgresql://`/`postgres://` з хостом, повідомлення без значення); guard `resolveTestDatabaseUrl` (є / URL / `_test`).
+- `prisma.config.ts` (`process.loadEnvFile`, без dotenv, URL опційний), `prisma.test.config.ts` (guarded URL); `src/generated/` у `.gitignore` і `ignorePatterns` oxlint; скрипти `postinstall`, `build`, `lint` (+`prisma/`), `db:*` в `apps/api` і корені, `db:setup`.
+- Схема за §3 (citext через `postgresqlExtensions`, enum `membership_role` без default, `UNIQUE(workspace_id, user_id)`, індекс `user_id`, FK ON DELETE CASCADE, UUID `gen_random_uuid()`, `timestamptz(3)`); міграція `20261212223452_init` створена `migrate dev` на порожній `crm`, переглянута: лише CREATE EXTENSION/TYPE/TABLE/INDEX + 2 FK, жодних DROP.
+- Сид: `prisma/seed-data.ts` (константи UUID, `assertSeedAllowed`, `runSeed` — upsert в одній транзакції, без delete, `passwordHash: null`), `prisma/seed.ts` (exit 1 при помилці / production); `src/common/normalize-email.ts`.
+- `PrismaService` (адаптер PrismaPg, `connectionTimeoutMillis: 5000`, лінивий, `onModuleDestroy → $disconnect`) + `@Global() PrismaModule` — **в AppModule ще не імпортовано** (крок 7).
+- Тестова інфраструктура: `setup-test-env.ts` (DATABASE_URL := TEST_DATABASE_URL, NODE_ENV=test), `global-setup.ts` (guard + `migrate deploy --config prisma.test.config.ts`), `db.ts` (`createTestPrisma`, `resetDatabase` з перевіркою `current_database()`, `sqlState`, `caught`, `sleep`); `vitest.config.e2e.ts` (int+e2e, `fileParallelism: false`, `hookTimeout: 30000`).
+
+**AC → тест:**
+| AC | Тест |
+| --- | --- |
+| AC1.1–1.5, 1.7–1.22 | `apps/api/test/integration/schema.int-spec.ts` (raw SQL → SQLSTATE 23502/23505/22P02/23503; Prisma P2002/P2003) |
+| AC1.6 | `apps/api/src/common/normalize-email.spec.ts` |
+| AC1.23 | `apps/api/test/integration/seed.int-spec.ts` (фільтр за воркспейсом 2/4 + індекс з провідною `workspace_id` у `pg_indexes`) |
+| AC2.1, 2.6 | `apps/api/test/integration/migrations.int-spec.ts` (таблиці, enum, citext, індекси, FK CASCADE, PG ≥ 16) |
+| AC2.2–2.3 | там само (повторний `migrate deploy` через CLI: exit 0, «No pending migrations», знімок `_prisma_migrations` і кількостей незмінний) |
+| AC2.4 | `git ls-files apps/api/prisma/migrations` — міграція закомічена |
+| AC2.5 | `pnpm db:drift` → «No difference detected», exit 0 |
+| AC2.7 | вручну: `rm -rf apps/api/src/generated apps/api/dist && pnpm install --frozen-lockfile && pnpm typecheck && pnpm build` ✅ |
+| AC3.1–3.8, AC3.10 | `seed.int-spec.ts` (склад, ×3 ідемпотентність, фіксовані ID = константи, відновлення канону, zoe лишається, атомарність через конфліктний `BOB@acme.test`, 1 owner/воркспейс, passwordHash null) |
+| AC3.9 | `apps/api/test/unit/seed-guard.spec.ts` (U) + `seed.int-spec.ts` (`tsx prisma/seed.ts` з `NODE_ENV=production` → exit ≠ 0, stderr містить production, 0 рядків) |
+| AC4.11 (частина) | `apps/api/src/prisma/prisma.service.spec.ts` (лінивий конструктор, `$disconnect` 1 раз) |
+| AC5.1 | `setup-test-env.ts`; e2e-тест `current_database()` через AppModule — крок 8 (@backend-developer) |
+| AC5.3, 5.4, 7.4 | `apps/api/test/support/test-database.spec.ts`; + вручну: `pnpm test:e2e` з `TEST_DATABASE_URL=…/crm` і з порожньою — відмова на старті |
+| AC5.5 | `pnpm test:e2e` двічі поспіль + `vitest run -c vitest.config.e2e.ts test/integration/seed.int-spec.ts` окремо ✅ |
+| AC5.6 | `global-setup.ts` (`migrate deploy` на старті) |
+| AC7.1–7.3, 7.5 | `apps/api/src/config/env.schema.spec.ts` |
+
+**Артефакти:**
+- `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/20261212223452_init/migration.sql`, `migration_lock.toml`
+- `apps/api/prisma/seed-data.ts`, `apps/api/prisma/seed.ts`
+- `apps/api/prisma.config.ts`, `apps/api/prisma.test.config.ts`
+- `apps/api/src/config/env.schema.ts` (+spec), `apps/api/src/common/normalize-email.ts` (+spec)
+- `apps/api/src/prisma/prisma.service.ts` (+spec), `apps/api/src/prisma/prisma.module.ts`
+- `apps/api/test/support/{test-database,load-env-files,prisma-cli,setup-test-env,global-setup,db}.ts`, `test/support/test-database.spec.ts`, `test/unit/seed-guard.spec.ts`
+- `apps/api/test/integration/{schema,migrations,seed}.int-spec.ts`, `apps/api/vitest.config.e2e.ts`
+- `package.json`, `apps/api/package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.gitignore`, `apps/api/.oxlintrc.json`
+- Коміти: 64cebf4, b0b6015, 3755bbb, 570e3b2, bcee669, 0db8a9d (не запушено)
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm install --frozen-lockfile && pnpm check` | ✅ pass (build, typecheck, lint, test 5 файлів/35 тестів, test:e2e 4 файли/37 тестів) |
+| `pnpm db:migrate:dev --name init` (dev `crm`, порожня) | ✅ створено й застосовано `20261212223452_init` |
+| `pnpm db:migrate` (dev) | ✅ «No pending migrations to apply.», exit 0 |
+| `pnpm db:seed` ×2 | ✅ обидва рази exit 0; після кожного `ws=2 users=5 memberships=6` |
+| `NODE_ENV=production prisma db seed` | ✅ exit 1 («Refusing to seed: NODE_ENV=production») |
+| `pnpm db:test:migrate` ×2 | ✅ 1-й applied, 2-й «No pending migrations to apply.» |
+| `pnpm db:drift` | ✅ «No difference detected.», exit 0 |
+| `pnpm test:e2e` ×2 + один int-файл окремо | ✅ 37/37, 37/37, 9/9 |
+| Знімок dev-БД `crm` (кількості + `_prisma_migrations`) до/після `pnpm test && pnpm test:e2e` | ✅ ідентичний (md5) |
+| Чистий checkout клієнта (AC2.7) | ✅ typecheck і build без ручного generate |
+
+**Відхилення від design.md (мінімальні):**
+- Додано два допоміжні файли, яких немає в §1: `test/support/load-env-files.ts` (спільний пошук `.env` для setup/global-setup) і `test/support/prisma-cli.ts` (`runPrismaCli`/`runTsx`/`migrateTestDatabase` через `execFileSync(process.execPath, …)` — повторно використовується global-setup, AC2.2 і AC3.9). Причина — не дублювати код запуску CLI у трьох місцях.
+- `test/support/db.ts` має ще `caught()` і `sleep()` (утиліти тестів).
+- У `migration.sql` немає `CREATE SCHEMA IF NOT EXISTS "public"` (очікувалось у §3): Prisma його не генерує, коли схема `public` уже існує. На PG16/17 `public` є за замовчуванням, дрейфу немає.
+- `PrismaService(ConfigService<Env, true>)`: у тестах конфіг створюється як `new ConfigService<Env, true>({ DATABASE_URL })` (без явних generic-ів `tsc` не приймає `createTestPrisma` з §7).
+
+**Відкриті питання / ризики:**
+- `migrate dev` використовує shadow-БД → користувач `crm` має мати право CREATEDB (локально є; у compose `POSTGRES_USER` — суперюзер).
+- `pnpm install` і далі пише «Ignored build scripts: @scarf/scarf, esbuild» — було й до тікета, на роботу не впливає.
+- `prisma.config.ts`/`prisma.test.config.ts` не лінтуються (lint охоплює `src/ test/ prisma/`, як у дизайні); typecheck їх покриває.
+- Dev-БД `crm` зараз мігрована й засіяна (2/5/6).
+
+**Наступний крок:** @backend-developer — кроки 7–8: імпортувати `PrismaModule` в `AppModule` (`app.e2e-spec.ts` вже працює з тестовою БД через setupFiles), `ReadinessService` + `GET /ready` + Swagger, `test/ready.e2e-spec.ts` (AC4.1–4.11, AC5.1) і доповнення `app.e2e-spec.ts` (AC1.24, 4.8–4.10). Хелпери: `createTestPrisma()`, `resetDatabase()`, `sqlState()` з `test/support/db.ts`.
