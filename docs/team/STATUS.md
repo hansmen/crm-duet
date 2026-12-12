@@ -36,3 +36,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 19:52 | [CRM-001] [@tech-writer] [IN-PROGRESS] Оновлюю PROJECT_STATUS.md, README.md і BACKLOG.md за результатами CRM-001
 2026-12-12 19:53 | [CRM-001] [@tech-writer] [DONE] Оновлено PROJECT_STATUS.md, README.md (правило додавання залежностей), BACKLOG.md (CRM-001/CRM-009 done, нові CRM-010/CRM-011) → next: @orchestrator
 2026-12-12 19:53 | [CRM-001] [@orchestrator] [DONE] Тікет закрито: збірка відновлена (97ca76b), 5/5 перевірок зелені, нові CRM-010/011; handoff.md → next: user
+2026-12-12 21:53 | [CRM-001] [@orchestrator] [DONE] Створено PR #1 fix/CRM-001-missing-deps → main (включає CRM-000) → next: user (рев'ю й merge)
