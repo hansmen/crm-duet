@@ -19,11 +19,25 @@ This is a learning project and is not production-ready.
 
 ## Requirements
 
-- Node.js 22.12+ (required by `helmet` and `@nestjs/swagger`; Node.js 24.18.0 verified locally)
-- pnpm 10
+- Node.js 22.12+ (required by `helmet` and `@nestjs/swagger`; enforced via `engines` in `package.json`; CI uses Node.js 24)
+- pnpm — the exact version is pinned in `packageManager` in the root `package.json` (currently `pnpm@10.28.0`; `corepack enable` picks it up automatically)
 - Docker Desktop with Docker Compose
 
-Versions verified in this workspace: Node.js 24.18.0, pnpm 10.0.0, Docker 29.10.1.
+## Quick start
+
+Run from the repository root. The same commands work in bash (macOS/Linux) and PowerShell (in Windows PowerShell use `pnpm.cmd` instead of `pnpm` if script execution is restricted):
+
+```bash
+pnpm run setup      # creates .env from .env.example if missing, then pnpm install --frozen-lockfile
+pnpm infra:up       # docker compose up -d postgres redis mailpit
+pnpm dev            # start the API
+pnpm check          # build -> typecheck -> lint -> test -> test:e2e, stops at the first failure
+pnpm infra:down     # docker compose down (keeps volumes)
+```
+
+Use `pnpm run setup`, not `pnpm setup`: `pnpm setup` is a built-in pnpm command. On Windows, `scripts\setup.cmd` and `scripts\check.cmd` are thin wrappers around these scripts that also write logs to `.tmp\`.
+
+The step-by-step instructions below do the same thing manually.
 
 ## Local setup
 
@@ -103,7 +117,7 @@ The API loads `.env` (from the repository root) and validates it at startup; `DA
 
 ## Development checks
 
-Run from the repository root.
+Run all five checks at once with `pnpm check` (or `scripts\check.cmd` on Windows), or individually from the repository root.
 
 PowerShell:
 
@@ -124,6 +138,10 @@ pnpm test:e2e
 pnpm typecheck
 pnpm lint
 ```
+
+## Continuous integration
+
+GitHub Actions ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs on every pull request and on pushes to `main`: `pnpm install --frozen-lockfile`, then `build`, `typecheck`, `lint`, `test`, and `test:e2e` on Node.js 24. CI has no `.env` file; it provides test-only environment variables in the workflow (no real secrets).
 
 ## Adding dependencies
 
