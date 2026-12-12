@@ -11,7 +11,7 @@
 | CRM-012 | Режим автопілота: auto PR → CI → review → merge (ORCHESTRATION §7, скіл orchestrate) | docs | — | done | Запит користувача 2026-12-12 |
 | CRM-002 | Крос-платформні скрипти setup/check (замінити або доповнити `.cmd`) | tech | 2 | done | Користувачі macOS/Linux і CI |
 | CRM-003 | Мінімальний CI (GitHub Actions): install → build → typecheck → lint → test → test:e2e | tech | 2 | done | Після CRM-001. `build` і `typecheck` — обов'язкові ворота (`lint` не ловить відсутні модулі); `test:e2e` потребує env-змінних у CI (`DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`) |
-| CRM-004 | Prisma: підключення, перша міграція (users, workspaces, memberships), сид, `/ready` | feature | 4 | in-progress | |
+| CRM-004 | Prisma: підключення, перша міграція (users, workspaces, memberships), сид, `/ready` | feature | 4 | in-progress | Brief: `docs/work/CRM-004-prisma/brief.md`. Один PR; включає Postgres service у CI. Без CRUD-ендпойнтів, auth (CRM-005) і guard-ів (CRM-006). Exit check M4 (HTTP-операція із записом) закривається разом із CRM-005 |
 | CRM-005 | Автентифікація: register/login/refresh/logout, cookie, argon2, rate-limit | feature | 5 | todo | Спершу ADR про дизайн сесій |
 | CRM-006 | Воркспейси, ролі, guard членства, тести ізоляції | feature | 6 | todo | |
 | CRM-007 | Контакти та компанії: CRUD, фільтри, пагінація, soft delete | feature | 7 | todo | Перший CRM-зріз |
