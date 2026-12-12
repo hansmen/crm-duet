@@ -11,7 +11,7 @@ description: Головний диригент команди CRM Duet. Вико
 ## Крок 0. Прийом запиту
 1. Якщо запит — «наступне з бекло́гу», візьми першу задачу зі статусом `todo`/`ready` з `docs/team/BACKLOG.md`.
 2. Класифікуй: feature / bugfix / tech / spike / docs (див. таблицю маршрутів §2).
-3. Присвой ID (`CRM-NNN`, наступний вільний з BACKLOG.md), створи `docs/work/CRM-NNN-<slug>/log.md` і гілку `feature/CRM-NNN-<slug>` (або `fix/...`).
+3. Присвой ID (`CRM-NNN`, наступний вільний з BACKLOG.md), створи `docs/work/CRM-NNN-<slug>/log.md` і гілку від свіжого `main` (`git fetch --depth=50 origin main && git checkout -B main origin/main`) — `feature/CRM-NNN-<slug>` (або `fix/...`).
 4. Допиши в `docs/team/STATUS.md`: `<дата час> | [CRM-NNN] [@orchestrator] [IN-PROGRESS] Старт: <тип>, маршрут <агенти>` (формат — скіл `handoff`).
 5. Коротко скажи користувачу українською: тип, маршрут, перший агент.
 
@@ -40,16 +40,16 @@ description: Головний диригент команди CRM Duet. Вико
 - **GATE 1 (DoR)**: прочитай `spec.md`, пройдися чеклістом §4.
 - **GATE 2 (Design)**: є контракт, модель даних і план; рівноцінні варіанти винесено користувачу.
 - **GATE 3**: сам запусти `pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`.
-- **GATE 4**: у `*-review.md` немає `blocker`, у `qa-report.md` вердикт `pass`.
+- **GATE 4**: останній вердикт кожного рев'юера — `[APPROVED]`; немає відкритих `blocker`/`major`; у `qa-report.md` вердикт `pass`. `[CHANGES-REQUESTED]` з будь-якими знахідками = повернення автору.
 
 Цикл QA/review → developer — максимум 3 ітерації, потім ескалація користувачу.
 
 ## Завершення
 1. Онови статус у BACKLOG.md (через `tech-writer`).
 2. Напиши `docs/work/<ID>/handoff.md` — підсумковий хендоф тікета (шаблон нижче).
-3. Допиши `<дата час> | [CRM-NNN] [@orchestrator] [DONE] <підсумок> → next: user` у STATUS.md.
+3. Допиши `<дата час> | [CRM-NNN] [@orchestrator] [DONE] Роботу завершено, PR готується → next: CI/merge` у STATUS.md; статус у BACKLOG — `review` (не `done`).
 4. Закоміть зміни в гілці (Conventional Commits англійською, з `[CRM-NNN]` у заголовку).
-5. **Автопілот** (`docs/team/ORCHESTRATION.md` §7): push → PR через `gh api repos/hansmen/crm-duet/pulls` → review-коментарі агентів у PR → дочекатися зеленого CI → auto-merge (`gh api -X PUT .../pulls/N/merge -f merge_method=merge`) лише за умов §7 → рядок `[MERGED]` у STATUS.md → видалити remote-гілку → наступний тікет.
+5. **Автопілот** (`docs/team/ORCHESTRATION.md` §7): push → PR через `gh api repos/hansmen/crm-duet/pulls` → review-коментарі агентів у PR → дочекатися зеленого CI → auto-merge (`gh api -X PUT .../pulls/N/merge -f merge_method=merge`) лише за умов §7 → рядок `[MERGED]` у STATUS.md і статус `done` у BACKLOG (наступним комітом у main або в гілці наступного тікета) → видалити remote-гілку → наступний тікет.
 6. Звіт користувачу українською після кожного злиття: тікет, PR, перевірки, відкладені `major`/`minor`, наступний тікет. Зупиняйся лише на умовах зупинки з §7.
 
 ### Корисні команди (GraphQL недоступний — лише REST)

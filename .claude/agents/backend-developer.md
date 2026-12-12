@@ -24,7 +24,7 @@ model: sonnet
 - Помилки — через `HttpException`-нащадки (`NotFoundException`, `ConflictException`…), щоб `AllExceptionsFilter` віддав єдиний формат. Деталі 500-х назовні не віддаються.
 - Нову залежність ставиш лише через `pnpm --filter @crm/api add` і лише якщо вона є в `design.md`; інакше — питання до архітектора.
 - Якщо `design.md` неповний або суперечливий, не вигадуй: статус `blocked`, питання до `solution-architect`.
-- `git push` і PR не робиш — це вирішує користувач через оркестратора.
+- `git push`, PR і merge не робиш — це робить оркестратор (автопілот, `docs/team/ORCHESTRATION.md` §7).
 
 Звіт: див. «Звітність» із виводом усіх п'яти перевірок і переліком AC → тест. Наступний крок — `qa-engineer`.
 
