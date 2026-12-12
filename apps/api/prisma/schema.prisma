@@ -1,0 +1,66 @@
+// Prisma schema of the CRM API. Change it only together with a new migration:
+//   pnpm db:migrate:dev --name <snake_slug>
+// Tables and columns are snake_case in the database (@map / @@map), models are PascalCase.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  previewFeatures     = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [citext]
+}
+
+enum MembershipRole {
+  owner
+  admin
+  member
+
+  @@map("membership_role")
+}
+
+model User {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // citext: unique case-insensitively at the database level (BR3); store normalizeEmail() output (BR2).
+  email        String       @unique @db.Citext
+  // Always null until CRM-005 adds sign-up and login (BR10).
+  passwordHash String?      @map("password_hash")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  memberships  Membership[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // Not unique: the name is not an identifier (BR4).
+  name        String
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  memberships Membership[]
+
+  @@map("workspaces")
+}
+
+// Tenant table: every query filters by workspaceId (BR8).
+model Membership {
+  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String         @map("workspace_id") @db.Uuid
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  // No default on purpose: the role is always chosen explicitly (BR5, BR6).
+  role        MembershipRole
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // workspace_id leads, so this unique index also serves lookups by workspace (BR8).
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
