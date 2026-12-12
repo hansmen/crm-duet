@@ -72,3 +72,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 22:33 | [CRM-004] [@database-engineer] [IN-PROGRESS] Кроки 1–6 design.md §7: залежності Prisma 7.10.1, конфіги/env/guard, схема+міграція init, сид, PrismaService/Module, інтеграційні тести S1–S3
 2026-12-12 22:38 | [CRM-014] [@orchestrator] [DONE] Маршрут S/M/L (ORCHESTRATION §2, orchestrate, CLAUDE.md) + обов'язковий model із frontmatter для fallback-агентів → next: merge разом з PR CRM-004
 2026-12-12 22:40 | [CRM-004] [@database-engineer] [DONE] Prisma 7.10.1 + adapter-pg, схема/міграція init (citext, enum, cascade FK), ідемпотентний сид 2/5/6, PrismaService/Module, guard тестової БД, інтеграційні тести S1–S3; pnpm check зелений (35 unit + 37 int/e2e), db:drift без різниці → next: @backend-developer
+2026-12-12 22:40 | [CRM-004] [@backend-developer] [IN-PROGRESS] Кроки 7–8: PrismaModule в AppModule, GET /ready, Swagger-описи, e2e-тести
+2026-12-12 22:42 | [CRM-004] [@backend-developer] [DONE] PrismaModule в AppModule, GET /ready (ReadinessService, 2000 мс), Swagger; e2e AC4.1–4.11/5.1/1.24; pnpm check зелений (40 unit + 50 e2e), ручна перевірка curl ок → next: @devops-engineer

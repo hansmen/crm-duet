@@ -163,3 +163,45 @@
 - Dev-БД `crm` зараз мігрована й засіяна (2/5/6).
 
 **Наступний крок:** @backend-developer — кроки 7–8: імпортувати `PrismaModule` в `AppModule` (`app.e2e-spec.ts` вже працює з тестовою БД через setupFiles), `ReadinessService` + `GET /ready` + Swagger, `test/ready.e2e-spec.ts` (AC4.1–4.11, AC5.1) і доповнення `app.e2e-spec.ts` (AC1.24, 4.8–4.10). Хелпери: `createTestPrisma()`, `resetDatabase()`, `sqlState()` з `test/support/db.ts`.
+
+## [CRM-004] [@backend-developer] [DONE] — 2026-12-12 22:42
+
+**Що зроблено (кроки 7–8):**
+- `PrismaModule` імпортовано в `AppModule`.
+- `ReadinessService.check()`: `SELECT 1` через `Promise.race` з таймаутом 2000 мс (`READINESS_TIMEOUT_MS`), `clearTimeout` у `finally`, без кешу; будь-яка помилка/таймаут → `Logger.warn` (деталі лише в лог) + `ServiceUnavailableException('Database is not reachable')`.
+- `GET /ready` (version-neutral) у `HealthController`; Swagger для `/health` і `/ready` (200, 503), `@ApiTags('health')`.
+- Відхилень від design.md немає.
+
+**Артефакти:**
+- `apps/api/src/health/{readiness.service.ts,readiness.service.spec.ts,health.controller.ts,health.module.ts}`, `apps/api/src/app.module.ts`
+- `apps/api/test/ready.e2e-spec.ts` (новий), `apps/api/test/app.e2e-spec.ts` (доповнено)
+- Коміти: `feat(api): add /ready readiness endpoint backed by Prisma`, `test(api): e2e coverage for /ready and version-neutral health`
+
+**AC → тест:**
+| AC | Тест |
+| --- | --- |
+| AC4.1 | ready.e2e: 200, json, тіло рівно `{status:'ok'}` |
+| AC4.2–4.3 | ready.e2e: закритий порт (перевірка 5 полів, відсутність user/password/host/P2010/"Can't reach"/"at "); unit: нейтральне повідомлення + деталі в лозі |
+| AC4.4 | ready.e2e: TCP «чорна діра» → 503 < 3000 мс (реально ~2004 мс); unit з fake timers |
+| AC4.5 | ready.e2e: `spyOn($queryRaw).mockRejectedValueOnce` → 503, потім 200; unit |
+| AC4.6 | ready.e2e: app на закритий порт — init не падає, /health 200, /ready 503 |
+| AC4.7 | ready.e2e: `$queryRaw` мокнуто, /health 200, spy не викликано |
+| AC4.8–4.10 | app.e2e: /v1/ready, /v1/health, POST /ready → 404 у форматі фільтра; /docs-json має /health і /ready (200+503) |
+| AC4.11 | prisma.service.spec (DB-engineer); e2e завершується без hanging handles |
+| AC5.1 | ready.e2e: `current_database()` = ім'я з TEST_DATABASE_URL |
+| AC1.24 | app.e2e: /v1/users, /v1/workspaces, /v1/memberships → 404 |
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | ✅ |
+| `pnpm check` (build, typecheck, lint, test, test:e2e) | ✅ без попереджень; 40 unit (6 файлів) + 50 e2e/int (5 файлів) |
+| Ручна: `PORT=3100 node dist/main.js` | ✅ /ready 200 `{"status":"ok"}`, /health 200, /v1/ready 404 (формат фільтра) |
+| Ручна: DATABASE_URL на localhost:5999 | ✅ /ready 503 "Database is not reachable" (закритий порт — миттєво, 0.06 с; «чорна діра» ≤ 2 с покрита e2e), /health 200 |
+
+**Відкриті питання / ризики:**
+- Prisma сама пише в stderr «Raw query failed … Can't reach database server at host:port» при збої (лише серверний лог, клієнту не віддається; лог-рівень Prisma можна приглушити в CRM-0xx за потреби).
+- `.env` рядок 45 (`MAIL_FROM=CRM <no-reply@…>`) не source-иться в bash без лапок; dotenv/ConfigModule читає нормально — лише для `. .env` у shell. Для @devops-engineer.
+- Процеси `node dist/main.js` зупинено.
+
+**Наступний крок:** @devops-engineer — CI (postgres-сервіс, migrate/test) та readiness-проба (`/ready`) у compose/деплої.
