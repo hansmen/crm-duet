@@ -1,0 +1,37 @@
+import { INestApplication, StandardSchemaValidationPipe, VersioningType } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
+import type { Env } from './config/env.schema.js';
+
+/**
+ * Global HTTP setup shared by main.ts and the e2e tests,
+ * so tests exercise exactly the same pipeline as the real server.
+ */
+export function setupApp(app: INestApplication): void {
+  const config = app.get(ConfigService<Env, true>);
+
+  app.use(helmet());
+  app.use(cookieParser());
+  app.enableCors({
+    origin: config.get('CORS_ORIGIN', { infer: true }).split(',').map((o: string) => o.trim()),
+    credentials: true,
+  });
+
+  // Routes become /v1/...; /health and /ready are version-neutral.
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+
+  // Validates every @Body/@Query/@Param that declares a Zod schema.
+  app.useGlobalPipes(new StandardSchemaValidationPipe());
+  app.useGlobalFilters(new AllExceptionsFilter());
+  app.enableShutdownHooks();
+
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('CRM API')
+    .setVersion('1')
+    .addCookieAuth('access_token')
+    .build();
+  SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, swaggerConfig));
+}

@@ -1,0 +1,26 @@
+{
+  "name": "crm-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "pnpm --filter @crm/api start:dev",
+    "build": "pnpm --filter @crm/api build",
+    "start": "pnpm --filter @crm/api start",
+    "test": "pnpm --filter @crm/api test",
+    "test:e2e": "pnpm --filter @crm/api test:e2e",
+    "typecheck": "pnpm --filter @crm/api exec tsc --noEmit -p tsconfig.json",
+    "lint": "pnpm --filter @crm/api lint"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
