@@ -56,3 +56,9 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 22:12 | [CRM-002] [@code-reviewer] [IN-PROGRESS] Повторне рев'ю PR #2 (ітерація 1): diff 8ca5bb5..HEAD
 2026-12-12 22:13 | [CRM-002] [@code-reviewer] [APPROVED] Re-review PR #2 (ітерація 1): усі 9 знахідок виправлено, нові лише nit #10–#11; pnpm check зелений, CI на 1240494 зелений → next: @orchestrator
 2026-12-12 22:13 | [CRM-002] [@orchestrator] [DONE] Nit #10–#11 закрито; усі рев'юери [APPROVED], CI зелений → next: auto-merge PR #2
+2026-12-12 22:14 | [CRM-002] [@orchestrator] [MERGED] PR #2 злито в main (32af853), CI зелений, рев'ю [APPROVED] після 1 ітерації
+2026-12-12 22:14 | [CRM-003] [@orchestrator] [MERGED] PR #2 злито в main (32af853), CI зелений, рев'ю [APPROVED] після 1 ітерації
+2026-12-12 22:14 | [CRM-010] [@orchestrator] [MERGED] PR #2 злито в main (32af853), CI зелений, рев'ю [APPROVED] після 1 ітерації
+2026-12-12 22:14 | [CRM-011] [@orchestrator] [MERGED] PR #2 злито в main (32af853), CI зелений, рев'ю [APPROVED] після 1 ітерації
+2026-12-12 22:14 | [CRM-012] [@orchestrator] [MERGED] PR #2 злито в main (32af853), CI зелений, рев'ю [APPROVED] після 1 ітерації
+2026-12-12 22:14 | [CRM-004] [@orchestrator] [IN-PROGRESS] Старт: feature, маршрут @product-manager → @business-analyst → @solution-architect → @database-engineer → @backend-developer → @qa-engineer → @security-reviewer ∥ @code-reviewer → @devops-engineer → @tech-writer
