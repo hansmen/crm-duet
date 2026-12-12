@@ -25,3 +25,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 19:11 | [CRM-000] [@orchestrator] [BLOCKED] Push гілки claude/dev-team-setup — 403, немає доступу Claude GitHub App до hansmen/crm-duet → next: user
 2026-12-12 19:16 | [CRM-000] [@orchestrator] [DONE] Додано систему звітності: скіл handoff, STATUS.md, теги [тікет] [@агент] [СТАТУС] у всіх агентах → next: —
 2026-12-12 19:18 | [CRM-000] [@orchestrator] [DONE] Хендоф CRM-000 написано (docs/work/CRM-000-team-setup/handoff.md) → next: user (запуск CRM-001)
+2026-12-12 19:17 | [CRM-000] [@orchestrator] [DONE] Гілку claude/dev-team-setup запушено на GitHub (доступ надано) → next: user (запуск CRM-001)
