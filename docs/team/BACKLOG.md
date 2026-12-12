@@ -13,6 +13,7 @@
 | CRM-003 | Мінімальний CI (GitHub Actions): install → build → typecheck → lint → test → test:e2e | tech | 2 | done | Після CRM-001. `build` і `typecheck` — обов'язкові ворота (`lint` не ловить відсутні модулі); `test:e2e` потребує env-змінних у CI (`DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`) |
 | CRM-013 | Evidence: скріншоти API/Swagger/БД (скіл `evidence`, гілка `evidence`, посилання в PR) | tech | — | review | Запит користувача 2026-12-12; baseline у `evidence/baseline-main/` |
 | CRM-004 | Prisma: підключення, перша міграція (users, workspaces, memberships), сид, `/ready` | feature | 4 | in-progress | Brief: `docs/work/CRM-004-prisma/brief.md`. Один PR; включає Postgres service у CI. Без CRUD-ендпойнтів, auth (CRM-005) і guard-ів (CRM-006). Exit check M4 (HTTP-операція із записом) закривається разом із CRM-005 |
+| CRM-014 | Масштабований маршрут S/M/L і модель агентів із frontmatter | tech | — | review | Запит користувача 2026-12-12 |
 | CRM-005 | Автентифікація: register/login/refresh/logout, cookie, argon2, rate-limit | feature | 5 | todo | Спершу ADR про дизайн сесій |
 | CRM-006 | Воркспейси, ролі, guard членства, тести ізоляції | feature | 6 | todo | |
 | CRM-007 | Контакти та компанії: CRUD, фільтри, пагінація, soft delete | feature | 7 | todo | Перший CRM-зріз |
@@ -21,4 +22,4 @@
 | CRM-010 | `scripts/setup.cmd`: прибрати `pnpm add`, замінити на `pnpm install --frozen-lockfile` | tech | 2 | done | devops; code review CRM-001, minor #1 |
 | CRM-011 | Додати `engines.node` (`>=22.12`) у `package.json` | tech | 2 | done | Можна разом з CRM-003; code review CRM-001, minor #2 |
 
-Наступний вільний ID: **CRM-014**
+Наступний вільний ID: **CRM-015**

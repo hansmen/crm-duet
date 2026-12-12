@@ -62,7 +62,8 @@ pnpm dev | build | test | test:e2e | typecheck | lint
 Коротко:
 
 - Головна сесія — **оркестратор** (скіл `/orchestrate`). Вона приймає запит, визначає тип роботи й передає етапи відповідним агентам. Сама вона код фічі не пише.
-- Конвеєр фічі: `product-manager` → `business-analyst` → `solution-architect` → (`database-engineer`) → `backend-developer` / `frontend-developer` → `qa-engineer` → `security-reviewer` + `code-reviewer` → `devops-engineer` (за потреби) → `tech-writer`.
+- Маршрут масштабується за розміром тікета **S / M / L** (`docs/team/ORCHESTRATION.md` §2): S — виконавець → code-reviewer; M — архітектор → виконавець → QA → code-reviewer; L — повний конвеєр. Агенти запускаються з моделлю з їхнього frontmatter.
+- Повний конвеєр (L): `product-manager` → `business-analyst` → `solution-architect` → (`database-engineer`) → `backend-developer` / `frontend-developer` → `qa-engineer` → `security-reviewer` + `code-reviewer` → `devops-engineer` (за потреби) → `tech-writer`.
 - Агенти обмінюються даними через файли в `docs/work/<ID>/`, а не через пам'ять розмови.
 - **Звітність (скіл `handoff`)**: кожен агент на старті й наприкінці етапу дописує в `docs/team/STATUS.md` рядок `дата | [CRM-NNN] [@агент] [СТАТУС] що зроблено → next: @агент`, а повний хендоф — у `docs/work/<ID>/log.md`. Статуси: `IN-PROGRESS`, `DONE`, `APPROVED`, `CHANGES-REQUESTED`, `BLOCKED`, `NEEDS-INPUT`, `MERGED`. При закритті тікета оркестратор пише `docs/work/<ID>/handoff.md`.
 - Ворота (gates): DoR перед розробкою, усі перевірки зелені перед рев'ю, жодних blocker-зауважень від рев'юерів перед злиттям.
