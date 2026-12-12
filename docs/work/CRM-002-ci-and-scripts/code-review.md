@@ -43,3 +43,38 @@ PR #2 `feature/CRM-002-ci-autopilot`, diff `origin/main(2f924cb)...HEAD(8ca5bb5)
 
 ## Вердикт: changes-requested
 Код і CI придатні до злиття; блокує лише **#1 (major)** у процесних документах CRM-012 — умови auto-merge мають вимагати `[APPROVED]` від рев'юерів і закриті/відкладені major. #2–#4 бажано виправити в цьому ж PR (дрібні правки), #5–#9 можна відкласти в бекло́г.
+
+## Re-review (ітерація 1)
+
+Diff `8ca5bb5..1240494` (коміти `7a84f7e` @orchestrator — процесні документи CRM-012; `9e33f31` @devops-engineer — `setup.cmd`, `ci.yml`, `.gitattributes`, `.env.example`; `1240494` — логи). Рев'юер: @code-reviewer, 2026-12-12.
+
+### Статуси знахідок
+| # | Рівень | Статус | Коментар |
+| --- | --- | --- | --- |
+| 1 | major | ✅ виправлено | ORCHESTRATION §4 DoD, §3 GATE 4, §7 п.7 і `orchestrate/SKILL.md` GATE 4 тепер узгоджено вимагають: останній вердикт кожного рев'юера `[APPROVED]`, 0 відкритих `blocker`/`major` (відкладення major — лише тікетом у BACKLOG і з підтвердженням рев'юера), повторне рев'ю після виправлень. Суперечностей між §4, §7 і скілом не знайшов. |
+| 2 | minor | ✅ виправлено | Кінець схеми §3: `push → PR → зелений CI → auto-merge (§7) → звіт користувачу → наступний тікет`. |
+| 3 | minor | ✅ виправлено | Завершення п.3: `→ next: CI/merge`, статус у BACKLOG `review`; Крок 0 п.3: гілка від свіжого `main` (`git fetch … && git checkout -B main origin/main`). |
+| 4 | minor | ✅ виправлено | `if errorlevel 1 goto :failed` всередині блоку; `goto` виходить із блоку, перенаправлення в лог знімається, `:failed` друкує повідомлення в консоль і `exit /b 1`; успіх — явний `exit /b 0` до мітки (без «провалювання» в `:failed`). `docker compose ps` більше не впливає на результат. `if errorlevel` (не `%errorlevel%`) — коректно всередині блоку без delayed expansion. ⏭ на Windows не запускалось. |
+| 5 | minor | ✅ виправлено | `actions/checkout@v7`, `actions/setup-node@v7`, `pnpm/action-setup@v6` — теги існують (`git ls-remote --tags`), у `action.yml` усіх трьох `runs.using: node24`; `setup-node@v7` має input `cache` (pnpm підтримується), а `package-manager-cache` авто-кешує лише npm — коментар у `ci.yml` правдивий; `pnpm/action-setup@v6` без `version` читає `packageManager`. CI на head `1240494`: `build / typecheck / lint / test / e2e` — success. |
+| 6 | nit | ✅ виправлено | `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`. |
+| 7 | nit | ✅ виправлено | `.gitattributes`: `* text=auto`, `*.cmd text eol=crlf`; `git ls-files --eol`: `scripts/*.cmd` → `i/lf w/crlf`; файлів із CRLF в індексі немає, тож `text=auto` не дає масової ренормалізації. |
+| 8 | nit | ✅ виправлено | Коментар `TEST_DATABASE_URL` у `.env.example` тепер чесний (не створюється, до CRM-004). |
+| 9 | nit | ✅ виправлено | CRM-012 → `review`, правило «`done` лише після `[MERGED]`» додано в §7 і скіл; §7 п.1 — «найвищий пріоритет = порядок рядків, залежності з «Приміток» мають бути `done`» (у BACKLOG прямо написано «Порядок у таблиці — це пріоритет»; колонка, яку я назвав пріоритетом, — це «Майлстоун», тож моє формулювання в #9 було неточним, а виправлення коректне); `backend-developer.md` оновлено. |
+
+### Нові знахідки
+| # | Рівень | Файл:рядок | Коментар | Пропозиція |
+| --- | --- | --- | --- | --- |
+| 10 | nit | `.claude/skills/orchestrate/SKILL.md:12` (Крок 0 п.1) | Досі «першу задачу зі статусом `todo`/`ready`» — без умови про `done`-залежності, яку додано в §7 п.1. | Послатися на §7 п.1 або продублювати умову про залежності. Можна наступним тікетом. |
+| 11 | nit | `docs/team/BACKLOG.md:12-13,20-21` | CRM-002/003/010/011 мають `in-progress`, хоча PR уже на рев'ю; за новим правилом мали б бути `review`. Косметика. | Оновити разом із `done` після `[MERGED]`. |
+
+### Перевірки
+| Команда | Результат |
+| --- | --- |
+| `pnpm check` (build, typecheck, lint, test 4/4, test:e2e 3/3) | ✅ pass, exit 0 |
+| `git ls-remote --tags` + `action.yml` для checkout@v7 / setup-node@v7 / action-setup@v6 | ✅ існують, node24, потрібні inputs є |
+| GitHub check-runs на `1240494` | ✅ `build / typecheck / lint / test / e2e` — success |
+| `git ls-files --eol` | ✅ `*.cmd` → `w/crlf` |
+| `scripts/setup.cmd` на Windows | ⏭ not run — немає Windows (аналіз коду) |
+
+### Вердикт: approve
+Усі 9 знахідок виправлено, нових проблем виправлення не внесли; нові #10–#11 — `nit`, не блокують.

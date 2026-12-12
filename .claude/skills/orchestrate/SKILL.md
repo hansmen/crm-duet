@@ -9,7 +9,7 @@ description: Головний диригент команди CRM Duet. Вико
 Процес-джерело правди: `docs/team/ORCHESTRATION.md`. Прочитай його, якщо ще не читав у цій сесії.
 
 ## Крок 0. Прийом запиту
-1. Якщо запит — «наступне з бекло́гу», візьми першу задачу зі статусом `todo`/`ready` з `docs/team/BACKLOG.md`.
+1. Якщо запит — «наступне з бекло́гу» (або автопілот), візьми найвищий за порядком рядків тікет зі статусом `todo`/`ready`, залежності якого (з «Приміток») уже `done`, і який не чекає на рішення користувача.
 2. Класифікуй: feature / bugfix / tech / spike / docs (див. таблицю маршрутів §2).
 3. Присвой ID (`CRM-NNN`, наступний вільний з BACKLOG.md), створи `docs/work/CRM-NNN-<slug>/log.md` і гілку від свіжого `main` (`git fetch --depth=50 origin main && git checkout -B main origin/main`) — `feature/CRM-NNN-<slug>` (або `fix/...`).
 4. Допиши в `docs/team/STATUS.md`: `<дата час> | [CRM-NNN] [@orchestrator] [IN-PROGRESS] Старт: <тип>, маршрут <агенти>` (формат — скіл `handoff`).

@@ -53,3 +53,6 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 22:09 | [CRM-002] [@code-reviewer] [CHANGES-REQUESTED] PR #2: 0 blocker, 1 major (умови auto-merge у ORCHESTRATION §7 не вимагають [APPROVED] і закритих major), 4 minor, 4 nit; pnpm check і імітація CI зелені; code-review.md → next: @orchestrator
 2026-12-12 22:10 | [CRM-002] [@devops-engineer] [IN-PROGRESS] Доопрацювання за code review PR #2 (ітерація 1): cmd error handling, версії actions, concurrency, .gitattributes, .env.example
 2026-12-12 22:11 | [CRM-002] [@devops-engineer] [DONE] Виправлено minor #4–#5 і nit #6–#8 з рев'ю PR #2 (setup.cmd goto :failed, actions checkout@v7/setup-node@v7/pnpm-action-setup@v6, concurrency, .gitattributes, .env.example), коміт 9e33f31, pnpm check зелений → next: @code-reviewer
+2026-12-12 22:12 | [CRM-002] [@code-reviewer] [IN-PROGRESS] Повторне рев'ю PR #2 (ітерація 1): diff 8ca5bb5..HEAD
+2026-12-12 22:13 | [CRM-002] [@code-reviewer] [APPROVED] Re-review PR #2 (ітерація 1): усі 9 знахідок виправлено, нові лише nit #10–#11; pnpm check зелений, CI на 1240494 зелений → next: @orchestrator
+2026-12-12 22:13 | [CRM-002] [@orchestrator] [DONE] Nit #10–#11 закрито; усі рев'юери [APPROVED], CI зелений → next: auto-merge PR #2

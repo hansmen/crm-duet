@@ -117,3 +117,29 @@
 - Нові мажорні версії actions перевіряться лише першим прогоном CI після пушу.
 
 **Наступний крок:** @code-reviewer — повторне рев'ю коміту `9e33f31` (scripts/setup.cmd, ci.yml, .gitattributes, .env.example); після approve оркестратор пушить і дивиться прогін CI.
+
+## [CRM-002] [@code-reviewer] [APPROVED] — 2026-12-12 22:13
+
+**Що зроблено:**
+- Повторне рев'ю PR #2, ітерація 1: diff `8ca5bb5..1240494` (коміти `7a84f7e`, `9e33f31`, `1240494`).
+- Усі 9 знахідок першого рев'ю виправлено: major #1 (умови auto-merge узгоджено між ORCHESTRATION §4/§3/§7 і orchestrate/SKILL.md), minor #2–#5, nit #6–#9.
+- Перевірено, що виправлення не внесли нових проблем: теги checkout@v7, setup-node@v7, pnpm/action-setup@v6 існують (node24, потрібні inputs є); логіка `goto :failed` у `setup.cmd` коректна; `.gitattributes` дає CRLF для `*.cmd` без ренормалізації інших файлів.
+- Нові знахідки: лише nit #10 (Крок 0 п.1 скілу orchestrate без умови про залежності) і nit #11 (CRM-002/003/010/011 у BACKLOG `in-progress` замість `review`).
+- Опубліковано review-коментар у PR #2: https://github.com/hansmen/crm-duet/pull/2#pullrequestreview-6315845149
+
+**Артефакти:**
+- `docs/work/CRM-002-ci-and-scripts/code-review.md` — розділ «Re-review (ітерація 1)»: таблиця статусів, нові nit, вердикт approve
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm check` (build, typecheck, lint, test 4/4, test:e2e 3/3) | ✅ pass, exit 0 |
+| `git ls-remote --tags` + `action.yml` нових версій actions | ✅ pass |
+| GitHub check-runs на `1240494` | ✅ success |
+| `scripts/setup.cmd` на Windows | ⏭ not run — немає Windows (аналіз коду) |
+
+**Відкриті питання / ризики:**
+- `setup.cmd` не перевірено на реальному Windows.
+- nit #10, #11 — не блокують, можна закрити наступним тікетом / разом з оновленням BACKLOG після `[MERGED]`.
+
+**Наступний крок:** @orchestrator — перевірити умови auto-merge §7 п.7 (CI зелений, усі рев'юери [APPROVED], mergeable_state clean) і злити PR #2
