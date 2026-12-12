@@ -7,7 +7,7 @@
 YYYY-MM-DD HH:MM | [CRM-NNN] [@виконавець] [СТАТУС] що зроблено → next: @агент | user | —
 ```
 
-Статуси: `[IN-PROGRESS]` · `[DONE]` · `[APPROVED]` · `[CHANGES-REQUESTED]` · `[BLOCKED]` · `[NEEDS-INPUT]`
+Статуси: `[IN-PROGRESS]` · `[DONE]` · `[APPROVED]` · `[CHANGES-REQUESTED]` · `[BLOCKED]` · `[NEEDS-INPUT]` · `[MERGED]`
 
 Швидкий пошук:
 
@@ -37,3 +37,22 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 19:53 | [CRM-001] [@tech-writer] [DONE] Оновлено PROJECT_STATUS.md, README.md (правило додавання залежностей), BACKLOG.md (CRM-001/CRM-009 done, нові CRM-010/CRM-011) → next: @orchestrator
 2026-12-12 19:53 | [CRM-001] [@orchestrator] [DONE] Тікет закрито: збірка відновлена (97ca76b), 5/5 перевірок зелені, нові CRM-010/011; handoff.md → next: user
 2026-12-12 21:53 | [CRM-001] [@orchestrator] [DONE] Створено PR #1 fix/CRM-001-missing-deps → main (включає CRM-000) → next: user (рев'ю й merge)
+2026-12-12 22:03 | [CRM-001] [@orchestrator] [DONE] PR #1 злито в main (2f924cb), автопілот увімкнено користувачем → next: CRM-012, CRM-002/003/010/011
+2026-12-12 22:03 | [CRM-012] [@orchestrator] [IN-PROGRESS] Старт: docs/process — режим автопілота (auto PR → CI → review → merge)
+2026-12-12 22:04 | [CRM-012] [@orchestrator] [DONE] Описано автопілот: ORCHESTRATION §7–8, orchestrate (REST-команди PR/merge), статус [MERGED], CLAUDE.md → next: @devops-engineer (CRM-002/003/010/011)
+2026-12-12 22:04 | [CRM-002] [@orchestrator] [IN-PROGRESS] Старт інфраструктурного пакета CRM-002/003/010/011 (tech): @devops-engineer → @code-reviewer → @tech-writer
+2026-12-12 22:04 | [CRM-002] [@devops-engineer] [IN-PROGRESS] Беру CRM-002/003/010/011: крос-платформні скрипти, CI workflow, setup.cmd без pnpm add, engines/packageManager
+2026-12-12 22:04 | [CRM-003] [@devops-engineer] [IN-PROGRESS] Взято в роботу в спільному PR з CRM-002 (гілка feature/CRM-002-ci-autopilot)
+2026-12-12 22:04 | [CRM-010] [@devops-engineer] [IN-PROGRESS] Взято в роботу в спільному PR з CRM-002 (гілка feature/CRM-002-ci-autopilot)
+2026-12-12 22:04 | [CRM-011] [@devops-engineer] [IN-PROGRESS] Взято в роботу в спільному PR з CRM-002 (гілка feature/CRM-002-ci-autopilot)
+2026-12-12 22:06 | [CRM-011] [@devops-engineer] [DONE] engines.node >=22.12 (root + apps/api) і packageManager pnpm@10.28.0; frozen install зелений → next: @code-reviewer
+2026-12-12 22:06 | [CRM-010] [@devops-engineer] [DONE] setup.cmd без pnpm add: обгортка над pnpm run setup (frozen install) + pnpm infra:up → next: @code-reviewer
+2026-12-12 22:06 | [CRM-002] [@devops-engineer] [DONE] Кореневі скрипти setup/check/infra:up/infra:down + scripts/ensure-env.mjs, .cmd-обгортки, README; pnpm check 5/5 зелені → next: @code-reviewer
+2026-12-12 22:06 | [CRM-003] [@devops-engineer] [DONE] .github/workflows/ci.yml (Node 24, pnpm cache, 5 воріт, тестові env, concurrency, timeout); YAML валідний, e2e без .env з env CI проходить → next: @code-reviewer
+2026-12-12 22:07 | [CRM-002] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #2 (CRM-002/003/010/011/012): ci.yml, скрипти, engines, процесні документи
+2026-12-12 22:09 | [CRM-002] [@code-reviewer] [CHANGES-REQUESTED] PR #2: 0 blocker, 1 major (умови auto-merge у ORCHESTRATION §7 не вимагають [APPROVED] і закритих major), 4 minor, 4 nit; pnpm check і імітація CI зелені; code-review.md → next: @orchestrator
+2026-12-12 22:10 | [CRM-002] [@devops-engineer] [IN-PROGRESS] Доопрацювання за code review PR #2 (ітерація 1): cmd error handling, версії actions, concurrency, .gitattributes, .env.example
+2026-12-12 22:11 | [CRM-002] [@devops-engineer] [DONE] Виправлено minor #4–#5 і nit #6–#8 з рев'ю PR #2 (setup.cmd goto :failed, actions checkout@v7/setup-node@v7/pnpm-action-setup@v6, concurrency, .gitattributes, .env.example), коміт 9e33f31, pnpm check зелений → next: @code-reviewer
+2026-12-12 22:12 | [CRM-002] [@code-reviewer] [IN-PROGRESS] Повторне рев'ю PR #2 (ітерація 1): diff 8ca5bb5..HEAD
+2026-12-12 22:13 | [CRM-002] [@code-reviewer] [APPROVED] Re-review PR #2 (ітерація 1): усі 9 знахідок виправлено, нові лише nit #10–#11; pnpm check зелений, CI на 1240494 зелений → next: @orchestrator
+2026-12-12 22:13 | [CRM-002] [@orchestrator] [DONE] Nit #10–#11 закрито; усі рев'юери [APPROVED], CI зелений → next: auto-merge PR #2

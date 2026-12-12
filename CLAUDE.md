@@ -51,7 +51,7 @@ pnpm dev | build | test | test:e2e | typecheck | lint
 ## Безпека та Git
 
 - Ніколи не комітимо `.env`, секрети чи токени. `docs/plan` у `.gitignore` і змінювати його не можна.
-- Працюємо в гілках `feature/<ID>-<slug>` або `fix/<ID>-<slug>`; в `main` напряму не пушимо.
+- Працюємо в гілках `feature/<ID>-<slug>` або `fix/<ID>-<slug>` від свіжого `main`; в `main` напряму не пушимо — лише через PR із зеленим CI.
 - Повідомлення комітів: англійською, у стилі Conventional Commits, з номером тікета (`fix(api): add missing deps [CRM-001]`).
 
 ## Команда агентів та оркестрація
@@ -64,6 +64,6 @@ pnpm dev | build | test | test:e2e | typecheck | lint
 - Головна сесія — **оркестратор** (скіл `/orchestrate`). Вона приймає запит, визначає тип роботи й передає етапи відповідним агентам. Сама вона код фічі не пише.
 - Конвеєр фічі: `product-manager` → `business-analyst` → `solution-architect` → (`database-engineer`) → `backend-developer` / `frontend-developer` → `qa-engineer` → `security-reviewer` + `code-reviewer` → `devops-engineer` (за потреби) → `tech-writer`.
 - Агенти обмінюються даними через файли в `docs/work/<ID>/`, а не через пам'ять розмови.
-- **Звітність (скіл `handoff`)**: кожен агент на старті й наприкінці етапу дописує в `docs/team/STATUS.md` рядок `дата | [CRM-NNN] [@агент] [СТАТУС] що зроблено → next: @агент`, а повний хендоф — у `docs/work/<ID>/log.md`. Статуси: `IN-PROGRESS`, `DONE`, `APPROVED`, `CHANGES-REQUESTED`, `BLOCKED`, `NEEDS-INPUT`. При закритті тікета оркестратор пише `docs/work/<ID>/handoff.md`.
+- **Звітність (скіл `handoff`)**: кожен агент на старті й наприкінці етапу дописує в `docs/team/STATUS.md` рядок `дата | [CRM-NNN] [@агент] [СТАТУС] що зроблено → next: @агент`, а повний хендоф — у `docs/work/<ID>/log.md`. Статуси: `IN-PROGRESS`, `DONE`, `APPROVED`, `CHANGES-REQUESTED`, `BLOCKED`, `NEEDS-INPUT`, `MERGED`. При закритті тікета оркестратор пише `docs/work/<ID>/handoff.md`.
 - Ворота (gates): DoR перед розробкою, усі перевірки зелені перед рев'ю, жодних blocker-зауважень від рев'юерів перед злиттям.
-- Рішення, які належать користувачу (скоуп, пріоритети, вибір між рівноцінними архітектурними варіантами, будь-який push або PR), оркестратор виносить на користувача.
+- **Автопілот увімкнено** (`docs/team/ORCHESTRATION.md` §7): оркестратор сам пушить гілки, створює PR, чекає зелений CI і рев'ю агентів, зливає в `main` і бере наступний тікет. Зупиняється лише на рішеннях користувача: рівноцінні архітектурні варіанти, скоуп/пріоритети, видалення даних, платні сервіси, 3 невдалі ітерації.
