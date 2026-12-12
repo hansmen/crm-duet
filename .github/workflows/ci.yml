@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Cancel superseded runs for the same PR / branch.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: build / typecheck / lint / test / e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # TODO(CRM-004): add a Postgres service (postgres:17-alpine with pg_isready healthcheck,
+    # see .claude/skills/ci-pipeline) and a `prisma migrate deploy` step once the API
+    # actually connects to the database. Until then DATABASE_URL only has to pass validation.
+
+    # Test-only values, no real secrets. The API reads them from process.env
+    # (ConfigModule falls back to process.env when no .env file exists).
+    env:
+      NODE_ENV: test
+      CORS_ORIGIN: http://localhost:5173
+      DATABASE_URL: postgresql://crm:crm_ci_password@localhost:5432/crm_test?schema=public
+      JWT_ACCESS_SECRET: ci_access_secret_at_least_32_characters_long
+      JWT_REFRESH_SECRET: ci_refresh_secret_at_least_32_characters_long
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Version comes from "packageManager" in the root package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # build and typecheck are mandatory gates: oxlint does not catch unresolved modules (CRM-001).
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm test:e2e
