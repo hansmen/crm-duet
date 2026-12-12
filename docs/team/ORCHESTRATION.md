@@ -1,0 +1,159 @@
+# Оркестрація команди
+
+Цей документ описує, як віртуальна команда агентів працює над CRM Duet.
+Агенти лежать у `.claude/agents/`, скіли — у `.claude/skills/`. Точка входу — скіл `/orchestrate`.
+
+## 1. Склад команди
+
+| Агент | Роль | Основні скіли | Головний артефакт |
+| --- | --- | --- | --- |
+| `product-manager` | Скоуп, пріоритети, бекло́г, майлстоуни | `backlog-management`, `sprint-planning` | `docs/team/BACKLOG.md`, `docs/work/<ID>/brief.md` |
+| `business-analyst` | Вимоги, user stories, acceptance criteria, доменна модель | `user-story`, `domain-modeling` | `docs/work/<ID>/spec.md` |
+| `solution-architect` | Технічний дизайн, API-контракт, ADR, декомпозиція | `api-contract`, `adr`, `tech-design` | `docs/work/<ID>/design.md`, `docs/adr/*` |
+| `database-engineer` | Prisma-схема, міграції, індекси, сиди | `prisma-migration` | `apps/api/prisma/**` |
+| `backend-developer` | NestJS-модулі, сервіси, контролери, тести | `nestjs-module`, `tdd-workflow`, `tenant-isolation` | `apps/api/src/**` |
+| `frontend-developer` | Тестовий клієнт `apps/web` (поки неактивний) | `frontend-slice` | `apps/web/**` |
+| `qa-engineer` | Тест-стратегія, e2e/інтеграційні тести, перевірка AC | `test-strategy`, `tenant-isolation` | `docs/work/<ID>/qa-report.md` |
+| `security-reviewer` | Auth, ізоляція тенантів, OWASP, секрети | `security-checklist` | `docs/work/<ID>/security-review.md` |
+| `code-reviewer` | Якість коду, конвенції, архітектурні межі | `code-review-checklist` | `docs/work/<ID>/code-review.md` |
+| `devops-engineer` | Docker Compose, CI, env, деплой | `ci-pipeline` | `.github/workflows/**`, `docker-compose.yml` |
+| `tech-writer` | README, PROJECT_STATUS, Swagger-описи, changelog | `project-status` | `README.md`, `PROJECT_STATUS.md` |
+
+## 2. Типи робіт і маршрути
+
+Оркестратор класифікує кожен запит і веде його відповідним маршрутом.
+
+| Тип | Приклад | Маршрут |
+| --- | --- | --- |
+| **Feature** | «Додай контакти й компанії» | PM → BA → Architect → DB → Backend (+Frontend) → QA → Security + Code review → Writer |
+| **Bugfix** | «POST /contacts повертає 500» | QA (відтворити, написати тест, що падає) → Backend → Code review → Writer (status) |
+| **Tech task** | «Підключити Prisma», «Додати CI» | Architect → DB/Backend/DevOps → Code review → Writer |
+| **Spike / дослідження** | «Що обрати замість MinIO?» | Architect → ADR (status: proposed) → рішення за користувачем |
+| **Docs** | «Онови README» | Writer → Code review (легкий) |
+
+Етапи, у яких немає роботи, пропускаємо явно й фіксуємо в `docs/work/<ID>/log.md` (наприклад: «DB: skipped — немає змін схеми»).
+
+## 3. Потік фічі
+
+```text
+ користувач
+     │ запит
+     ▼
+ ОРКЕСТРАТОР ──► product-manager ── brief.md (проблема, скоуп, out-of-scope, пріоритет)
+     │                │
+     │                ▼
+     │         business-analyst ── spec.md (stories, AC у форматі Given/When/Then, edge cases)
+     │                │
+     │        ═══ GATE 1: Definition of Ready ═══
+     │                ▼
+     │       solution-architect ── design.md (модулі, API-контракт, модель даних, план задач, ризики) [+ ADR]
+     │                │
+     │        ═══ GATE 2: Design approved (за потреби — користувачем) ═══
+     │                ▼
+     │       database-engineer ── схема + міграція + сид       (якщо змінюються дані)
+     │                ▼
+     │       backend-developer ── код + unit/integration тести  (TDD)
+     │       frontend-developer ─ (лише якщо apps/web у скоупі)
+     │                │
+     │        ═══ GATE 3: build/typecheck/lint/test/test:e2e зелені ═══
+     │                ▼
+     │       qa-engineer ── qa-report.md (AC ✔/✘, тести ізоляції, негативні кейси)
+     │                ▼
+     │       security-reviewer ∥ code-reviewer ── *-review.md (blocker / major / minor)
+     │                │
+     │        ═══ GATE 4: 0 blocker, AC закрито ═══
+     │                ▼
+     │       devops-engineer ── (якщо змінилися env/CI/compose)
+     │                ▼
+     │       tech-writer ── README / PROJECT_STATUS / Swagger / changelog
+     │                │
+     ▼                ▼
+ підсумок користувачу + питання про commit/push/PR
+```
+
+Паралельно можна запускати лише незалежні етапи: security ∥ code review, а також backend ∥ frontend, якщо контракт уже зафіксовано в `design.md`.
+
+### Цикли повернення
+
+- QA знайшов дефект → назад до `backend-developer` з посиланням на AC і тест, що падає. Не більше **3 ітерацій**; далі ескалація до користувача.
+- Рев'юер виставив `blocker` → назад до автора, після виправлення повторне рев'ю лише зміненого.
+- Архітектор виявив, що вимога суперечлива → назад до BA/PM, а не «вигадувати» самостійно.
+
+## 4. Ворота (Quality Gates)
+
+### Definition of Ready (GATE 1)
+
+- [ ] У `brief.md` є проблема, цінність, скоуп і out-of-scope.
+- [ ] У `spec.md` кожна story має AC у форматі Given/When/Then, включно з негативними кейсами та кейсом ізоляції воркспейсів.
+- [ ] Відкриті питання розв'язані або явно винесені на користувача.
+- [ ] Завдання вміщується в один вертикальний зріз (≈ один PR).
+
+### Design approved (GATE 2)
+
+- [ ] Ендпойнти, коди відповідей, Zod-схеми запитів і відповідей описано в `design.md`.
+- [ ] Зміни моделі даних описано, включно з індексами та `workspace_id`.
+- [ ] Значущі рішення оформлено як ADR.
+- [ ] Якщо є кілька рівноцінних варіантів, вибір робить користувач.
+
+### Definition of Done (GATE 3 + GATE 4)
+
+- [ ] `pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e` — зелені (вивід вставлено у звіт).
+- [ ] Кожен AC покритий щонайменше одним тестом; є тест на ізоляцію між воркспейсами для кожного нового ресурсу.
+- [ ] Немає `blocker` у security/code review; `major` закриті або свідомо відкладені в бекло́г.
+- [ ] Swagger відображає нові ендпойнти.
+- [ ] `PROJECT_STATUS.md` оновлено; README — якщо змінилися команди або сервіси.
+- [ ] Нові залежності є в `apps/api/package.json` і `pnpm-lock.yaml`.
+
+## 5. Хендоф і статуси (скіл `handoff`)
+
+Кожен агент і оркестратор звітують в одному форматі з тегами:
+
+```text
+[CRM-NNN] [@виконавець] [СТАТУС]
+```
+
+Статуси: `[IN-PROGRESS]` · `[DONE]` · `[APPROVED]` · `[CHANGES-REQUESTED]` · `[BLOCKED]` · `[NEEDS-INPUT]`.
+
+Куди пишемо:
+
+| Де | Що | Хто |
+| --- | --- | --- |
+| `docs/team/STATUS.md` | Один рядок на кожну зміну статусу (append-only): `дата час \| [CRM-NNN] [@агент] [СТАТУС] що зроблено → next: @агент` | Кожен агент сам, на старті й наприкінці етапу |
+| `docs/work/<ID>/log.md` | Повний хендоф-блок: що зроблено, артефакти, перевірки, ризики, наступний крок | Кожен агент сам, наприкінці етапу |
+| `docs/work/<ID>/handoff.md` | Підсумковий хендоф тікета для людини | `@orchestrator` при закритті тікета |
+| `docs/team/BACKLOG.md` | Поточний статус тікета в таблиці | `@product-manager` / `@tech-writer` |
+
+Правила:
+
+1. Агент читає лише свої вхідні артефакти й код; на «пам'ять розмови» не покладається.
+2. Агент не змінює артефакти іншої ролі й чужі рядки в STATUS.md. Якщо з чимось не згоден, пише про це у «Відкриті питання».
+3. `[NEEDS-INPUT]` означає, що оркестратор зупиняється й ставить питання користувачу.
+4. `[DONE]`/`[APPROVED]` — лише з реально запущеними перевірками.
+5. Коміти містять номер тікета: `feat(api): ... [CRM-NNN]`.
+
+Повний формат і приклади — у `.claude/skills/handoff/SKILL.md`.
+
+## 6. Структура робочої папки завдання
+
+```text
+docs/work/
+  CRM-001-fix-missing-deps/
+    brief.md            # PM
+    spec.md             # BA
+    design.md           # Architect
+    qa-report.md        # QA
+    security-review.md  # Security
+    code-review.md      # Code reviewer
+    log.md              # хендоф-блоки всіх агентів (кожен дописує свій)
+    handoff.md          # підсумковий хендоф тікета (оркестратор)
+```
+
+ID задач — `CRM-NNN`, наступний вільний номер береться з `docs/team/BACKLOG.md`.
+
+## 7. Що вирішує тільки користувач
+
+- Пріоритети й скоуп релізу; перенесення майлстоунів roadmap.
+- Вибір між рівноцінними архітектурними варіантами (наприклад, альтернатива MinIO, дизайн сесій).
+- Будь-який `git push`, створення PR і злиття.
+- Додавання платних або зовнішніх сервісів.
+- Видалення даних (`docker compose down -v`, деструктивні міграції).
