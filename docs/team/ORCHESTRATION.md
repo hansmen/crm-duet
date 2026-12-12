@@ -13,7 +13,7 @@
 | `database-engineer` | Prisma-схема, міграції, індекси, сиди | `prisma-migration` | `apps/api/prisma/**` |
 | `backend-developer` | NestJS-модулі, сервіси, контролери, тести | `nestjs-module`, `tdd-workflow`, `tenant-isolation` | `apps/api/src/**` |
 | `frontend-developer` | Тестовий клієнт `apps/web` (поки неактивний) | `frontend-slice` | `apps/web/**` |
-| `qa-engineer` | Тест-стратегія, e2e/інтеграційні тести, перевірка AC | `test-strategy`, `tenant-isolation` | `docs/work/<ID>/qa-report.md` |
+| `qa-engineer` | Тест-стратегія, e2e/інтеграційні тести, перевірка AC, скріншоти-докази | `test-strategy`, `tenant-isolation`, `evidence` | `docs/work/<ID>/qa-report.md`, гілка `evidence` |
 | `security-reviewer` | Auth, ізоляція тенантів, OWASP, секрети | `security-checklist` | `docs/work/<ID>/security-review.md` |
 | `code-reviewer` | Якість коду, конвенції, архітектурні межі | `code-review-checklist` | `docs/work/<ID>/code-review.md` |
 | `devops-engineer` | Docker Compose, CI, env, деплой | `ci-pipeline` | `.github/workflows/**`, `docker-compose.yml` |
@@ -158,7 +158,7 @@ ID задач — `CRM-NNN`, наступний вільний номер бер
 1. Взяти тікет з найвищим пріоритетом зі статусом `todo`/`ready` з `docs/team/BACKLOG.md` (порядок рядків = пріоритет, але залежності з «Приміток» мають бути `done`; пропускати ті, що чекають на рішення користувача).
 2. Синхронізувати `main` і створити гілку `feature|fix/CRM-NNN-<slug>` від свіжого `main`.
 3. Провести маршрут агентів (§2–§4) з усіма воротами.
-4. Push гілки і створення PR через REST API (`gh api repos/hansmen/crm-duet/pulls ...`). Опис PR: summary, AC → тест, таблиця перевірок, follow-ups, посилання на `docs/work/<ID>/`.
+4. Push гілки і створення PR через REST API (`gh api repos/hansmen/crm-duet/pulls ...`). Опис PR: summary, AC → тест, таблиця перевірок, **Evidence** (скріншоти з гілки `evidence`, скіл `evidence`), follow-ups, посилання на `docs/work/<ID>/`.
 5. `@code-reviewer` (і `@security-reviewer`, якщо зачеплено auth/tenancy/input/secrets) публікує висновок у PR як review-коментар з тегами `[CRM-NNN] [@агент] [APPROVED|CHANGES-REQUESTED]`. GitHub не дозволяє автору схвалити власний PR, тому формальний approve замінюють ці ревʼю-коментарі разом із воротами.
 6. Дочекатися зеленого CI (GitHub Actions `CI`) на head-коміті PR. Червоний CI → виправлення в тій самій гілці (до 3 ітерацій).
 7. **Auto-merge**, лише якщо виконано ВСІ умови: CI зелений на head-коміті · **останній вердикт кожного рев'юера цього PR — `[APPROVED]`** (будь-який актуальний `[CHANGES-REQUESTED]` блокує злиття, незалежно від рівня знахідок) · 0 відкритих `blocker`/`major` (див. DoD §4) · QA `pass` (якщо етап був) · `mergeable_state: clean`. Після виправлень — повторне рев'ю змінених файлів і новий вердикт. Метод — merge commit, заголовок `Merge PR #N: <назва> [CRM-NNN]`.
