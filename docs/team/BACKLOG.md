@@ -1,11 +1,12 @@
 # Backlog
 
-Підтримує `product-manager`. Порядок у таблиці — це пріоритет. Майлстоуни посилаються на `docs/backend-learning-roadmap.md`.
+Підтримує `product-manager`. Порядок у таблиці — це пріоритет. Історія виконання тікетів — у `docs/team/STATUS.md`. Майлстоуни посилаються на `docs/backend-learning-roadmap.md`.
 
 Статуси: `todo` · `ready` (пройдено DoR) · `in-progress` · `review` · `done` · `blocked`
 
 | ID | Назва | Тип | Майлстоун | Статус | Примітки |
 | --- | --- | --- | --- | --- | --- |
+| CRM-000 | Налаштування команди агентів, скілів, оркестрації та звітності | tech | — | done | Див. `docs/work/CRM-000-team-setup/handoff.md` |
 | CRM-001 | Додати відсутні залежності в `apps/api/package.json` (`@nestjs/config`, `@nestjs/swagger`, `zod`, `helmet`, `cookie-parser` + типи) і повернути зелені `build`/`test` | bugfix | 3 | todo | Зараз `main` не збирається: залежності ставить лише Windows-скрипт `scripts/setup.cmd` |
 | CRM-002 | Крос-платформні скрипти setup/check (замінити або доповнити `.cmd`) | tech | 2 | todo | Користувачі macOS/Linux і CI |
 | CRM-003 | Мінімальний CI (GitHub Actions): install → build → typecheck → lint → test → test:e2e | tech | 2 | todo | Після CRM-001 |
