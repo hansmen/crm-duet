@@ -26,3 +26,13 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 19:16 | [CRM-000] [@orchestrator] [DONE] Додано систему звітності: скіл handoff, STATUS.md, теги [тікет] [@агент] [СТАТУС] у всіх агентах → next: —
 2026-12-12 19:16 | [CRM-000] [@orchestrator] [DONE] Хендоф CRM-000 написано (docs/work/CRM-000-team-setup/handoff.md) → next: user (запуск CRM-001)
 2026-12-12 19:17 | [CRM-000] [@orchestrator] [DONE] Гілку claude/dev-team-setup запушено на GitHub (доступ надано) → next: user (запуск CRM-001)
+2026-12-12 19:47 | [CRM-001] [@orchestrator] [IN-PROGRESS] Старт: bugfix, маршрут @qa-engineer → @backend-developer → @code-reviewer → @tech-writer
+2026-12-12 19:47 | [CRM-001] [@qa-engineer] [IN-PROGRESS] Відтворюю баг: свіжий install + 5 перевірок, складаю перелік відсутніх пакетів → next: @qa-engineer
+2026-12-12 19:49 | [CRM-001] [@qa-engineer] [DONE] Баг відтворено (build/typecheck/test/test:e2e fail); бракує 5 runtime-пакетів + @types/cookie-parser; AC у qa-report.md, вердикт fail → next: @backend-developer
+2026-12-12 19:49 | [CRM-001] [@backend-developer] [IN-PROGRESS] Додаю відсутні залежності в apps/api/package.json і перевіряю build/test
+2026-12-12 19:50 | [CRM-001] [@backend-developer] [DONE] Додано 5 runtime-залежностей і @types/cookie-parser (коміт 97ca76b); 5/5 перевірок зелені, unit 4/4, e2e 3/3 → next: @code-reviewer
+2026-12-12 19:50 | [CRM-001] [@code-reviewer] [IN-PROGRESS] Рев'ю коміту 97ca76b (залежності apps/api, lockfile, audit, typecheck/lint)
+2026-12-12 19:52 | [CRM-001] [@code-reviewer] [APPROVED] Рев'ю 97ca76b: рівно 5 deps + 1 devDep, lockfile адитивний, typecheck/lint зелені, audit --prod 0 high/critical; 2 minor + 3 nit (setup.cmd, engines) → next: @tech-writer
+2026-12-12 19:52 | [CRM-001] [@tech-writer] [IN-PROGRESS] Оновлюю PROJECT_STATUS.md, README.md і BACKLOG.md за результатами CRM-001
+2026-12-12 19:53 | [CRM-001] [@tech-writer] [DONE] Оновлено PROJECT_STATUS.md, README.md (правило додавання залежностей), BACKLOG.md (CRM-001/CRM-009 done, нові CRM-010/CRM-011) → next: @orchestrator
+2026-12-12 19:53 | [CRM-001] [@orchestrator] [DONE] Тікет закрито: збірка відновлена (97ca76b), 5/5 перевірок зелені, нові CRM-010/011; handoff.md → next: user

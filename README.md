@@ -9,7 +9,8 @@ This is a learning project and is not production-ready.
 ## Current status
 
 - NestJS API scaffold is in `apps/api`.
-- `GET /health` responds with `{"status":"ok"}`.
+- `GET /health` responds with `{"status":"ok"}`; Swagger UI is served at `/docs`.
+- The API loads `.env` and validates it with Zod at startup; invalid or missing values stop the process with a readable error.
 - PostgreSQL, Redis, and Mailpit are available through Docker Compose.
 - The API does not yet connect to PostgreSQL, Redis, email, or object storage.
 - MinIO image references in Compose currently cannot be pulled; start only the available services listed below.
@@ -18,7 +19,7 @@ This is a learning project and is not production-ready.
 
 ## Requirements
 
-- Node.js 20+ (Node.js 24.18.0 verified locally)
+- Node.js 22.12+ (required by `helmet` and `@nestjs/swagger`; Node.js 24.18.0 verified locally)
 - pnpm 10
 - Docker Desktop with Docker Compose
 
@@ -85,20 +86,20 @@ Command Prompt:
 pnpm dev
 ```
 
-The API listens on port `3000` by default. Verify it at <http://localhost:3000/health>.
+The API listens on port `3000` by default. Verify it at <http://localhost:3000/health>; the API documentation is at <http://localhost:3000/docs>.
 
 ## Local services
 
 | Service | Local address | Current use |
 | --- | --- | --- |
-| NestJS API | <http://localhost:3000> | `GET /health` only so far |
+| NestJS API | <http://localhost:3000> | `GET /health` and Swagger UI at `/docs` |
 | PostgreSQL | `localhost:5432` | Running; not connected to the API yet |
 | Redis | `localhost:6379` | Running; not connected to the API yet |
 | Mailpit SMTP | `localhost:1025` | Running; not connected to the API yet |
 | Mailpit web UI | <http://localhost:8025> | View captured email when email integration is added |
 | MinIO | `localhost:9000` / `localhost:9001` | Not available until its container image is replaced or licensed AIStor is configured |
 
-The API currently does not load or validate `.env` values. That is a planned configuration milestone; Compose reads `.env` for its own service settings.
+The API loads `.env` (from the repository root) and validates it at startup; `DATABASE_URL`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` are required, including for `test:e2e`. Compose also reads `.env` for its own service settings.
 
 ## Development checks
 
@@ -123,6 +124,17 @@ pnpm test:e2e
 pnpm typecheck
 pnpm lint
 ```
+
+## Adding dependencies
+
+Add packages only through pnpm so that both `apps/api/package.json` and `pnpm-lock.yaml` are updated, and commit both files together:
+
+```bash
+pnpm --filter @crm/api add <package>
+pnpm --filter @crm/api add -D <package>   # dev-only, e.g. @types/*
+```
+
+Do not rely on setup scripts or manual installs to provide packages; a fresh clone must work with `pnpm install --frozen-lockfile`.
 
 ## Repository layout
 
