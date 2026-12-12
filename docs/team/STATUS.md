@@ -41,3 +41,11 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 22:03 | [CRM-012] [@orchestrator] [IN-PROGRESS] Старт: docs/process — режим автопілота (auto PR → CI → review → merge)
 2026-12-12 22:04 | [CRM-012] [@orchestrator] [DONE] Описано автопілот: ORCHESTRATION §7–8, orchestrate (REST-команди PR/merge), статус [MERGED], CLAUDE.md → next: @devops-engineer (CRM-002/003/010/011)
 2026-12-12 22:04 | [CRM-002] [@orchestrator] [IN-PROGRESS] Старт інфраструктурного пакета CRM-002/003/010/011 (tech): @devops-engineer → @code-reviewer → @tech-writer
+2026-12-12 22:04 | [CRM-002] [@devops-engineer] [IN-PROGRESS] Беру CRM-002/003/010/011: крос-платформні скрипти, CI workflow, setup.cmd без pnpm add, engines/packageManager
+2026-12-12 22:04 | [CRM-003] [@devops-engineer] [IN-PROGRESS] Взято в роботу в спільному PR з CRM-002 (гілка feature/CRM-002-ci-autopilot)
+2026-12-12 22:04 | [CRM-010] [@devops-engineer] [IN-PROGRESS] Взято в роботу в спільному PR з CRM-002 (гілка feature/CRM-002-ci-autopilot)
+2026-12-12 22:04 | [CRM-011] [@devops-engineer] [IN-PROGRESS] Взято в роботу в спільному PR з CRM-002 (гілка feature/CRM-002-ci-autopilot)
+2026-12-12 22:06 | [CRM-011] [@devops-engineer] [DONE] engines.node >=22.12 (root + apps/api) і packageManager pnpm@10.28.0; frozen install зелений → next: @code-reviewer
+2026-12-12 22:06 | [CRM-010] [@devops-engineer] [DONE] setup.cmd без pnpm add: обгортка над pnpm run setup (frozen install) + pnpm infra:up → next: @code-reviewer
+2026-12-12 22:06 | [CRM-002] [@devops-engineer] [DONE] Кореневі скрипти setup/check/infra:up/infra:down + scripts/ensure-env.mjs, .cmd-обгортки, README; pnpm check 5/5 зелені → next: @code-reviewer
+2026-12-12 22:06 | [CRM-003] [@devops-engineer] [DONE] .github/workflows/ci.yml (Node 24, pnpm cache, 5 воріт, тестові env, concurrency, timeout); YAML валідний, e2e без .env з env CI проходить → next: @code-reviewer
