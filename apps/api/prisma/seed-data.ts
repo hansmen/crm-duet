@@ -1,0 +1,74 @@
+import { normalizeEmail } from '../src/common/normalize-email.js';
+import type { MembershipRole, PrismaClient } from '../src/generated/prisma/client.js';
+
+// Deterministic seed (BR11): fixed primary keys, so tests and manual checks can refer to these records.
+// The .test TLD is reserved (RFC 2606). No passwords: passwordHash is always null (BR10).
+
+export const WS_ACME = '10000000-0000-4000-8000-000000000001';
+export const WS_GLOBEX = '10000000-0000-4000-8000-000000000002';
+
+export const USER_ALICE = '20000000-0000-4000-8000-000000000001';
+export const USER_BOB = '20000000-0000-4000-8000-000000000002';
+export const USER_CAROL = '20000000-0000-4000-8000-000000000003';
+export const USER_DAVE = '20000000-0000-4000-8000-000000000004';
+export const USER_ERIN = '20000000-0000-4000-8000-000000000005';
+
+export const SEED_WORKSPACES = [
+  { id: WS_ACME, name: 'Acme Sales' },
+  { id: WS_GLOBEX, name: 'Globex Partners' },
+] as const;
+
+export const SEED_USERS = [
+  { id: USER_ALICE, email: 'alice@acme.test' },
+  { id: USER_BOB, email: 'bob@acme.test' },
+  { id: USER_CAROL, email: 'carol@acme.test' },
+  { id: USER_DAVE, email: 'dave@globex.test' },
+  { id: USER_ERIN, email: 'erin@example.test' },
+] as const;
+
+export const SEED_MEMBERSHIPS: ReadonlyArray<{
+  id: string;
+  workspaceId: string;
+  userId: string;
+  role: MembershipRole;
+}> = [
+  { id: '30000000-0000-4000-8000-000000000001', workspaceId: WS_ACME, userId: USER_ALICE, role: 'owner' },
+  { id: '30000000-0000-4000-8000-000000000002', workspaceId: WS_ACME, userId: USER_BOB, role: 'admin' },
+  { id: '30000000-0000-4000-8000-000000000003', workspaceId: WS_ACME, userId: USER_CAROL, role: 'member' },
+  { id: '30000000-0000-4000-8000-000000000004', workspaceId: WS_ACME, userId: USER_ERIN, role: 'member' },
+  { id: '30000000-0000-4000-8000-000000000005', workspaceId: WS_GLOBEX, userId: USER_DAVE, role: 'owner' },
+  { id: '30000000-0000-4000-8000-000000000006', workspaceId: WS_GLOBEX, userId: USER_ERIN, role: 'admin' },
+];
+
+export function assertSeedAllowed(env: Record<string, string | undefined>): void {
+  if (env['NODE_ENV'] === 'production') {
+    throw new Error('Refusing to seed: NODE_ENV=production');
+  }
+}
+
+/**
+ * Brings the seed records to their canonical state in one transaction: creates missing ones,
+ * restores changed ones, never deletes anything (records outside the seed are left alone).
+ */
+export async function runSeed(prisma: PrismaClient): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    for (const { id, name } of SEED_WORKSPACES) {
+      await tx.workspace.upsert({ where: { id }, create: { id, name }, update: { name } });
+    }
+    for (const { id, email } of SEED_USERS) {
+      const normalized = normalizeEmail(email);
+      await tx.user.upsert({
+        where: { id },
+        create: { id, email: normalized, passwordHash: null },
+        update: { email: normalized, passwordHash: null },
+      });
+    }
+    for (const { id, workspaceId, userId, role } of SEED_MEMBERSHIPS) {
+      await tx.membership.upsert({
+        where: { workspaceId_userId: { workspaceId, userId } },
+        create: { id, workspaceId, userId, role },
+        update: { role },
+      });
+    }
+  });
+}
