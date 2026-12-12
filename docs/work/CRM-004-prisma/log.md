@@ -230,3 +230,25 @@
 - Readiness-проба `/ready` у compose/деплої не додавалась (немає контейнера API); лише документація.
 
 **Наступний крок:** @qa-engineer — перевірка AC6.x/AC7.6 на PR, AC2.7 (чистий checkout), AC3/AC5.5 вручну.
+
+## [CRM-004] [@qa-engineer] [APPROVED] — 2026-12-12 22:49
+
+**Що зроблено:**
+- Матриця AC→тест (S1–S7), нових тестів не потрібно; дефектів немає.
+- Вручну: AC2.7 (чистий worktree), AC3 (сид ×3 на одноразовій БД, production-guard), AC5.2/5.5 (dev-БД незмінна, у т.ч. pg_stat_database), `db:drift` без різниці.
+- Evidence опубліковано в гілці `evidence` (CRM-004/01..03).
+
+**Артефакти:**
+- `docs/work/CRM-004-prisma/qa-report.md` — матриця, перевірки, evidence
+- https://github.com/hansmen/crm-duet/blob/evidence/CRM-004/01-api-calls.png, 02-swagger-ui.png, 03-ready-db-down.png
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm check` (build, typecheck, lint, test 40, test:e2e 50) | ✅ pass |
+| CI на PR (AC6.3, AC6.6, PG17) | ⏭ not run локально |
+
+**Відкриті питання / ризики:**
+- Зелений CI на PG17 підтвердить лише run на PR.
+
+**Наступний крок:** @security-reviewer ∥ @code-reviewer

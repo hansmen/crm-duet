@@ -76,3 +76,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 22:42 | [CRM-004] [@backend-developer] [DONE] PrismaModule в AppModule, GET /ready (ReadinessService, 2000 мс), Swagger; e2e AC4.1–4.11/5.1/1.24; pnpm check зелений (40 unit + 50 e2e), ручна перевірка curl ок → next: @devops-engineer
 2026-12-12 22:43 | [CRM-004] [@devops-engineer] [IN-PROGRESS] Кроки 9–10: CI з Postgres service, міграції/drift у CI, README, .env.example, PROJECT_STATUS → next: —
 2026-12-12 22:45 | [CRM-004] [@devops-engineer] [DONE] CI: Postgres 17 service + db:test:migrate/db:drift; README, .env.example, PROJECT_STATUS; імітація CI у чистому worktree і pnpm check зелені → next: @qa-engineer
+2026-12-12 22:46 | [CRM-004] [@qa-engineer] [IN-PROGRESS] QA: матриця AC, ручні перевірки AC2.7/AC3/AC5.5, evidence
+2026-12-12 22:49 | [CRM-004] [@qa-engineer] [APPROVED] QA pass: 90 тестів зелені (40+50), AC2.7/AC3/AC5 перевірено вручну, evidence в гілці evidence/CRM-004 → next: @security-reviewer ∥ @code-reviewer
