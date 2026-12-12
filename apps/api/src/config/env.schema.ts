@@ -1,6 +1,16 @@
 import { z } from 'zod';
 
 /**
+ * A PostgreSQL connection URL: `postgresql://` or `postgres://` with a host.
+ * The error message never echoes the value, so passwords do not end up in logs.
+ */
+export const postgresUrl = z.url({
+  protocol: /^postgres(ql)?$/,
+  hostname: /^.+$/,
+  error: 'must be a postgresql:// or postgres:// URL',
+});
+
+/**
  * Environment variables the API needs, validated once at startup.
  * If anything is missing or malformed the process exits immediately
  * with a readable message instead of failing later at runtime.
@@ -10,7 +20,7 @@ export const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   // Comma-separated list of allowed browser origins, e.g. "http://localhost:5173,https://app.example.com"
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
-  DATABASE_URL: z.string().startsWith('postgresql://'),
+  DATABASE_URL: postgresUrl,
   JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'must be at least 32 characters'),
   JWT_ACCESS_TTL: z.string().default('15m'),
