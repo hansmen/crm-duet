@@ -205,3 +205,28 @@
 - Процеси `node dist/main.js` зупинено.
 
 **Наступний крок:** @devops-engineer — CI (postgres-сервіс, migrate/test) та readiness-проба (`/ready`) у compose/деплої.
+
+## [CRM-004] [@devops-engineer] [DONE] — 2026-12-12 22:45
+
+**Що зроблено (кроки 9–10):**
+- `ci.yml`: service `postgres:17-alpine` (pg_isready, 5s/5s/10), env `TEST_DATABASE_URL`, кроки `db:test:migrate` і `db:drift` між `lint` і `test`, прибрано TODO(CRM-004). YAML валідний (python yaml).
+- `README.md`: Prisma, таблиця db:*, `db:setup`, `crm_test`, власний PostgreSQL, `/health` vs `/ready`, CI-кроки, попередження про `prisma init`/RC-тег.
+- `.env.example`: коментарі DATABASE_URL/TEST_DATABASE_URL, `MAIL_FROM` в лапках (`source .env.example` у bash працює).
+- `PROJECT_STATUS.md`: CRM-004 completed, Verification лише з реально запущених команд.
+
+**Артефакти:** `.github/workflows/ci.yml`, `README.md`, `.env.example`, `PROJECT_STATUS.md`. Коміти: 60c4e8d (ci), f9e72ba (docs). Не запушено.
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| Імітація CI (чистий worktree HEAD, без .env, env як у ci.yml, порожня БД на localhost:5432): install --frozen-lockfile, build, typecheck, lint, db:test:migrate, db:drift, test (40), test:e2e (50) | ✅ pass |
+| `pnpm check` в основній копії | ✅ pass (40 unit + 50 e2e) |
+| Парсинг ci.yml | ✅ |
+| Реальний run у GitHub Actions / PG17 service | ⏭ not run (потрібен пуш/PR) |
+
+**Відкриті питання / ризики:**
+- Локально PG16, у CI PG17; service-контейнер не перевірявся (Docker недоступний). Перший зелений run на PR — остаточне підтвердження.
+- Для симуляції використано нову порожню БД `crm_ci_sim_test` (user crm/crm_dev_password), бо DROP існуючої `crm_test` був заблокований; `crm_ci_sim_test` лишилась — можна видалити вручну. Worktree видалено.
+- Readiness-проба `/ready` у compose/деплої не додавалась (немає контейнера API); лише документація.
+
+**Наступний крок:** @qa-engineer — перевірка AC6.x/AC7.6 на PR, AC2.7 (чистий checkout), AC3/AC5.5 вручну.
