@@ -7,7 +7,7 @@
 YYYY-MM-DD HH:MM | [CRM-NNN] [@виконавець] [СТАТУС] що зроблено → next: @агент | user | —
 ```
 
-Статуси: `[IN-PROGRESS]` · `[DONE]` · `[APPROVED]` · `[CHANGES-REQUESTED]` · `[BLOCKED]` · `[NEEDS-INPUT]`
+Статуси: `[IN-PROGRESS]` · `[DONE]` · `[APPROVED]` · `[CHANGES-REQUESTED]` · `[BLOCKED]` · `[NEEDS-INPUT]` · `[MERGED]`
 
 Швидкий пошук:
 
@@ -37,3 +37,7 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 19:53 | [CRM-001] [@tech-writer] [DONE] Оновлено PROJECT_STATUS.md, README.md (правило додавання залежностей), BACKLOG.md (CRM-001/CRM-009 done, нові CRM-010/CRM-011) → next: @orchestrator
 2026-12-12 19:53 | [CRM-001] [@orchestrator] [DONE] Тікет закрито: збірка відновлена (97ca76b), 5/5 перевірок зелені, нові CRM-010/011; handoff.md → next: user
 2026-12-12 21:53 | [CRM-001] [@orchestrator] [DONE] Створено PR #1 fix/CRM-001-missing-deps → main (включає CRM-000) → next: user (рев'ю й merge)
+2026-12-12 22:03 | [CRM-001] [@orchestrator] [DONE] PR #1 злито в main (2f924cb), автопілот увімкнено користувачем → next: CRM-012, CRM-002/003/010/011
+2026-12-12 22:03 | [CRM-012] [@orchestrator] [IN-PROGRESS] Старт: docs/process — режим автопілота (auto PR → CI → review → merge)
+2026-12-12 22:04 | [CRM-012] [@orchestrator] [DONE] Описано автопілот: ORCHESTRATION §7–8, orchestrate (REST-команди PR/merge), статус [MERGED], CLAUDE.md → next: @devops-engineer (CRM-002/003/010/011)
+2026-12-12 22:04 | [CRM-002] [@orchestrator] [IN-PROGRESS] Старт інфраструктурного пакета CRM-002/003/010/011 (tech): @devops-engineer → @code-reviewer → @tech-writer

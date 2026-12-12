@@ -49,8 +49,18 @@ description: Головний диригент команди CRM Duet. Вико
 2. Напиши `docs/work/<ID>/handoff.md` — підсумковий хендоф тікета (шаблон нижче).
 3. Допиши `<дата час> | [CRM-NNN] [@orchestrator] [DONE] <підсумок> → next: user` у STATUS.md.
 4. Закоміть зміни в гілці (Conventional Commits англійською, з `[CRM-NNN]` у заголовку).
-5. Звіт користувачу українською: що зроблено, результати перевірок, відкладені `major`/`minor`, наступна задача з бекло́гу.
-6. Спитай окремим абзацом, чи пушити гілку та чи створювати PR. Без явного «так» — не пушити.
+5. **Автопілот** (`docs/team/ORCHESTRATION.md` §7): push → PR через `gh api repos/hansmen/crm-duet/pulls` → review-коментарі агентів у PR → дочекатися зеленого CI → auto-merge (`gh api -X PUT .../pulls/N/merge -f merge_method=merge`) лише за умов §7 → рядок `[MERGED]` у STATUS.md → видалити remote-гілку → наступний тікет.
+6. Звіт користувачу українською після кожного злиття: тікет, PR, перевірки, відкладені `major`/`minor`, наступний тікет. Зупиняйся лише на умовах зупинки з §7.
+
+### Корисні команди (GraphQL недоступний — лише REST)
+```bash
+gh api repos/hansmen/crm-duet/pulls -f title='...' -f head='<branch>' -f base=main -F body=@pr.md --jq .number
+gh api repos/hansmen/crm-duet/pulls/N/reviews -f event=COMMENT -f body='[CRM-NNN] [@code-reviewer] [APPROVED] ...'
+gh api repos/hansmen/crm-duet/commits/<sha>/check-runs --jq '.check_runs[] | {name,status,conclusion}'
+gh api repos/hansmen/crm-duet/pulls/N --jq '{mergeable, mergeable_state}'
+gh api -X PUT repos/hansmen/crm-duet/pulls/N/merge -f merge_method=merge -f commit_title='Merge PR #N: ... [CRM-NNN]'
+git push origin --delete <branch>
+```
 
 ### Шаблон `handoff.md`
 ```markdown
