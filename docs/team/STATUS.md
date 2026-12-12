@@ -49,3 +49,7 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 22:06 | [CRM-010] [@devops-engineer] [DONE] setup.cmd без pnpm add: обгортка над pnpm run setup (frozen install) + pnpm infra:up → next: @code-reviewer
 2026-12-12 22:06 | [CRM-002] [@devops-engineer] [DONE] Кореневі скрипти setup/check/infra:up/infra:down + scripts/ensure-env.mjs, .cmd-обгортки, README; pnpm check 5/5 зелені → next: @code-reviewer
 2026-12-12 22:06 | [CRM-003] [@devops-engineer] [DONE] .github/workflows/ci.yml (Node 24, pnpm cache, 5 воріт, тестові env, concurrency, timeout); YAML валідний, e2e без .env з env CI проходить → next: @code-reviewer
+2026-12-12 22:07 | [CRM-002] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #2 (CRM-002/003/010/011/012): ci.yml, скрипти, engines, процесні документи
+2026-12-12 22:09 | [CRM-002] [@code-reviewer] [CHANGES-REQUESTED] PR #2: 0 blocker, 1 major (умови auto-merge у ORCHESTRATION §7 не вимагають [APPROVED] і закритих major), 4 minor, 4 nit; pnpm check і імітація CI зелені; code-review.md → next: @orchestrator
+2026-12-12 22:10 | [CRM-002] [@devops-engineer] [IN-PROGRESS] Доопрацювання за code review PR #2 (ітерація 1): cmd error handling, версії actions, concurrency, .gitattributes, .env.example
+2026-12-12 22:11 | [CRM-002] [@devops-engineer] [DONE] Виправлено minor #4–#5 і nit #6–#8 з рев'ю PR #2 (setup.cmd goto :failed, actions checkout@v7/setup-node@v7/pnpm-action-setup@v6, concurrency, .gitattributes, .env.example), коміт 9e33f31, pnpm check зелений → next: @code-reviewer

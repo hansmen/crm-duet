@@ -50,3 +50,70 @@
 - Вкладені `if errorlevel` всередині блоку `( ... ) > log` у `setup.cmd` не перевірено на Windows.
 
 **Наступний крок:** @code-reviewer — рев'ю комітів 03f7dda..8f94d47 (скрипти, ci.yml, README); після approve оркестратор пушить і перевіряє перший реальний прогін CI.
+
+## [CRM-002..012] [@code-reviewer] [CHANGES-REQUESTED] — 2026-12-12 22:09
+
+Тікети: [CRM-002] [CRM-003] [CRM-010] [CRM-011] [CRM-012], PR #2, diff `2f924cb...8ca5bb5`.
+
+**Що зроблено:**
+- Рев'ю `ci.yml` (тригери, concurrency, permissions, порядок кроків, pnpm з `packageManager`, cache після pnpm, тестові env, timeout), кореневих скриптів setup/check/infra:*, `scripts/ensure-env.mjs`, `scripts/*.cmd`, engines/packageManager/README/lockfile, процесних документів CRM-012.
+- Висновок опубліковано в PR #2 як review-коментар: https://github.com/hansmen/crm-duet/pull/2#pullrequestreview-6315817861
+- Знахідки: 1 major, 4 minor, 4 nit, 0 blocker.
+  - **major #1**: умови auto-merge (ORCHESTRATION §7 п.7, GATE 4 у orchestrate) — лише «0 blocker»; треба вимагати останній статус рев'юерів `[APPROVED]` і закриті/відкладені в BACKLOG major (як у DoD §4).
+  - minor #2: ORCHESTRATION.md:71 — «питання про commit/push/PR» суперечить §7.
+  - minor #3: orchestrate SKILL — `[DONE] → next: user` до merge; гілка без «від свіжого main».
+  - minor #4: setup.cmd — `exit /b 1` у блоці з редиректом не дає вивести «Setup FAILED».
+  - minor #5: actions @v4 (Node 20 runtime), є v7/v7/v6.
+
+**Артефакти:**
+- `docs/work/CRM-002-ci-and-scripts/code-review.md` — повне рев'ю
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | ✅ pass |
+| `pnpm check` (build, typecheck, lint, test 4/4, test:e2e 3/3) | ✅ pass |
+| Імітація CI (чиста копія без `.env`, env з ci.yml, `CI=true`) | ✅ pass |
+| `ensure-env.mjs` (створення / не перезапис, чужий cwd) | ✅ pass |
+| `scripts/*.cmd` | ⏭ not run — немає Windows |
+| `pnpm infra:up/down` | ⏭ not run — немає Docker-демона |
+| Реальний GitHub Actions | ⏭ не перевірявся — дивитись check-runs PR #2 |
+
+**Відкриті питання / ризики:**
+- `.cmd`-скрипти не перевірені на Windows; LF-закінчення.
+- Перший реальний прогін CI ще треба підтвердити.
+
+**Наступний крок:** @orchestrator — виправити major #1 (і бажано minor #2–#3) у процесних документах CRM-012; minor #4 (setup.cmd) передати @devops-engineer; #5–#9 — у цьому PR або новими тікетами. Після правок — повторне рев'ю лише змінених файлів.
+
+## [CRM-002] [@devops-engineer] [DONE] — 2026-12-12 22:11
+
+Тікети: [CRM-002] [CRM-003] [CRM-010], доопрацювання за code review PR #2 (ітерація 1 з 3). Коміт `9e33f31`.
+
+**Що зроблено:**
+- minor #4: `scripts/setup.cmd` — усередині блоку `( … ) > .tmp\setup.log` замість `exit /b 1` тепер `if errorlevel 1 goto :failed`; мітка `:failed` поза блоком друкує «Setup FAILED. Log: .tmp\setup.log» у консоль і робить `exit /b 1`. Успіх — явний `exit /b 0` перед міткою. Зовнішню перевірку `if errorlevel 1` після блоку прибрано, тож невдалий інформаційний `docker compose ps` більше не дає «FAILED». `if errorlevel` (а не `%errorlevel%`) обчислюється під час виконання, тож у блоці працює коректно. `check.cmd` блоку з редиректом не має — змін не потребував.
+- minor #5: `ci.yml` — `actions/checkout@v4→v7`, `actions/setup-node@v4→v7`, `pnpm/action-setup@v4→v6` (найновіші мажорні за `git ls-remote --tags`: checkout v7.0.1, setup-node v7.2.0, action-setup v6.1.1). За `action.yml` відповідних тегів (raw.githubusercontent.com): усі на `using: node24`; `setup-node@v7` досі має `node-version` і `cache` (npm/yarn/pnpm); нове `package-manager-cache` автокешує лише npm, тому `cache: pnpm` лишено явно (додано коментар). `pnpm/action-setup@v6`: `version` опційний, якщо pnpm задано в `packageManager`; README: «supports pnpm v12 and earlier» — наш `pnpm@10.28.0` підтримується (обмеження v11+ стосується лише `pnpm/setup`).
+- nit #6: `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` — прогони на `main` не скасовуються.
+- nit #7: `.gitattributes` (`* text=auto`, `*.cmd text eol=crlf`); `git add --renormalize scripts/*.cmd`. В індексі LF (як і має бути з `text`), у робочому дереві — CRLF (`git ls-files --eol`: `i/lf w/crlf attr/text eol=crlf`). Інших файлів, що змінились би від `text=auto`, немає (усі в індексі `i/lf`).
+- nit #8: `.env.example` — коментар до `TEST_DATABASE_URL`: БД автоматично не створюється, з'явиться в CRM-004.
+
+**Артефакти:**
+- `scripts/setup.cmd` — goto :failed поза блоком
+- `.github/workflows/ci.yml` — нові версії actions, concurrency
+- `.gitattributes` — новий файл, eol для .cmd
+- `.env.example` — виправлений коментар
+
+**Перевірки:** (Node v22.23.5, pnpm 10.28.0)
+| Команда | Результат |
+| --- | --- |
+| `python3 yaml.safe_load(ci.yml)` | ✅ валідний; concurrency і 9 кроків у правильному порядку |
+| `pnpm check` (build, typecheck, lint, test 4/4, test:e2e 3/3) | ✅ pass, exit 0 |
+| `git ls-files --eol scripts/` | ✅ `w/crlf` для *.cmd |
+| `action.yml` тегів checkout@v7 / setup-node@v7 / action-setup@v6 | ✅ параметри підтримуються (через raw.githubusercontent.com; `gh api` до цих репо в сесії недоступний — 403) |
+| `scripts/setup.cmd` на Windows | ⏭ not run — немає Windows (перевірено лише аналізом синтаксису) |
+| Реальний прогін GitHub Actions з новими версіями | ⏭ not run — коміт не пушено (за завданням) |
+
+**Відкриті питання / ризики:**
+- `setup.cmd` не перевірено на реальному cmd.exe; `goto` з блоку з редиректом — документована поведінка (редирект знімається при виході з блоку), але варто прогнати вручну на Windows.
+- Нові мажорні версії actions перевіряться лише першим прогоном CI після пушу.
+
+**Наступний крок:** @code-reviewer — повторне рев'ю коміту `9e33f31` (scripts/setup.cmd, ci.yml, .gitattributes, .env.example); після approve оркестратор пушить і дивиться прогін CI.
