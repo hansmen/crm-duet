@@ -31,6 +31,7 @@
 | CRM-028 | Прибирання прострочених/відкликаних сесій і refresh-токенів | tech | 5 | todo | size: S; після CRM-023 |
 | CRM-029 | Перед першим деплоєм: обов'язковий `NODE_ENV=production` (Secure cookie, заборона плейсхолдерів секретів), перевірка ентропії `JWT_*` секретів | tech | — | todo | size: S; security review PR #6 minor #2, nit #6; devops |
 | CRM-030 | `AllExceptionsFilter`: для помилок Prisma логувати лише name/code, без stack/аргументів | tech | — | todo | size: S; code review PR #6 M2 |
+| CRM-031 | Лок-аут жертви через per-email ліміт login: ключ email+IP / device cookie / CAPTCHA; спільне сховище лімітів (Redis) | tech | 8 | todo | size: M; security review PR #7 minor #2; разом з Redis (майлстоун 8) |
 | CRM-006 | Воркспейси, ролі, guard членства, тести ізоляції | feature | 6 | todo | |
 | CRM-007 | Контакти та компанії: CRUD, фільтри, пагінація, soft delete | feature | 7 | todo | Перший CRM-зріз |
 | CRM-008 | ADR: вибір S3-сумісного сховища замість MinIO | spike | 8 | todo | Рішення за користувачем |
@@ -38,4 +39,4 @@
 | CRM-010 | `scripts/setup.cmd`: прибрати `pnpm add`, замінити на `pnpm install --frozen-lockfile` | tech | 2 | done | devops; code review CRM-001, minor #1 |
 | CRM-011 | Додати `engines.node` (`>=22.12`) у `package.json` | tech | 2 | done | Можна разом з CRM-003; code review CRM-001, minor #2 |
 
-Наступний вільний ID: **CRM-031**
+Наступний вільний ID: **CRM-032**
