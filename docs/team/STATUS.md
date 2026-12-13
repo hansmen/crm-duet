@@ -148,3 +148,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 10:26 | [CRM-005] [@tech-writer] [DONE] PROJECT_STATUS.md оновлено за логами на 4ff1955; README Authentication звірено з кодом (додано /docs-json); BACKLOG не чіпав → next: @orchestrator
 2026-12-13 10:27 | [CRM-005] [@orchestrator] [MERGED] PR #6 → main 8de4c6e; CI green; QA PASS; security + code review APPROVED
 2026-12-13 10:27 | [CRM-023] [@orchestrator] [IN-PROGRESS] size: M (+security: auth) — architect (design з brief/AC) → backend → QA ∥ security ∥ code review
+2026-12-13 10:28 | [CRM-023] [@solution-architect] [IN-PROGRESS] Дизайн refresh/logout/rate limit/session check (design.md з Brief+AC, size M)
