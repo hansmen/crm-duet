@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
+import type { WorkspaceRole } from '../../src/workspaces/workspace-context.js';
 import { cookieHeader, register } from './auth.js';
 
 /**
@@ -28,6 +29,9 @@ export interface TenantFixture {
   /** Removes the users and workspaces of this fixture (memberships and sessions cascade). */
   cleanup(): Promise<void>;
 }
+
+/** Users made by `addMember` (workspace they were added to); the `cleanup()` of the fixture owning it removes them. */
+const extraUsers = new Map<string, string>();
 
 const ACTOR_NAMES: readonly ActorName[] = ['ownerA', 'adminA', 'memberA', 'ownerB', 'outsider', 'multi'];
 
@@ -80,11 +84,39 @@ export async function createTenantFixture(server: App, prisma: PrismaService): P
     B,
     actors,
     async cleanup() {
-      const userIds = Object.values(actors).map((a) => a.userId);
-      await prisma.workspace.deleteMany({ where: { memberships: { some: { userId: { in: userIds } } } } });
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      const actorIds = Object.values(actors).map((a) => a.userId);
+      const workspaces = await prisma.workspace.findMany({
+        where: { memberships: { some: { userId: { in: actorIds } } } },
+        select: { id: true },
+      });
+      const workspaceIds = new Set(workspaces.map((w) => w.id));
+      const extraIds = [...extraUsers].filter(([, workspaceId]) => workspaceIds.has(workspaceId)).map(([userId]) => userId);
+      for (const id of extraIds) extraUsers.delete(id);
+      await prisma.workspace.deleteMany({ where: { id: { in: [...workspaceIds] } } });
+      await prisma.user.deleteMany({ where: { id: { in: [...actorIds, ...extraIds] } } });
     },
   };
+}
+
+/**
+ * Adds a bare user (no password, no session) to a workspace with the given role; returns `{ userId, email }`.
+ * Mutating tests aim at such users instead of the shared actors. Removed by the fixture's `cleanup()`.
+ */
+export async function addMember(
+  prisma: PrismaService,
+  workspaceId: string,
+  role: WorkspaceRole,
+): Promise<{ userId: string; email: string }> {
+  const email = `extra-${randomUUID()}@fixture.test`;
+  const user = await prisma.user.create({ data: { email }, select: { id: true } });
+  extraUsers.set(user.id, workspaceId);
+  await prisma.membership.create({ data: { userId: user.id, workspaceId, role } });
+  return { userId: user.id, email };
+}
+
+/** All memberships of a workspace (all columns, `updated_at` included, ordered) for "did not change" checks. */
+export async function snapshotMemberships(prisma: PrismaService, workspaceId: string): Promise<unknown> {
+  return prisma.membership.findMany({ where: { workspaceId }, orderBy: { id: 'asc' } });
 }
 
 /** `/v1/workspaces/${workspaceId}${path}` with the actor's cookies (no cookie for `null` = anonymous). */

@@ -32,3 +32,46 @@
 - Індекс (workspace_id, created_at, id) для пагінації — переглянути в CRM-033.
 
 **Наступний крок:** @backend-developer — реалізувати design.md §8 (DB-етап skipped: міграції немає); далі QA ∥ security ∥ code review.
+
+## [CRM-032] [@backend-developer] [DONE] — 2026-12-13 20:52
+
+**Що зроблено (design.md §8, кроки 1–10):**
+- 1: `common/advisory-locks.ts` — `workspaceMembers: 6032`, коментар про порядок lock-ів, хелпери `workspaceMembersLock` / `ownedWorkspacesLock` (`hashtext(id::uuid::text)`); `WorkspacesService.create` переведено на хелпер (`workspace-limit.int-spec` зелений).
+- 2: `common/uuid-or-not-found.pipe.ts` (+ unit): UUID → lower case, alias `me` як є, інакше 404 із заданим повідомленням.
+- 3: `common/pagination.ts` (`PaginationQuery`, `Page<T>`), `workspaces/members.schemas.ts` (+ unit).
+- 4: `workspaces/member-rules.ts` (`canRemove`, `decideRemove`, `decideUpdate`, гілка drift → Error) + unit на всі гілки.
+- 5: `workspaces/members.service.ts` (`list`, `updateRole`, `remove`: batch ReadCommitted [lock W → (lock owned цілі лише для role=owner) → один CTE], без interactive-транзакцій) + `test/integration/workspace-members.int-spec.ts` (70 тестів: повна матриця §4.1, інваріант, ліміт при MAX=3, AC2.11, AC2.12, AC4.4 ×3 варіанти, AC4.5, upper-case uuid). Мутаційна перевірка: без lock-а W падають 4 гонки, без lock-а owned — AC2.12.
+- 6: `workspaces/members.controller.ts` (+ Swagger, `@WorkspaceScoped`, `@MinRole('owner')` на PATCH) і реєстрація в `WorkspacesModule`.
+- 7: `test/support/tenancy.ts` — `addMember`, `snapshotMemberships`; cleanup фікстури прибирає лише «своїх» extra-користувачів (за воркспейсом).
+- 8: e2e `workspace-members.e2e-spec.ts` (AC1.1–1.5, AC2.1–2.10 + 2.6 з `MAX_OWNED_WORKSPACES=3`, AC3.1–3.4, AC4.1–4.3, AC5.3), `workspace-members-isolation.e2e-spec.ts` (T1–T10; T5 n/a), сторож `workspace-routes.e2e-spec.ts` — розширено `arrayContaining` трьома маршрутами (AC5.2). Перевірено: без `@WorkspaceScoped` на контролері сторож падає (500) на всіх трьох маршрутах.
+- 9: README §Workspaces, PROJECT_STATUS.md (M6), скіли `api-contract` (ADR 0005, `PaginationQuery`) і `tenant-isolation` (`UuidOrNotFoundPipe`, порядок lock-ів).
+- 10: усі перевірки + db:drift зелені.
+
+**Відхилення / нотатки (мінімальні):**
+- AC1.1: порядок у списку A — adminA, memberA, multi, ownerA (за `joinedAt` ↑): фікстура видає членства adminA/memberA/multi годину тому, а власне членство ownerA створене при реєстрації (найновіше). Це відповідає вимозі «за joinedAt ↑»; тест перевіряє саме такий порядок і монотонність дат.
+- `addMember`-користувачі прив'язані до воркспейсу, а не до глобального реєстру: інакше cleanup допоміжної фікстури (T9) видаляв воркспейс A основної.
+- Порядок параметрів `@Param` перед `@Body` (як у дизайні) працює: malformed id → 404, добре сформований, але невідомий id з поганим тілом → 400 (валідація йде перед бізнес-правилами); тест AC2.10 це фіксує.
+- Нових залежностей і міграцій немає; `generated`/`dist` не чіпав; гілку не перемикав, не комітив.
+
+**Артефакти:**
+- `apps/api/src/common/{advisory-locks,uuid-or-not-found.pipe,pagination}.ts` (+ specs для pipe і pagination)
+- `apps/api/src/workspaces/{member-rules,members.schemas,members.service,members.controller}.ts` (+ specs rules/schemas), `workspaces.module.ts`, `workspaces.service.ts`
+- `apps/api/test/integration/workspace-members.int-spec.ts`, `test/workspace-members.e2e-spec.ts`, `test/workspace-members-isolation.e2e-spec.ts`, `test/workspace-routes.e2e-spec.ts`, `test/support/tenancy.ts`
+- `README.md`, `PROJECT_STATUS.md`, `.claude/skills/{api-contract,tenant-isolation}/SKILL.md`
+
+**Перевірки (з кореня):**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass |
+| `pnpm test` | ✅ 448 тестів (24 файли) |
+| `pnpm test:e2e` | ✅ 389 тестів (22 файли, разом з int-spec) |
+| `pnpm db:drift` | ✅ pass (міграції немає) |
+
+**Відкриті питання / ризики:**
+- Q1–Q3 дизайну лишаються з дефолтами (admin не змінює ролі; email видно всім членам; owner-и рівні).
+- Правила прав у SQL і в `member-rules.ts` дубльовані за дизайном; drift → 500, матриця в int-тесті.
+- Каскадне видалення користувача-єдиного owner-а (майбутнє) і індекс пагінації (CRM-033) — як у design §9.
+
+**Наступний крок:** @qa-engineer — перевірити AC1.1–AC5.3 і T1–T10 за design §6–7; далі security + code review.
