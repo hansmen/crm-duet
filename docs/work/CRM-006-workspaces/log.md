@@ -179,3 +179,31 @@
 **Відкриті питання / ризики:** G1–G3 (мінор). Нічого не закомічено в гілку тікета.
 
 **Наступний крок:** @security-reviewer ∥ @code-reviewer
+
+## [CRM-006] [@backend-developer] [DONE] — 2026-12-13 20:29 (раунд виправлень після рев'ю PR #8)
+
+**Що зроблено:**
+- **code M1 + security #2 (сторож):** маршрути беруться з **роутера Express** (`app.getHttpAdapter().getInstance().router.stack`), а не з OpenAPI. Обґрунтування: роутер — те, що реально обслуговує запити, тому `@ApiExcludeController`/`@ApiExcludeEndpoint` маршрут не ховають, а контролер з `:id`/`:wsId` теж видно; OpenAPI лишено лише як перехресну перевірку (`findRoutesHiddenFromOpenApi` — воркспейс-маршрут без запису в Swagger = помилка). Перевірки: (1) шлях під `/v1/workspaces/` (крім самого списку) мусить починатися з `/v1/workspaces/:workspaceId`, `:workspaceId` деінде заборонено; (2) не-член отримує стандартний 404 на кожному такому маршруті; (3) жоден не прихований від OpenAPI. Self-check на трьох навмисно зламаних контролерах: без guard-а, з `:wsId`, з `@ApiExcludeController` (+ unit-перевірка функції конвенції на `:id`, літеральному сегменті, чужому префіксі).
+- **code M2:** гранти фікстури тепер у минулому (now − 1 год, крок 1 с); персональне членство `multi` теж посунуто в минуле (перший слот), тому порядок personal, A, B лишається детермінованим, а членства, створені в тестах пізніше, йдуть після A/B.
+- **code M3:** шаблон контролера в `nestjs-module`: додано імпорти `CurrentWorkspace`/`MinRole`/`WorkspaceContext`/`WorkspaceScoped`, замість `z.uuid()`-параметра (400) — `UuidOr404Pipe` з поміткою, що його додає CRM-007 (pipe у цьому тікеті не створювався — поза скоупом).
+- **code M4:** `workspaces-isolation.e2e-spec.ts` будує URL лише через `workspaceRequest`. Nit-и: коментар про outsider, `try/finally` для `former`, одиничний `setup()` у guard-спеку, зайвий порожній рядок в `auth.schemas.ts`.
+- **security #3:** назва з `U+200B–U+200D`, `U+2060`, `U+FEFF`, `U+202A–U+202E`, `U+2066–U+2069` усередині → 400 (`name`). Нюанс: `U+FEFF` по краях обрізає `trim` (це ECMAScript-пробіл), `U+200B`/bidi по краях — 400. Unit + e2e (create і rename).
+- **security #7:** `.max(400)` на сирий рядок до `trim` (100 code points ≤ 400 UTF-16 одиниць), повідомлення «must be at most 100 characters».
+- **security #6:** guard бере **найсуворіший** `@MinRole` з методу і класу (`strictestMinRole`; невідоме значення виграє → fail closed). Тести: unit для `strictestMinRole` і guard (клас admin + метод member → 403 для member).
+- **security #1:** контракт «plain text, клієнт екранує, CSV-експорт екранує `= + - @`» у README (розділ Workspaces) і в скілі `api-contract`.
+- Скіл `tenant-isolation`: опис сторожа оновлено (роутер, ім'я параметра, `@ApiExclude*`, `@MinRole` = найсуворіший).
+- НЕ робилось (за вказівкою): throttling POST/PATCH (#4), advisory lock для майбутніх owner-шляхів (#5); з nit-ів лишено N3–N6.
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass (0 warnings) |
+| `pnpm test` | ✅ 20 файлів, 364 тести |
+| `pnpm test:e2e` | ✅ 19 файлів, 256 тестів |
+| `pnpm db:drift` | ✅ No difference detected |
+
+**Відкриті питання / ризики:** сторож залежить від внутрішньої структури `app.router.stack` Express 5 (кидає явну помилку, якщо стек не знайдено, тож «порожнім» не стане). Не закомічено.
+
+**Наступний крок:** оркестратор — повторна перевірка/злиття PR #8.

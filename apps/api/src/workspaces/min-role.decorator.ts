@@ -16,3 +16,16 @@ export function hasRole(actual: unknown, min: unknown): boolean {
 
 /** Minimum role for a route (default `member`). Checked by WorkspaceMembershipGuard after the membership. */
 export const MinRole = (role: WorkspaceRole) => SetMetadata(MIN_ROLE_KEY, role);
+
+/**
+ * The requirement that applies when @MinRole() is set on both the handler and the class: the strictest one, so a
+ * method can never lower what its controller demands (security review #6). No value means `member`. An unknown
+ * value wins over every known one, so `hasRole` fails closed.
+ */
+export function strictestMinRole(values: readonly unknown[]): unknown {
+  const set = values.filter((v) => v !== undefined);
+  if (set.length === 0) return 'member';
+  const unknown = set.find((v) => rank(v) === undefined);
+  if (unknown !== undefined) return unknown;
+  return set.reduce((a, b) => (rank(b)! > rank(a)! ? b : a));
+}

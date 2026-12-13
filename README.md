@@ -202,6 +202,15 @@ Sign-in uses two `HttpOnly` cookies (ADR 0003), set by `POST /v1/auth/register`,
   `0` the `X-Forwarded-For` header is ignored (direct access). Behind one reverse proxy set `1`; with `0` behind a
   proxy all clients share one limit, with too large a value clients can spoof their IP. `true` is not supported.
 
+## Workspaces
+
+- `GET|POST /v1/workspaces` (my workspaces, create; at most `MAX_OWNED_WORKSPACES` owned, default 20, then `409`) and
+  `GET|PATCH /v1/workspaces/:workspaceId` (view, rename by admin or owner). Every workspace-scoped resource lives under
+  `/v1/workspaces/:workspaceId/...` (ADR 0004); a non-member, an unknown or a malformed workspace id all answer `404`.
+- **Text fields are plain text.** The API stores and returns names verbatim (it only rejects control, invisible and
+  bidirectional characters), so a client must escape them on output (no `innerHTML` / `v-html` /
+  `dangerouslySetInnerHTML`), and any CSV export must escape cells that start with `=`, `+`, `-` or `@` (formula injection).
+
 ## Development checks
 
 Run all five checks at once with `pnpm check` (the database must be reachable and `TEST_DATABASE_URL` set) (or `scripts\check.cmd` on Windows), or individually from the repository root.

@@ -36,7 +36,8 @@ describe('<resource> tenant isolation (ADR 0004, T1–T10)', () => {
 Для ресурсу дві осі 404: чужий `workspaceId` (guard, `Workspace not found`) і чужий/невідомий/невалідний id запису при власному `workspaceId` (сервіс, `<Resource> not found`). T1/T2/T3/T10 перевіряють обидві.
 
 ## Тест-сторож
-`test/workspace-routes.e2e-spec.ts` сам перебирає з OpenAPI усі шляхи з `{workspaceId}` і перевіряє, що не-член отримує стандартний 404: новий маршрут без `@WorkspaceScoped()` валить тест, дописувати його в сторож не треба. Тому воркспейс-контролери **не виключаємо** зі Swagger (`@ApiExcludeController`), а шлях з `{workspaceId}` завжди починається з `/v1/workspaces/{workspaceId}`.
+`test/workspace-routes.e2e-spec.ts` перебирає маршрути з **роутера Express** (не зі Swagger, тому `@ApiExcludeController` / `@ApiExcludeEndpoint` маршрут не ховають) і перевіряє: (1) кожен шлях під `/v1/workspaces/` (крім самого списку `/v1/workspaces`) починається з `/v1/workspaces/:workspaceId` — параметр називається саме `workspaceId`, не `:id`/`:wsId`; `:workspaceId` не зустрічається деінде; (2) не-член отримує стандартний 404 на кожному такому маршруті: новий маршрут без `@WorkspaceScoped()` валить тест, дописувати його в сторож не треба; (3) жоден воркспейс-маршрут не прихований від OpenAPI (воркспейс-контролери **не виключаємо** зі Swagger). Самоперевірка в тому ж файлі на навмисно зламаних контролерах (без guard-а, з `:wsId`, з `@ApiExcludeController`).
+`@MinRole()` на методі не знижує вимогу класу: guard бере найсуворішу з двох.
 
 ## Швидкий аудит
 ```bash

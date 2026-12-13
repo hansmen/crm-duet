@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, NotFound
 import { Reflector } from '@nestjs/core';
 import { isUuidShaped } from '../common/uuid.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { MIN_ROLE_KEY, hasRole } from './min-role.decorator.js';
+import { MIN_ROLE_KEY, hasRole, strictestMinRole } from './min-role.decorator.js';
 import type { WorkspaceRequest, WorkspaceRole } from './workspace-context.js';
 
 const notFound = () => new NotFoundException('Workspace not found');
@@ -37,11 +37,11 @@ export class WorkspaceMembershipGuard implements CanActivate {
     });
     if (!membership) throw notFound();
 
-    const min = this.reflector.getAllAndOverride<WorkspaceRole | undefined>(MIN_ROLE_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-    if (!hasRole(membership.role, min ?? 'member')) throw new ForbiddenException('Insufficient role');
+    // Strictest of the handler's and the class's @MinRole(): a method cannot lower the controller's requirement.
+    const min = strictestMinRole(
+      this.reflector.getAll<(WorkspaceRole | undefined)[]>(MIN_ROLE_KEY, [context.getHandler(), context.getClass()]),
+    );
+    if (!hasRole(membership.role, min)) throw new ForbiddenException('Insufficient role');
 
     request.workspace = { workspaceId, role: membership.role };
     return true;

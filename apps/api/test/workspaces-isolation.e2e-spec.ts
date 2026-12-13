@@ -48,34 +48,37 @@ describe('workspaces tenant isolation (ADR 0004, T1-T10)', () => {
     const { date: _d, etag: _e, 'content-length': _l, ...rest } = headers;
     return rest;
   };
-  /** The four routes of this ticket as [name, request builder with a cookie header or none]. */
+  /** The four routes of this ticket as [name, request builder]; `cookie` null = anonymous. */
   const routes = (cookie: string | null, workspaceId = fx.A.id) =>
     [
       ['GET /v1/workspaces', () => withCookie(request(server).get('/v1/workspaces'), cookie)],
       ['POST /v1/workspaces', () => withCookie(request(server).post('/v1/workspaces').send({ name: 'T8' }), cookie)],
-      ['GET /v1/workspaces/:id', () => withCookie(request(server).get(`/v1/workspaces/${workspaceId}`), cookie)],
-      ['PATCH /v1/workspaces/:id', () => withCookie(request(server).patch(`/v1/workspaces/${workspaceId}`).send({ name: 'T8' }), cookie)],
+      ['GET /v1/workspaces/:id', () => withCookie(workspaceRequest(server, null, 'get', workspaceId), cookie)],
+      ['PATCH /v1/workspaces/:id', () => withCookie(workspaceRequest(server, null, 'patch', workspaceId).send({ name: 'T8' }), cookie)],
     ] as const;
   const withCookie = (req: request.Test, cookie: string | null) => (cookie === null ? req : req.set('Cookie', cookie));
 
   describe('T1 non-member GET and T10 unknown / malformed selector: one and the same 404', () => {
     it('AC3.4 AC3.5 AC3.6 a foreign, an unknown, a former and a malformed workspace answer identically', async () => {
-      // a former member: ownerA's membership in a throwaway workspace is deleted
+      // a former member: the outsider's membership in a throwaway workspace is deleted
       const former = await prisma.workspace.create({
         data: { name: 'Former', memberships: { create: { userId: actors.outsider.userId, role: 'member' } } },
       });
       await prisma.membership.deleteMany({ where: { workspaceId: former.id } });
-      const ids = [fx.B.id, randomUUID(), former.id, ...MALFORMED_IDS];
-      const responses = [];
-      for (const id of ids) responses.push(await workspaceRequest(server, actors.outsider, 'get', id));
-      const bodies = responses.map((r) => expectWorkspaceNotFound(r));
-      for (const body of bodies) expect(body).toEqual(bodies[0]);
-      for (const r of responses) expect(comparable(r.headers)).toEqual(comparable(responses[0]!.headers));
-      for (const r of responses) {
-        expect(JSON.stringify(r.body)).not.toContain(fx.B.name);
-        expect(Object.keys(r.body).sort()).toEqual(['error', 'message', 'path', 'statusCode', 'timestamp']);
+      try {
+        const ids = [fx.B.id, randomUUID(), former.id, ...MALFORMED_IDS];
+        const responses = [];
+        for (const id of ids) responses.push(await workspaceRequest(server, actors.outsider, 'get', id));
+        const bodies = responses.map((r) => expectWorkspaceNotFound(r));
+        for (const body of bodies) expect(body).toEqual(bodies[0]);
+        for (const r of responses) expect(comparable(r.headers)).toEqual(comparable(responses[0]!.headers));
+        for (const r of responses) {
+          expect(JSON.stringify(r.body)).not.toContain(fx.B.name);
+          expect(Object.keys(r.body).sort()).toEqual(['error', 'message', 'path', 'statusCode', 'timestamp']);
+        }
+      } finally {
+        await prisma.workspace.delete({ where: { id: former.id } });
       }
-      await prisma.workspace.delete({ where: { id: former.id } });
     });
 
     it('AC3.6 an upper-case UUID of an own workspace is valid: 200', async () => {
@@ -133,7 +136,7 @@ describe('workspaces tenant isolation (ADR 0004, T1-T10)', () => {
       const attempts = [
         workspaceRequest(server, actors.memberA, 'patch', fx.A.id, '?role=owner').send({ name: 'x' }),
         workspaceRequest(server, actors.memberA, 'patch', fx.A.id).set('x-role', 'owner').send({ name: 'x' }),
-        request(server).patch(`/v1/workspaces/${fx.A.id}`).set('Cookie', `${actors.memberA.cookie}; role=owner`).send({ name: 'x' }),
+        workspaceRequest(server, null, 'patch', fx.A.id).set('Cookie', `${actors.memberA.cookie}; role=owner`).send({ name: 'x' }),
         workspaceRequest(server, actors.memberA, 'patch', fx.A.id).send({ name: 'x', role: 'owner' }),
       ];
       for (const attempt of attempts) {

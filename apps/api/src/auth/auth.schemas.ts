@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { codePoints } from '../common/code-points.js';
 import { normalizeEmail } from '../common/normalize-email.js';
 
-
 // BR2: normalize first, then check the format (Zod 4 default email pattern, ASCII), max 254.
 // `.max(320)` bounds the raw input before trimming (security review CRM-023 #1): the login email throttler keys
 // on the same normalized value, so a padded string must not be able to hide an address from it.

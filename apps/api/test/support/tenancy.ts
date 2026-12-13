@@ -55,8 +55,14 @@ export async function createTenantFixture(server: App, prisma: PrismaService): P
   const A = await personal(actors.ownerA, 'Workspace A');
   const B = await personal(actors.ownerB, 'Workspace B');
 
-  // Explicit, increasing createdAt: list order assertions must not depend on clock resolution.
-  const base = Date.now() + 60_000;
+  // Explicit, increasing createdAt, all IN THE PAST (an hour ago), so that memberships created later in a test
+  // (API or direct) sort after A and B. multi's personal membership gets the first slot, so the list order is
+  // personal, A, B; list-order assertions then do not depend on clock resolution.
+  const base = Date.now() - 3_600_000;
+  await prisma.membership.updateMany({
+    where: { userId: actors.multi.userId, workspace: { name: 'Personal workspace' } },
+    data: { createdAt: new Date(base - 1_000) },
+  });
   const grants = [
     [actors.adminA, A.id, 'admin'],
     [actors.memberA, A.id, 'member'],
