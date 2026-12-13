@@ -6,7 +6,7 @@ This file is the progress record for the step-by-step backend work. Update it af
 
 ## Current milestone
 
-**Milestone 5 — Implement authentication: in progress (CRM-005, first slice).** Register, login, and `GET /v1/auth/me` are implemented with cookie-based sessions (ADR 0003, option A) and are in PR #6, awaiting merge. Refresh-token rotation with reuse detection, logout, session revocation, and rate limiting are in CRM-023, which closes the milestone's exit check. The Milestone 4 exit check (an HTTP operation that writes and reads data) is met by `POST /v1/auth/register` together with `GET /v1/auth/me`. Redis, email, and object storage are not used by the API yet.
+**Milestone 5 — Implement authentication: implementation done (CRM-005 and CRM-023), in review; only password reset (CRM-024, P1) is left and it is not part of the exit check.** Register, login, and `GET /v1/auth/me` are implemented with cookie-based sessions (ADR 0003, option A) and are in PR #6, awaiting merge. CRM-023 adds refresh-token rotation with reuse detection, logout, session revocation (checked by the guard on every request), a limit of 10 active sessions per user, and rate limiting on the auth routes; it closes the milestone's exit check. The Milestone 4 exit check (an HTTP operation that writes and reads data) is met by `POST /v1/auth/register` together with `GET /v1/auth/me`. Redis, email, and object storage are not used by the API yet.
 
 ## Completed
 
@@ -58,9 +58,9 @@ CRM-004 verification (2026-12-12, PostgreSQL 16, CI simulation in a clean worktr
 
 ## Current limitations
 
-- Login and register have no rate limit, so password guessing and Argon2 CPU load are possible. This is an accepted risk: there is no public deployment before CRM-023 (security review of PR #6, finding #1).
-- Access tokens are not checked against `sessions`: a token stays valid for up to 15 minutes after its session is revoked. Revocation does not exist yet (CRM-023, security review finding #4 and QA G5).
-- The refresh cookie is issued but not used. There is no refresh, logout, or session revocation yet (CRM-023). Expired or revoked sessions and refresh tokens are not cleaned up (CRM-028).
+- Rate limits (CRM-023) are in memory, per API instance, and reset on restart; a Redis store comes with the Redis milestone. Behind a reverse proxy set `TRUST_PROXY` to the number of proxy hops, otherwise all clients share one limit.
+- Two parallel refreshes with the same token count as reuse and end the session by design (ADR 0003); clients must serialise refresh.
+- Expired or revoked sessions and refresh tokens are not cleaned up (CRM-028).
 - `POST /v1/auth/register` returns 409 for an existing email, which reveals whether an account exists until email confirmation is added (CRM-025).
 - `NODE_ENV` defaults to `development`, which disables the `Secure` cookie flag and the placeholder-secret check. Set `NODE_ENV=production` before any deployment (CRM-029).
 - Error logs for Prisma errors are not yet limited to name and code (CRM-030). This is not reachable with password data today.
@@ -80,7 +80,7 @@ Synced with `docs/team/BACKLOG.md`:
 - [x] CRM-003 — Minimal CI (GitHub Actions): install → build → typecheck → lint → test → test:e2e.
 - [x] CRM-004 — Prisma: connection, first migration (users, workspaces, memberships), seed, `/ready`.
 - [ ] CRM-005 — Authentication, first slice (register, login, `/me`): in review in PR #6; merge after green CI and approval.
-- [ ] CRM-023 — Authentication, second slice: refresh with rotation and reuse detection, logout with session revocation, rate limiting. Closes the Milestone 5 exit check. No public deployment before it.
+- [ ] CRM-023 — Authentication, second slice: refresh with rotation and reuse detection, logout, session check in the guard, session limit, rate limiting. Implemented on `feature/CRM-023-refresh-logout`; QA and reviews pending. Closes the Milestone 5 exit check.
 - [ ] CRM-006 — Workspaces, roles, membership guard, isolation tests.
 - [ ] CRM-007 — Contacts and companies: CRUD, filters, pagination, soft delete.
 - [ ] CRM-008 — ADR: choose an S3-compatible storage instead of MinIO.

@@ -3,10 +3,10 @@ import { AUTH_RATE_LIMITS, emailTracker } from './auth-rate-limit.js';
 describe('AUTH_RATE_LIMITS (ADR 0003 Amendment CRM-023)', () => {
   it('has the documented values (ttl in milliseconds)', () => {
     expect(AUTH_RATE_LIMITS).toEqual({
-      login: { ip: { limit: 10, ttl: 60_000 }, email: { limit: 10, ttl: 900_000 } },
-      register: { ip: { limit: 10, ttl: 3_600_000 } },
-      refresh: { ip: { limit: 30, ttl: 60_000 } },
-      logout: { ip: { limit: 30, ttl: 60_000 } },
+      login: { default: { limit: 10, ttl: 60_000 }, email: { limit: 10, ttl: 900_000 } },
+      register: { default: { limit: 10, ttl: 3_600_000 } },
+      refresh: { default: { limit: 30, ttl: 60_000 } },
+      logout: { default: { limit: 30, ttl: 60_000 } },
     });
   });
 });

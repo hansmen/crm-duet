@@ -26,3 +26,37 @@
 - Security review обов'язковий (auth).
 
 **Наступний крок:** @backend-developer — план задач design.md §7 (кроки 1–8), TDD; далі @qa-engineer → @security-reviewer ∥ @code-reviewer.
+
+## [CRM-023] [@backend-developer] [DONE] — 2026-12-13 11:00
+
+**Що зроблено (кроки 1–8 design.md §7, TDD):**
+- Крок 1: `@nestjs/throttler@6.8.0` (exact) через `pnpm --filter @crm/api add -E`; lockfile оновлено. Попередження «Ignored build scripts: @scarf/scarf, esbuild» з'являється від самого pnpm і не пов'язане з throttler (було й раніше).
+- Крок 2: `TRUST_PROXY` (0..5, default 0) в `env.schema.ts` + spec (AC-T7), `.env.example`, `setupApp` (`trust proxy`, `addCookieAuth('refresh_token')`).
+- Крок 3: `SessionService` (`create` з лімітом 10, `rotate`, `revoke`, `sessionIdByRefreshToken`, `isActive`), `MAX_ACTIVE_SESSIONS`, `REFRESH_TOKEN_FORMAT`; unit-spec + `test/integration/session-rotation.int-spec.ts` (10 паралельних rotate -> 1 успіх, 9 reuse). Без `$transaction`.
+- Крок 4: `AccessTokenGuard` звіряє сесію через `SessionService.isActive`; усі наявні e2e CRM-005 зелені без змін.
+- Крок 5: `AuthService.refresh/logout`, login через `SessionService.create`; контролер `POST /v1/auth/refresh|logout` (204, cookie очищаються на 401 refresh), Swagger.
+- Крок 6: `ThrottlerModule` в `AuthModule`, `auth-rate-limit.ts` (`AUTH_RATE_LIMITS`, `@AuthRateLimit`, `emailTracker`); `createTestApp({ throttle, env })` (за замовчуванням throttle вимкнено; `env` проходить через `ConfigService.set` після `validateEnv`).
+- Крок 7: e2e `auth-refresh`, `auth-logout`, `auth-sessions`, `auth-rate-limit` + `test/support/auth.ts`.
+- Крок 8: README «Authentication», PROJECT_STATUS.md. BACKLOG не чіпав (оркестратор).
+
+**AC -> тест:** R1-R3,R5-R10 `test/auth-refresh.e2e-spec.ts` (+ unit `session.service.spec.ts`); R4 e2e (`Promise.all`) + int-spec (N=10) + unit (count 0); L1-L6 `auth-logout.e2e-spec.ts`; S1-S3, C1, C2 `auth-sessions.e2e-spec.ts` + `access-token.guard.spec.ts` (S5); S4 наявний `auth-me`; T1-T6 `auth-rate-limit.e2e-spec.ts`; T7 `env.schema.spec.ts`; cookie-атрибути `auth-cookies.spec.ts`.
+
+**Відхилення від дизайну (мінімальні):**
+1. IP-throttler названо `default`, а не `ip`: тоді заголовки стандартні (`Retry-After`, `X-RateLimit-*`), як вимагає AC-T1. Email-throttler лишається `email` -> при блокуванні за email заголовок `Retry-After-email` (стандартна поведінка 6.8.0, як у design §3).
+2. `SessionService.revoke(ids[])` приймає масив (`id: { in: [...] }`), reuse викликає його з одним id; семантика та сама.
+3. `rotate` винесено в `SessionService` (як у кроці 3), `AuthService.refresh` лише підписує access і повертає залишок TTL.
+4. `createTestApp({ env })` застосовує змінні через `ConfigService.set`, бо `ConfigModule` валідує `process.env` під час імпорту.
+
+**Перевірки (з кореня, після останніх змін):**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | зелений |
+| `pnpm typecheck` | зелений |
+| `pnpm lint` | зелений, 0 попереджень |
+| `pnpm test` | 14 файлів, 246 тестів |
+| `pnpm test:e2e` | 15 файлів, 182 тести (включно з int-spec) |
+| `pnpm db:drift` | No difference detected |
+
+**Ризики / для рев'ю:** D3 (паралельний refresh = розлогін, клієнт single-flight), email-ліміт як lockout <=15 хв, ліміти per-instance, +1 PK-lookup на захищений запит. Міграції немає. Гілку не переключав, не комітив (є wip-коміт оркестратора 9bb48db; після нього змінено лише `auth-rate-limit.spec.ts`, README, PROJECT_STATUS, log/STATUS).
+
+**Наступний крок:** @qa-engineer, далі @security-reviewer ∥ @code-reviewer.
