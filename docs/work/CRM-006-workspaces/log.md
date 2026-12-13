@@ -47,3 +47,28 @@
 - Архітектору: селектор; невалідний uuid -> 404 vs 400; конверт списку (масив vs {items}); env-змінна ліміту; PATCH/PUT; атомарність ліміту при гонці; query_timeout (CRM-027).
 
 **Наступний крок:** @solution-architect — design.md (селектор, guard-и, схеми, шаблон хелпера ізоляції).
+
+## [CRM-006] [@solution-architect] [DONE] — 2026-12-13 20:12
+
+**Що зроблено:**
+- ADR 0004 (accepted): селектор воркспейсу — сегмент шляху `/v1/workspaces/:workspaceId/...`. Заголовок відхилено не як смак: шлях кращий за кешуванням (URL = ключ кешу), Swagger (обов'язковий path-параметр, сторож перебирає OpenAPI), одним механізмом для воркспейсу і його ресурсів, логами/посиланнями; CSRF-бонус заголовка вже покриває Fetch Metadata.
+- design.md: відповіді на 6 питань spec (4–9); контракт GET/POST `/v1/workspaces`, GET/PATCH `/v1/workspaces/:workspaceId`; один `WorkspaceMembershipGuard` (`@WorkspaceScoped()` на контролері) — не-uuid/не-член → 404 `Workspace not found` до БД, роль нижче `@MinRole` → 403 `Insufficient role`, `@CurrentWorkspace()` → `{ workspaceId, role }`; Zod BR1; список — конверт `{ items }`; `MAX_OWNED_WORKSPACES` (дефолт 20, читається на кожен виклик); `Cache-Control: no-store`.
+- Ліміт без interactive-транзакції: batch `$transaction([pg_advisory_xact_lock, gated CTE-insert workspace+membership], ReadCommitted)`. Spike: один оператор з lock-ом гонку НЕ закриває (23 замість 20 — снапшот до lock-а); два оператори — рівно 20 (psql і Prisma, 4 прогони 2×created/3×rejected); CTE атомарний при збої.
+- Міграції немає (етап @database-engineer — skipped). Фікстура `test/support/tenancy.ts` + `workspaceRequest`, шаблон T1–T10, тест-сторож маршрутів, мапінг AC→тест, план із 12 кроків, зміни скілів tenant-isolation / api-contract / prisma-migration (§7.3).
+
+**Артефакти:**
+- `docs/adr/0004-workspace-selector-in-path.md` — ADR (accepted)
+- `docs/work/CRM-006-workspaces/design.md` — дизайн
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| spike ліміту/атомарності/update (PostgreSQL 16.15, Prisma 7.10.1, scratch-БД `crm_spike_006`, видалена) | ✅ див. design.md «Spike-и» |
+| `pnpm build/typecheck/lint/test/test:e2e` | ⏭ not run (лише документація, продуктовий код не змінювався) |
+
+**Відкриті питання / ризики:**
+- Зміни до spec для QA: список — `body.items` (AC1.1/1.2/1.4/1.6); `GET /v1/workspaces/` = список, `PATCH /v1/workspaces/` → 404 (AC3.6).
+- R2: batch-транзакція — той самий клас ризику CRM-027, що register; закривається CRM-027.
+- Питання до користувача зі spec (ліміт 20, інвайти, CRM-034) не блокують; діють дефолти.
+
+**Наступний крок:** @backend-developer — реалізувати за design.md §8 (кроки 1–12), включно з оновленням скілів §7.3.

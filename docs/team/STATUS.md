@@ -169,3 +169,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 20:01 | [CRM-006] [@business-analyst] [IN-PROGRESS] Пишу spec.md зрізу 1: воркспейси (список/створення/перегляд/перейменування), guard членства і ролей, шаблон тестів ізоляції
 2026-12-13 20:03 | [CRM-006] [@business-analyst] [DONE] spec.md: 7 stories, AC1.x-AC7.x, BR1-BR16, матриця ролей, 404-правила, ліміт 20 (409), шаблон ізоляції T1-T10; питання до архітектора винесено, до користувача не блокують → next: @solution-architect
 2026-12-13 20:04 | [CRM-006] [@solution-architect] [IN-PROGRESS] Дизайн зрізу 1 воркспейсів: ADR 0004 (селектор воркспейсу), design.md, guard-и, ліміт, шаблон ізоляції
+2026-12-13 20:12 | [CRM-006] [@solution-architect] [DONE] ADR 0004 accepted (селектор у шляху /v1/workspaces/:workspaceId); design.md: guard 404/403, ліміт через advisory lock + gated CTE (spike), без міграції, фікстура і шаблон T1-T10 → next: @backend-developer
