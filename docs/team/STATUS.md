@@ -128,3 +128,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:28 | [CRM-021] [@orchestrator] [MERGED] PR #5 → main c0dd42e
 2026-12-13 09:28 | [CRM-022] [@orchestrator] [MERGED] PR #5 → main c0dd42e
 2026-12-13 09:58 | [CRM-005] [@orchestrator] [IN-PROGRESS] Користувач обрав варіант A (JWT access + опаковий refresh з ротацією) → next: @solution-architect (ADR accepted + design.md)
+2026-12-13 09:59 | [CRM-005] [@solution-architect] [IN-PROGRESS] ADR 0003 → accepted (варіант A); пишу design.md для зрізу register/login/me → next: —
