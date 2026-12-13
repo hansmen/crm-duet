@@ -87,3 +87,12 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:07 | [CRM-013] [@orchestrator] [MERGED] PR #3 злито в main (5c3b105), CI PG17 зелений, рев'ю security+code [APPROVED]
 2026-12-13 09:07 | [CRM-014] [@orchestrator] [MERGED] PR #3 злито в main (5c3b105), CI PG17 зелений, рев'ю security+code [APPROVED]
 2026-12-13 09:07 | [CRM-015] [@orchestrator] [IN-PROGRESS] size: S — пакет CRM-015…019 в одному PR: @backend-developer (015, 019) ∥ @devops-engineer (017, 018), @orchestrator (016) → @code-reviewer
+2026-12-13 09:08 | [CRM-017] [@devops-engineer] [IN-PROGRESS] Маскування паролів у URL підключення в evidence/capture.cjs + документація playwright
+2026-12-13 09:08 | [CRM-018] [@devops-engineer] [IN-PROGRESS] override вразливого effect (GHSA-7589-6fvf-x4pw) через Prisma CLI
+2026-12-13 09:08 | [CRM-016] [@orchestrator] [DONE] ORCHESTRATION §2: розмір визначає склад етапів, тип — порядок; S-пакети; DoR для S/M; власник BACKLOG; orchestrate без tech-writer для S/M → next: @code-reviewer
+2026-12-13 09:08 | [CRM-015] [@backend-developer] [IN-PROGRESS] Дедуплікація in-flight readiness-перевірки
+2026-12-13 09:08 | [CRM-019] [@backend-developer] [IN-PROGRESS] Allowlist середовищ для сиду (NODE_ENV ∈ development/test або ALLOW_SEED=1)
+2026-12-13 09:09 | [CRM-017] [@devops-engineer] [DONE] Маскування паролів у URL підключення (підпис, тіло, заголовок) в capture.cjs; playwright-передумова в SKILL.md → next: @code-reviewer
+2026-12-13 09:09 | [CRM-018] [@devops-engineer] [DONE] pnpm overrides effect=3.22.1 (pnpm-workspace.yaml); audit --prod чистий, prisma/drift/check зелені → next: @code-reviewer
+2026-12-13 09:10 | [CRM-015] [@backend-developer] [DONE] Дедуплікація in-flight /ready; unit-тести з fake timers; pnpm check зелений → next: @code-reviewer
+2026-12-13 09:10 | [CRM-019] [@backend-developer] [DONE] Allowlist NODE_ENV (development/test) або ALLOW_SEED=1 для сиду; тести й README оновлено → next: @code-reviewer
