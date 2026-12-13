@@ -185,3 +185,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 20:32 | [CRM-006] [@orchestrator] [DONE] Правку R1/N1 (Cf крім ZWJ/ZWNJ) перевірено вручну; handoff.md → next: CI + merge PR #8
 2026-12-13 20:34 | [CRM-006] [@orchestrator] [MERGED] PR #8 → main a3ea63a; CI green; QA PASS; security + code review APPROVED
 2026-12-13 20:34 | [CRM-032] [@orchestrator] [IN-PROGRESS] size: M (+security: ролі/доступ) — architect (design з Brief/AC) → backend → QA ∥ security ∥ code review
+2026-12-13 20:34 | [CRM-032] [@solution-architect] [IN-PROGRESS] Дизайн керування членами воркспейсу (design.md з Brief/AC) → next: —
