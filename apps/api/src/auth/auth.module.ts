@@ -20,7 +20,7 @@ import { TokenService } from './token.service.js';
       errorMessage: 'Too many requests, try again later',
       throttlers: [
         { name: IP_THROTTLER, ...AUTH_RATE_LIMITS.login[IP_THROTTLER] },
-        { name: EMAIL_THROTTLER, ...AUTH_RATE_LIMITS.login[EMAIL_THROTTLER], getTracker: emailTracker },
+        { name: EMAIL_THROTTLER, ...AUTH_RATE_LIMITS.login[EMAIL_THROTTLER], getTracker: emailTracker, setHeaders: false },
       ],
     }),
     JwtModule.registerAsync({

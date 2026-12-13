@@ -21,7 +21,11 @@ export interface TestAppOptions {
    * suites register dozens of users from 127.0.0.1 and must not hit the auth limits (CRM-023, design 4.4).
    */
   throttle?: boolean;
-  /** Environment variables for this app only (e.g. `{ TRUST_PROXY: '1' }`), validated like the real ones. */
+  /**
+   * Environment overrides for this app (validated like the real ones), restored when the app is closed.
+   * They are applied after the module is compiled, so they only affect values read later, e.g. in `setupApp`
+   * (`TRUST_PROXY`, `CORS_ORIGIN`); providers that read config during init (JWT, Prisma) do not see them.
+   */
   env?: Record<string, string>;
 }
 
@@ -38,11 +42,21 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   // ConfigModule validated process.env at import time, so overrides go through ConfigService: validated
   // and coerced exactly like real env values (e.g. TRUST_PROXY '1' -> 1).
   const config = moduleRef.get(ConfigService<Env, true>);
+  // ConfigService.set also writes process.env: remember the old values so app.close() can restore them.
+  const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
   const validated = validateEnv({ ...process.env, ...env }) as Record<string, unknown>;
   for (const key of Object.keys(env)) config.set(key as keyof Env, validated[key]);
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   setupApp(app);
   await app.init();
+  const close = app.close.bind(app);
+  app.close = async () => {
+    await close();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
   return { app, prisma: app.get(PrismaService), server: app.getHttpServer() as App };
 }
 

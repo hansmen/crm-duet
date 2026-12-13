@@ -196,7 +196,7 @@ Sign-in uses two `HttpOnly` cookies (ADR 0003), set by `POST /v1/auth/register`,
 - A user has at most 10 active sessions; a new login revokes the oldest ones beyond that.
 - Rate limits (`@nestjs/throttler`, only on the auth routes, per client IP and per route): login 10 per minute, plus
   10 per 15 minutes per email (normalized, across all IPs); register 10 per hour; refresh and logout 30 per minute.
-  The over-limit answer is `429` with `Retry-After` (seconds). The counters live in memory, per API instance, and
+  The over-limit answer is `429` with the standard `Retry-After` (seconds), for the IP and for the email limit alike; the counters themselves (`X-RateLimit-*`) are exposed only for the IP limit. The email limit can be kept tripped by anyone who keeps sending requests for that address (about 1 per minute), so it can lock a victim out of new sign-ins; this is a known trade-off, see CRM-031. The counters live in memory, per API instance, and
   reset on restart; a Redis store comes with the Redis milestone.
 - `TRUST_PROXY` (0 to 5, default `0`) is the number of trusted reverse-proxy hops used to find the client IP. With
   `0` the `X-Forwarded-For` header is ignored (direct access). Behind one reverse proxy set `1`; with `0` behind a

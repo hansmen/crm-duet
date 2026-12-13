@@ -5,7 +5,9 @@ import { normalizeEmail } from '../common/normalize-email.js';
 export const codePoints = (s: string): number => Array.from(s).length;
 
 // BR2: normalize first, then check the format (Zod 4 default email pattern, ASCII), max 254.
-const Email = z.string().transform(normalizeEmail).pipe(z.email().max(254));
+// `.max(320)` bounds the raw input before trimming (security review CRM-023 #1): the login email throttler keys
+// on the same normalized value, so a padded string must not be able to hide an address from it.
+const Email = z.string().max(320).transform(normalizeEmail).pipe(z.email().max(254));
 
 // BR3: 10..128 code points, never trimmed. `.max(512)` is a cheap UTF-16 bound before counting code points
 // (128 code points are at most 256 UTF-16 units).

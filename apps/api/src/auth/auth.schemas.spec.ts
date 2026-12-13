@@ -33,6 +33,13 @@ describe('RegisterBody', () => {
     },
   );
 
+  it('security #1 rejects a raw email over 320 characters even if it trims to a valid address', () => {
+    const padded = `${' '.repeat(400)}victim@example.com`;
+    expect(LoginBody.safeParse({ email: padded, password: 'x' }).success).toBe(false);
+    expect(RegisterBody.safeParse({ email: padded, password: PW }).success).toBe(false);
+    expect(LoginBody.safeParse({ email: `${' '.repeat(300)}victim@example.com`, password: 'x' }).success).toBe(true);
+  });
+
   it('AC1.14 rejects an email longer than 254 characters after normalization (255) and accepts 254', () => {
     const local = 'a'.repeat(64);
     const domain = (n: number) => `${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(n - 128)}`;

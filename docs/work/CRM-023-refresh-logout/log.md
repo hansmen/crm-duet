@@ -139,3 +139,17 @@
 - Безстроковий лок-аут (#2) — компроміс; повноцінне рішення (device cookie/CAPTCHA/Redis) поза скоупом.
 
 **Наступний крок:** @backend-developer — виправити #1 (обов'язково), бажано #2 (документація) і #3; далі точковий re-review @security-reviewer.
+
+## [CRM-023] [@backend-developer] [DONE] — 2026-12-13 (правки за security/code review PR #7)
+
+**Security:**
+- #1 (major): `emailTracker` спершу нормалізує (`normalizeEmail`, як схема), потім перевіряє довжину <= 254 (інакше fallback на IP); схема `Email` має `.max(320)` на сирий рядок до trim. Тести: unit (400 пробілів + `Victim@Example.com` -> той самий ключ, що й без пробілів; ключ == `LoginBody.parse(...).email`; межа 254/255), schema spec (сирий > 320 -> відхилено), e2e (11-й login з пробільними/регістровими варіантами з іншого IP -> 429; сирий рядок > 320 -> 400 на login і register).
+- #3: throttler `email` має `setHeaders: false` (жодних `*-email` заголовків). Retry-After: 6.8.0 сам ставить лише `Retry-After` для IP-throttler-а, тому додано `AuthThrottlerGuard extends ThrottlerGuard` (перевизначає `throwThrottlingException` і виставляє стандартний `Retry-After`); працює для обох лімітів. Тести: e2e для блоку за email і за IP, заголовки login не містять `-email`.
+- #2 (doc): design.md (§4.4 компроміс, R3, трекер) і ADR 0003 Amendment виправлено: блок можна утримувати безстроково (~1 запит/хв), посилання на CRM-031; README доповнено.
+- #4/#5 (nit) не робив.
+
+**Code review:** minor #1 `createTestApp({ env })` відновлює `process.env` у `app.close()`, JSDoc уточнено (діє лише на значення, що читаються після compile, напр. `TRUST_PROXY`, `CORS_ORIGIN`); #2 AC-C1 (int-spec) виставляє явні різні `createdAt`; #3 README/код узгоджені з `Retry-After`; #4 OpenAPI e2e: refresh (204/401/403/429, security `refresh_token`), logout (204/403/429, без 401), схема `refresh_token`, 429 на register/login, немає 429 на `me`; #5 PROJECT_STATUS.md: PR #6 злито, CRM-005 `[x]`.
+
+**Перевірки (з кореня):** build, typecheck, lint (0 попереджень) зелені; `pnpm test` 14 файлів / 250 тестів; `pnpm test:e2e` 15 файлів / 187 тестів; `pnpm db:drift` без різниці. Не комітив.
+
+**Наступний крок:** @security-reviewer (точковий re-review `auth-rate-limit.ts`, `auth.schemas.ts`) та @code-reviewer.

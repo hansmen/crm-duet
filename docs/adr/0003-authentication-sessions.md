@@ -223,3 +223,9 @@ Decided by the solution architect within the options this ADR already allows; de
   email; register 10/hour per IP; refresh and logout 30/min per IP. The client IP comes from Express `trust proxy`,
   configured by `TRUST_PROXY` (number of trusted proxy hops, default `0`; `true` is not supported because
   `X-Forwarded-For` is client-controlled).
+- **Known trade-off of the per-email limit:** every login request counts, successful ones too, and the 15-minute block
+  is not extended. Anyone who keeps sending requests for an address (about one per minute) can therefore keep that
+  address blocked for new sign-ins; existing sessions keep working. Accepted for now; follow-up CRM-031 (key by email
+  plus IP, device cookie or CAPTCHA, shared Redis store). The email key is the address that actually signs in: the
+  tracker normalizes (trim, lower case) before checking length, and the schema bounds the raw string at 320
+  characters.

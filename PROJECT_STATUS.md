@@ -6,7 +6,7 @@ This file is the progress record for the step-by-step backend work. Update it af
 
 ## Current milestone
 
-**Milestone 5 — Implement authentication: implementation done (CRM-005 and CRM-023), in review; only password reset (CRM-024, P1) is left and it is not part of the exit check.** Register, login, and `GET /v1/auth/me` are implemented with cookie-based sessions (ADR 0003, option A) and are in PR #6, awaiting merge. CRM-023 adds refresh-token rotation with reuse detection, logout, session revocation (checked by the guard on every request), a limit of 10 active sessions per user, and rate limiting on the auth routes; it closes the milestone's exit check. The Milestone 4 exit check (an HTTP operation that writes and reads data) is met by `POST /v1/auth/register` together with `GET /v1/auth/me`. Redis, email, and object storage are not used by the API yet.
+**Milestone 5 — Implement authentication: implementation done (CRM-005 and CRM-023), in review; only password reset (CRM-024, P1) is left and it is not part of the exit check.** Register, login, and `GET /v1/auth/me` are implemented with cookie-based sessions (ADR 0003, option A) and merged (CRM-005, PR #6). CRM-023 adds refresh-token rotation with reuse detection, logout, session revocation (checked by the guard on every request), a limit of 10 active sessions per user, and rate limiting on the auth routes; it closes the milestone's exit check. The Milestone 4 exit check (an HTTP operation that writes and reads data) is met by `POST /v1/auth/register` together with `GET /v1/auth/me`. Redis, email, and object storage are not used by the API yet.
 
 ## Completed
 
@@ -79,7 +79,7 @@ Synced with `docs/team/BACKLOG.md`:
 - [x] CRM-002 — Cross-platform setup/check scripts (replace or complement the `.cmd` scripts).
 - [x] CRM-003 — Minimal CI (GitHub Actions): install → build → typecheck → lint → test → test:e2e.
 - [x] CRM-004 — Prisma: connection, first migration (users, workspaces, memberships), seed, `/ready`.
-- [ ] CRM-005 — Authentication, first slice (register, login, `/me`): in review in PR #6; merge after green CI and approval.
+- [x] CRM-005 — Authentication, first slice (register, login, `/me`): merged in PR #6.
 - [ ] CRM-023 — Authentication, second slice: refresh with rotation and reuse detection, logout, session check in the guard, session limit, rate limiting. Implemented on `feature/CRM-023-refresh-logout`; QA and reviews pending. Closes the Milestone 5 exit check.
 - [ ] CRM-006 — Workspaces, roles, membership guard, isolation tests.
 - [ ] CRM-007 — Contacts and companies: CRUD, filters, pagination, soft delete.

@@ -86,10 +86,44 @@ describe('Auth rate limits (e2e)', () => {
 
       const blocked = await login(server, 'alice@acme.test', 'wrong password', '10.0.1.1');
       expectTooManyRequests(blocked, '/v1/auth/login');
-      expect(Number(blocked.headers['retry-after-email'])).toBeGreaterThan(0);
-      expect(Number(blocked.headers['retry-after-email'])).toBeLessThanOrEqual(900);
+      // The standard header carries the wait; the email counter itself is never exposed (security review #3).
+      expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+      expect(Number(blocked.headers['retry-after'])).toBeLessThanOrEqual(900);
+      expect(Object.keys(blocked.headers).filter((h) => h.includes('-email'))).toEqual([]);
 
       expect((await login(server, 'bob@acme.test', 'wrong password', '10.0.1.1')).status).toBe(401);
+    });
+  });
+
+  it('AC-T2 the email counter ignores padding: 300 spaces around the address still count (security review #1)', async () => {
+    await withApp({ throttle: true, env: { TRUST_PROXY: '1' } }, async ({ server }) => {
+      const padded = `${' '.repeat(300)}Victim@Example.com`; // raw length <= 320: accepted by the schema
+      const variants = ['victim@example.com', padded, ' Victim@Example.com\t', 'VICTIM@example.com'];
+      for (let i = 0; i < LOGIN_EMAIL; i++) {
+        const res = await login(server, variants[i % variants.length]!, 'wrong password', `10.0.0.${i + 1}`);
+        expect(res.status).toBe(401);
+      }
+      expectTooManyRequests(await login(server, 'victim@example.com', 'wrong password', '10.0.1.1'), '/v1/auth/login');
+      expectTooManyRequests(await login(server, ` ${'Victim@Example.com'}  `, 'wrong password', '10.0.1.2'), '/v1/auth/login');
+    });
+  });
+
+  it('a raw email over 320 characters is a 400 (it cannot hide an address from the email counter)', async () => {
+    await withApp({ throttle: true, env: { TRUST_PROXY: '1' } }, async ({ server }) => {
+      const padded = `${' '.repeat(400)}victim@example.com`;
+      const res = await login(server, padded, 'wrong password', '10.0.0.1');
+      expect(res.status).toBe(400);
+      await request(server).post('/v1/auth/register').send({ email: padded, password: PW }).expect(400);
+    });
+  });
+
+  it('AC-T1 an IP block also sends the standard Retry-After and no *-email headers', async () => {
+    await withApp({ throttle: true }, async ({ server }) => {
+      for (let i = 0; i < LOGIN_IP; i++) await login(server, 'a@acme.test', 'wrong password');
+      const res = await login(server, 'a@acme.test', 'wrong password');
+      expectTooManyRequests(res, '/v1/auth/login');
+      expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+      expect(Object.keys(res.headers).filter((h) => h.includes('-email'))).toEqual([]);
     });
   });
 
@@ -129,6 +163,14 @@ describe('Auth rate limits (e2e)', () => {
           expect(Object.keys(res.headers).filter((h) => h.startsWith('x-ratelimit') || h.startsWith('retry-after')), path).toEqual([]);
         }
       }
+    });
+  });
+
+  it('AC-T5 login exposes only the IP counter headers, never the email counter', async () => {
+    await withApp({ throttle: true }, async ({ server }) => {
+      const res = await login(server, 'a@acme.test', 'wrong password');
+      expect(res.headers['x-ratelimit-limit']).toBe(String(LOGIN_IP));
+      expect(Object.keys(res.headers).filter((h) => h.includes('-email'))).toEqual([]);
     });
   });
 

@@ -1,5 +1,6 @@
-import { applyDecorators, UseGuards } from '@nestjs/common';
-import { hours, minutes, SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { applyDecorators, ExecutionContext, Injectable, UseGuards } from '@nestjs/common';
+import { hours, minutes, SkipThrottle, Throttle, ThrottlerGuard, type ThrottlerLimitDetail } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { normalizeEmail } from '../common/normalize-email.js';
 
 /**
@@ -23,16 +24,38 @@ export const AUTH_RATE_LIMITS = {
 
 export type AuthRateLimitedRoute = keyof typeof AUTH_RATE_LIMITS;
 
-const MAX_EMAIL_LENGTH = 320;
+/** Longest address the schema accepts after normalization (see `Email` in auth.schemas.ts). */
+const MAX_EMAIL_LENGTH = 254;
 
 /**
  * Tracker of the email throttler (login only). The guard runs before validation pipes, so the body is
- * untrusted: anything that is not a plain string of a sane length falls back to the IP (Zod answers 400 later).
+ * untrusted. It normalizes exactly like the schema (trim + lower case) and only then checks the length, so
+ * the key is the address that actually signs in; anything that is not a string, or is too long even after
+ * normalization, falls back to the IP (Zod answers 400 later).
  */
 export function emailTracker(req: { body?: unknown; ip?: string }): string {
   const email = (req.body as { email?: unknown } | undefined)?.email;
-  if (typeof email === 'string' && email.length <= MAX_EMAIL_LENGTH) return `email:${normalizeEmail(email)}`;
+  if (typeof email === 'string') {
+    const normalized = normalizeEmail(email);
+    if (normalized.length <= MAX_EMAIL_LENGTH) return `email:${normalized}`;
+  }
   return `ip:${req.ip ?? 'unknown'}`;
+}
+
+/**
+ * The email throttler does not send its own `X-RateLimit-*-email` headers (they would reveal how many sign-in
+ * attempts an address had, security review CRM-023 #3). The throttler only writes the plain `Retry-After` for
+ * the IP limit, so when any limit fires this guard sets the standard `Retry-After` itself.
+ */
+@Injectable()
+export class AuthThrottlerGuard extends ThrottlerGuard {
+  protected override async throwThrottlingException(
+    context: ExecutionContext,
+    detail: ThrottlerLimitDetail,
+  ): Promise<void> {
+    context.switchToHttp().getResponse<Response>().setHeader('Retry-After', String(detail.timeToBlockExpire));
+    await super.throwThrottlingException(context, detail);
+  }
 }
 
 /**
@@ -41,7 +64,7 @@ export function emailTracker(req: { body?: unknown; ip?: string }): string {
  */
 export function AuthRateLimit(route: AuthRateLimitedRoute): MethodDecorator {
   return applyDecorators(
-    UseGuards(ThrottlerGuard),
+    UseGuards(AuthThrottlerGuard),
     Throttle(AUTH_RATE_LIMITS[route]),
     SkipThrottle({ [EMAIL_THROTTLER]: route !== 'login' }),
   ) as MethodDecorator;

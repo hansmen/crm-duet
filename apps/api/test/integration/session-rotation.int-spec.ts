@@ -73,7 +73,12 @@ describe('SessionService against PostgreSQL (CRM-023)', () => {
   it('AC-C1 the 11th session revokes only the oldest active one', async () => {
     const user = await newUser();
     const ids: string[] = [];
-    for (let i = 0; i < 11; i++) ids.push((await service.create(user.id)).sessionId);
+    for (let i = 0; i < 11; i++) {
+      const { sessionId } = await service.create(user.id);
+      // Distinct, increasing creation times (create() can run several times within one millisecond).
+      await prisma.session.update({ where: { id: sessionId }, data: { createdAt: new Date(Date.UTC(2020, 0, 1, 0, 0, i)) } });
+      ids.push(sessionId);
+    }
 
     const rows = await prisma.session.findMany({ where: { userId: user.id } });
     const revoked = rows.filter((r) => r.revokedAt !== null).map((r) => r.id);
