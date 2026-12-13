@@ -178,3 +178,53 @@
 - 7 nit (див. code-review.md).
 
 **Наступний крок:** @orchestrator — злиття після зеленого CI і вердикту @security-reviewer/@qa-engineer; M1–M3 — до злиття або follow-up на розсуд.
+
+## [CRM-005] [@qa-engineer] [APPROVED] — 2026-12-13 10:19
+
+**Що зроблено:**
+- Матриця AC1.1–AC4.4 → тест (усі AC покрито, тести реально асертять вимоги); 4 minor-прогалини (G1–G4) описано, нових тестів не додавалось.
+- Прогнано всі перевірки; evidence знято з зібраного API (порт 3100, dev-БД), опубліковано в гілку `evidence` (коміт fc6b906, папка CRM-005/). Токени в скріншотах замасковані. Сервер зупинено, тестовий акаунт видалено з dev-БД.
+- Додаткові ручні CSRF-проби (Origin-only, Sec-Fetch-Site-only, text/plain) → 403.
+
+**Артефакти:**
+- `docs/work/CRM-005-auth/qa-report.md` — матриця, прогалини, перевірки, evidence, вердикт pass
+- `evidence/CRM-005/01-api-calls.png`, `02-swagger-ui.png` (гілка evidence)
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass |
+| `pnpm test` | ✅ 12 файлів / 186 |
+| `pnpm test:e2e` | ✅ 10 файлів / 141 |
+| `pnpm db:drift` | ✅ No difference detected |
+
+**Відкриті питання / ризики:** G1 (HTTP-рівень гонки register), G2 (слабкий статичний AC4.4), G3 (логи агрегатно), G4 (/me лише з refresh-cookie) — minor; G5 (access-JWT не звіряється з sessions) — прийнято в ADR 0003, CRM-023.
+
+**Наступний крок:** @security-reviewer ∥ @code-reviewer.
+
+## [CRM-005] [@security-reviewer] [APPROVED] — 2026-12-13 10:19
+
+**Що зроблено:**
+- Security-рев'ю `git diff origin/main...HEAD` (PR #6): JWT (alg pinning, claims, exp), cookie, CSRF (прочитано реалізацію `@nestjs/core` 12.6.3), non-enumerating login/timing, Argon2id/NFKC/ліміти, mass assignment, витоки, env-секрети, refresh HMAC, guard/@Public, rate limit, helmet/CORS, залежності.
+- Перевірено закриття вимог CRM-004 (null-hash не логіниться, register на існуючий email → 409 без змін; `effect` high більше не в audit).
+- Опубліковано рев'ю в PR: https://github.com/hansmen/crm-duet/pull/6#pullrequestreview-6319223205
+
+**Артефакти:**
+- `docs/work/CRM-005-auth/security-review.md` — 7 знахідок і вердикт APPROVED
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm audit --prod` | ✅ 0 вразливостей |
+| `pnpm test` | ✅ 186/186 |
+| `pnpm test:e2e` | ⏭ not run — паралельно QA на спільній `crm_test` |
+
+**Відкриті питання / ризики:**
+- #1 major (прийнятий ризик): немає rate limit на login/register → перебір паролів і CPU-DoS через Argon2. Умова: жодного публічного деплою до злиття CRM-023.
+- #2 minor: `NODE_ENV` default `development` вимикає `Secure` і заборону плейсхолдер-секретів → можлива підробка JWT при помилковому деплої; виправити до першого деплою.
+- #3 minor: не вимагається `exp` у payload; #4 minor: сесії без ліміту й очищення (CRM-023).
+- #5–#7 nit: @Public на класі HealthController, ентропія секретів, NFKC після ліміту довжини.
+
+**Наступний крок:** @orchestrator — дочекатися QA і code-reviewer; merge дозволено (блокерів немає); знахідки #1–#4 перенести в CRM-023 / devops-тікет.
