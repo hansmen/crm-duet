@@ -224,3 +224,6 @@
 **Відкриті питання / ризики:** лише nit N1/N2.
 
 **Наступний крок:** @orchestrator — security-ворота пройдено, можна зливати за умови рішень code-reviewer/QA.
+
+## [CRM-006] [@backend-developer] [DONE] — 2026-12-13 20:32 (R1/N1: ZWJ/ZWNJ)
+- `WorkspaceName`: заборонено всю категорію Unicode `Cf` (LRM/RLM/ALM, bidi, U+200B, U+2060, BOM усередині, soft hyphen, tag-символи), крім U+200C (ZWNJ) і U+200D (ZWJ): емодзі-послідовності та перська знову проходять (BR1). Виправлено коментар про `.max(400)` (100 code points ≤ 200 UTF-16 одиниць, 400 — запас на пробіли для trim). Тести: unit + e2e (👩‍💻, 👨‍👩‍👧, می‌خواهم → 201/200; U+200B/200E/200F/061C/00AD/2060/FEFF/202E/2066 → 400). README і `api-contract` оновлено. build/typecheck/lint ✅, test 372 ✅, test:e2e 257 ✅.

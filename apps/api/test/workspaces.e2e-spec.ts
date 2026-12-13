@@ -217,13 +217,22 @@ describe('workspaces (e2e)', () => {
     it('security #3 invisible and bidirectional characters inside the name are a 400 on create and on rename', async () => {
       const { owner, ws } = await withRoles();
       const before = await counts();
-      for (const name of ['Ac\u200Bme', 'Ac\u200Dme', 'Ac\u2060me', 'Ac\uFEFFme', 'Acme\u202Egnp.exe', 'Ac\u2066me']) {
+      for (const name of ['Ac\u200Bme', 'Ac\u200Eme', 'Ac\u200Fme', 'Ac\u061Cme', 'Ac\u00ADme', 'Ac\u2060me', 'Ac\uFEFFme', 'Acme\u202Egnp.exe', 'Ac\u2066me']) {
         const created = await create(owner, { name }).expect(400);
         expect((created.body.message as string[]).join('|')).toMatch(/^name/);
         await rename(owner, ws.id, { name }).expect(400);
       }
       expect(await counts()).toEqual(before);
       expect(await nameInDb(ws.id)).toBe('Old');
+    });
+
+    it('BR1 emoji sequences and Persian text with ZWJ/ZWNJ are accepted on create and on rename', async () => {
+      const { owner, ws } = await withRoles();
+      for (const name of ['👩‍💻', '👨‍👩‍👧', 'می‌خواهم']) {
+        expect((await create(owner, { name }).expect(201)).body.name).toBe(name);
+        expect((await rename(owner, ws.id, { name }).expect(200)).body.name).toBe(name);
+        expect(await nameInDb(ws.id)).toBe(name);
+      }
     });
 
     it('AC2.6 unicode and special characters are stored verbatim', async () => {

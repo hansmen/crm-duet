@@ -207,8 +207,8 @@ Sign-in uses two `HttpOnly` cookies (ADR 0003), set by `POST /v1/auth/register`,
 - `GET|POST /v1/workspaces` (my workspaces, create; at most `MAX_OWNED_WORKSPACES` owned, default 20, then `409`) and
   `GET|PATCH /v1/workspaces/:workspaceId` (view, rename by admin or owner). Every workspace-scoped resource lives under
   `/v1/workspaces/:workspaceId/...` (ADR 0004); a non-member, an unknown or a malformed workspace id all answer `404`.
-- **Text fields are plain text.** The API stores and returns names verbatim (it only rejects control, invisible and
-  bidirectional characters), so a client must escape them on output (no `innerHTML` / `v-html` /
+- **Text fields are plain text.** The API stores and returns names verbatim (it only rejects control and invisible/format
+  characters such as bidi marks and zero-width space; ZWJ/ZWNJ stay allowed for emoji and Persian), so a client must escape them on output (no `innerHTML` / `v-html` /
   `dangerouslySetInnerHTML`), and any CSV export must escape cells that start with `=`, `+`, `-` or `@` (formula injection).
 
 ## Development checks

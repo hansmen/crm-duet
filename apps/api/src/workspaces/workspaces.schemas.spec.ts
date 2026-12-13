@@ -53,7 +53,11 @@ describe('CreateWorkspaceBody (BR1)', () => {
 
   it.each([
     ['zero-width space', 'Ac\u200Bme'],
-    ['zero-width joiner', 'Ac\u200Dme'],
+    ['LRM', 'Ac\u200Eme'],
+    ['RLM', 'Ac\u200Fme'],
+    ['ALM', 'Ac\u061Cme'],
+    ['soft hyphen', 'Ac\u00ADme'],
+    ['tag character', 'Ac\u{E0041}me'],
     ['word joiner', 'Ac\u2060me'],
     ['BOM inside', 'Ac\uFEFFme'],
     ['RLO', 'Acme\u202Egnp.exe'],
@@ -64,6 +68,10 @@ describe('CreateWorkspaceBody (BR1)', () => {
     const result = name(value);
     expect(result.success).toBe(false);
     expect(fields(result)).toEqual(new Set(['name']));
+  });
+
+  it.each(['👩‍💻', '👨‍👩‍👧', 'می‌خواهم', 'Ac\u200Dme'])('security #3 keeps ZWJ/ZWNJ (emoji sequences, Persian): %s', (value) => {
+    expect(name(value)).toMatchObject({ success: true, data: { name: value } });
   });
 
   it('security #3 invisible characters at the edges are trimmed (U+FEFF) or still rejected (U+200B, bidi)', () => {
