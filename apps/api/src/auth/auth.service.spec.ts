@@ -1,0 +1,151 @@
+import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env.schema.js';
+import { Prisma } from '../generated/prisma/client.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { AuthService } from './auth.service.js';
+import type { PasswordHasher } from './password-hasher.js';
+import type { TokenService } from './token.service.js';
+
+const USER = {
+  id: '0b6f4f2e-6d0b-4b8e-9d0a-1a2b3c4d5e6f',
+  email: 'alice@acme.test',
+  createdAt: new Date('2026-12-13T10:00:00.000Z'),
+  memberships: [{ role: 'owner' as const, workspace: { id: '7c1e4f2e-6d0b-4b8e-9d0a-1a2b3c4d5e6f', name: 'Personal workspace' } }],
+};
+const SESSION_ID = '9d1e4f2e-6d0b-4b8e-9d0a-1a2b3c4d5e6f';
+
+function setup() {
+  const prisma = {
+    user: { create: vi.fn(), findUnique: vi.fn() },
+    session: { create: vi.fn() },
+  };
+  const hasher = { hash: vi.fn().mockResolvedValue('$argon2id$hash'), verify: vi.fn() };
+  const tokens = {
+    signAccess: vi.fn().mockResolvedValue('access.jwt.token'),
+    newRefreshToken: vi.fn().mockReturnValue({ token: 'refresh', hash: 'h'.repeat(64) }),
+  };
+  const config = new ConfigService<Env, true>({ JWT_ACCESS_TTL: 900, JWT_REFRESH_TTL: 2_592_000 });
+  const service = new AuthService(
+    prisma as unknown as PrismaService,
+    hasher as unknown as PasswordHasher,
+    tokens as unknown as TokenService,
+    config,
+  );
+  return { prisma, hasher, tokens, service };
+}
+
+describe('AuthService.register', () => {
+  it('creates user, personal workspace, owner membership and session in one nested write', async () => {
+    const { prisma, hasher, service } = setup();
+    prisma.user.create.mockResolvedValue({ ...USER, sessions: [{ id: SESSION_ID }] });
+
+    const { result, tokens } = await service.register({ email: 'alice@acme.test', password: 'correct horse battery' });
+
+    expect(hasher.hash).toHaveBeenCalledWith('correct horse battery');
+    expect(prisma.user.create).toHaveBeenCalledTimes(1);
+    const args = prisma.user.create.mock.calls[0]![0];
+    expect(args.data.email).toBe('alice@acme.test');
+    expect(args.data.passwordHash).toBe('$argon2id$hash');
+    expect(args.data.memberships.create).toEqual({ role: 'owner', workspace: { create: { name: 'Personal workspace' } } });
+    expect(args.data.sessions.create.refreshTokens.create).toEqual({ tokenHash: 'h'.repeat(64) });
+    expect(args.data.sessions.create.expiresAt).toBeInstanceOf(Date);
+    expect(result).toEqual({
+      user: { id: USER.id, email: USER.email, createdAt: '2026-12-13T10:00:00.000Z' },
+      workspaces: [{ id: USER.memberships[0]!.workspace.id, name: 'Personal workspace', role: 'owner' }],
+    });
+    expect(tokens).toEqual({ accessToken: 'access.jwt.token', refreshToken: 'refresh', accessTtlSeconds: 900, refreshTtlSeconds: 2_592_000 });
+  });
+
+  it('maps a unique violation (P2002) to 409 and never touches the existing user', async () => {
+    const { prisma, service } = setup();
+    prisma.user.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'x' }),
+    );
+    const err = await service.register({ email: 'a@acme.test', password: 'correct horse battery' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).message).toBe('Email is already registered');
+  });
+
+  it('lets other errors through (500)', async () => {
+    const { prisma, service } = setup();
+    const boom = new Error('boom');
+    prisma.user.create.mockRejectedValue(boom);
+    await expect(service.register({ email: 'a@acme.test', password: 'correct horse battery' })).rejects.toBe(boom);
+  });
+});
+
+describe('AuthService.login', () => {
+  it.each([
+    ['unknown email', null],
+    ['user without a password', { id: USER.id, passwordHash: null }],
+    ['wrong password', { id: USER.id, passwordHash: '$argon2id$stored' }],
+  ])('AC2.6 %s: exactly one verify, always 401 "Invalid credentials"', async (_name, found) => {
+    const { prisma, hasher, service } = setup();
+    prisma.user.findUnique.mockResolvedValue(found);
+    hasher.verify.mockResolvedValue(false);
+
+    const err = await service.login({ email: 'a@acme.test', password: 'x' }).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect((err as UnauthorizedException).message).toBe('Invalid credentials');
+    expect(hasher.verify).toHaveBeenCalledTimes(1);
+    expect(hasher.verify).toHaveBeenCalledWith(found?.passwordHash ?? null, 'x');
+    expect(prisma.session.create).not.toHaveBeenCalled();
+  });
+
+  it('a (buggy) true verify for a user without a hash still gives 401', async () => {
+    const { prisma, hasher, service } = setup();
+    prisma.user.findUnique.mockResolvedValue({ id: USER.id, passwordHash: null });
+    hasher.verify.mockResolvedValue(true);
+    await expect(service.login({ email: 'a@acme.test', password: 'x' })).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('on success creates a new session with a refresh token and returns AuthResult + tokens', async () => {
+    const { prisma, hasher, service } = setup();
+    prisma.user.findUnique
+      .mockResolvedValueOnce({ id: USER.id, passwordHash: '$argon2id$stored' })
+      .mockResolvedValueOnce(USER);
+    hasher.verify.mockResolvedValue(true);
+    prisma.session.create.mockResolvedValue({ id: SESSION_ID });
+
+    const { result, tokens } = await service.login({ email: 'alice@acme.test', password: 'pw' });
+
+    expect(prisma.session.create.mock.calls[0]![0].data).toMatchObject({
+      userId: USER.id,
+      refreshTokens: { create: { tokenHash: 'h'.repeat(64) } },
+    });
+    expect(result.user.id).toBe(USER.id);
+    expect(tokens.refreshToken).toBe('refresh');
+  });
+});
+
+describe('AuthService.me', () => {
+  it('AC3.4 a missing user is 401 "Authentication required"', async () => {
+    const { prisma, service } = setup();
+    prisma.user.findUnique.mockResolvedValue(null);
+    const err = await service.me(USER.id).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect((err as UnauthorizedException).message).toBe('Authentication required');
+  });
+
+  it('AC3.5/AC3.6 returns only the allowed keys and queries by the given user id', async () => {
+    const { prisma, service } = setup();
+    prisma.user.findUnique.mockResolvedValue({ ...USER, passwordHash: 'leak', updatedAt: new Date() });
+    const result = await service.me(USER.id);
+    expect(prisma.user.findUnique.mock.calls[0]![0].where).toEqual({ id: USER.id });
+    expect(Object.keys(result)).toEqual(['user', 'workspaces']);
+    expect(Object.keys(result.user)).toEqual(['id', 'email', 'createdAt']);
+    expect(Object.keys(result.workspaces[0]!)).toEqual(['id', 'name', 'role']);
+  });
+
+  it('AC3.7 asks Prisma for memberships ordered by created_at, then id', async () => {
+    const { prisma, service } = setup();
+    prisma.user.findUnique.mockResolvedValue(USER);
+    await service.me(USER.id);
+    expect(prisma.user.findUnique.mock.calls[0]![0].select.memberships.orderBy).toEqual([
+      { createdAt: 'asc' },
+      { id: 'asc' },
+    ]);
+  });
+});

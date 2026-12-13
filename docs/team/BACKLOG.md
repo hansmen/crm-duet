@@ -14,15 +14,23 @@
 | CRM-013 | Evidence: скріншоти API/Swagger/БД (скіл `evidence`, гілка `evidence`, посилання в PR) | tech | — | done | Запит користувача 2026-12-12; baseline у `evidence/baseline-main/` |
 | CRM-004 | Prisma: підключення, перша міграція (users, workspaces, memberships), сид, `/ready` | feature | 4 | done | Brief: `docs/work/CRM-004-prisma/brief.md`. Один PR; включає Postgres service у CI. Без CRUD-ендпойнтів, auth (CRM-005) і guard-ів (CRM-006). Exit check M4 (HTTP-операція із записом) закривається разом із CRM-005 |
 | CRM-014 | Масштабований маршрут S/M/L і модель агентів із frontmatter | tech | — | done | Запит користувача 2026-12-12 |
-| CRM-015 | `/ready`: не накопичувати `SELECT 1` після таймауту (дедуплікація in-flight перевірки) | tech | 4 | review | size: S; code review CRM-004 minor #1 |
-| CRM-016 | Процес: пріоритет «тип vs розмір» у §2; DoR/BACKLOG/orchestrate без PM/BA/tech-writer для S/M | docs | — | review | size: S; code review CRM-004 minor #2–#3 |
-| CRM-017 | `capture.cjs`: маскувати паролі в URL підключення; оголосити залежність `playwright` | tech | — | review | size: S; code review CRM-004 minor #4 |
-| CRM-018 | `pnpm audit`: high у `effect@3.20.0` (через Prisma CLI) — `pnpm.overrides` або оновлення Prisma | tech | — | review | size: S; security review CRM-004 minor #1; лише dev-tooling |
-| CRM-019 | Сид: дозволяти лише при `NODE_ENV` ∈ {development, test} або `ALLOW_SEED=1` | tech | 4 | review | size: S; security review CRM-004 minor #2 |
-| CRM-005 | Автентифікація: register/login/refresh/logout, cookie, argon2, rate-limit | feature | 5 | todo | Спершу ADR про дизайн сесій; вимога з security review CRM-004: користувач з `passwordHash = null` не логіниться, реєстрація на існуючий email не встановлює пароль |
-| CRM-020 | Пул БД: `query_timeout`/`statement_timeout`/`keepAlive`, обмеження віку in-flight `/ready` | tech | 4 | review | size: S; code review PR #4 minor #1 |
-| CRM-021 | Сид без `ALLOW_SEED=1` — лише на localhost-хостах | tech | 4 | review | size: S; code review PR #4 minor #2 |
-| CRM-022 | Процес: GATE 1 в orchestrate для S/M; tech-writer не ставить `done` у BACKLOG; nit маскування capture.cjs | docs | — | review | size: S; code review PR #4 minor #3–#4 + nit |
+| CRM-015 | `/ready`: не накопичувати `SELECT 1` після таймауту (дедуплікація in-flight перевірки) | tech | 4 | done | size: S; code review CRM-004 minor #1 |
+| CRM-016 | Процес: пріоритет «тип vs розмір» у §2; DoR/BACKLOG/orchestrate без PM/BA/tech-writer для S/M | docs | — | done | size: S; code review CRM-004 minor #2–#3 |
+| CRM-017 | `capture.cjs`: маскувати паролі в URL підключення; оголосити залежність `playwright` | tech | — | done | size: S; code review CRM-004 minor #4 |
+| CRM-018 | `pnpm audit`: high у `effect@3.20.0` (через Prisma CLI) — `pnpm.overrides` або оновлення Prisma | tech | — | done | size: S; security review CRM-004 minor #1; лише dev-tooling |
+| CRM-019 | Сид: дозволяти лише при `NODE_ENV` ∈ {development, test} або `ALLOW_SEED=1` | tech | 4 | done | size: S; security review CRM-004 minor #2 |
+| CRM-005 | Автентифікація (зріз 1): register (+персональний воркспейс з owner) / login / `GET /v1/auth/me`, argon2, cookie, non-enumerating login | feature | 5 | review | size: L (розбито, див. CRM-023). Brief: `docs/work/CRM-005-auth/brief.md`. Спершу ADR про дизайн сесій; вимога з security review CRM-004: користувач з `passwordHash = null` не логіниться, реєстрація на існуючий email не встановлює пароль. Закриває exit check M4 (HTTP-запис) |
+| CRM-023 | Автентифікація (зріз 2): refresh з ротацією і reuse detection, logout з відкликанням сесії, rate limit на auth | feature | 5 | todo | size: M/L; залежить від CRM-005; закриває exit check M5. Також з security review PR #6: #1 rate limit (major, прийнятий ризик до CRM-023 — без публічного деплою до злиття), #4 ліміт кількості сесій на користувача; access-JWT звіряти з `sessions`. Між CRM-005 і CRM-023 login без rate limit (production немає) |
+| CRM-024 | Password reset (non-enumerating, токени лише як хеш, лист через Mailpit) | feature | 5 | todo | P1; відкладено з CRM-005 (roadmap §5); потребує SMTP/Mailpit; exit check M5 не вимагає |
+| CRM-025 | Підтвердження email | feature | 5 | todo | P2; roadmap §5 відкладає до стабільного базового auth; усуне enumeration через register |
+| CRM-026 | 2FA (TOTP) | feature | — | todo | P2; roadmap: пізній майлстоун; не починати до завершення майлстоунів 6–7 |
+| CRM-020 | Пул БД: `query_timeout`/`statement_timeout`/`keepAlive`, обмеження віку in-flight `/ready` | tech | 4 | done | size: S; code review PR #4 minor #1 |
+| CRM-021 | Сид без `ALLOW_SEED=1` — лише на localhost-хостах | tech | 4 | done | size: S; code review PR #4 minor #2 |
+| CRM-022 | Процес: GATE 1 в orchestrate для S/M; tech-writer не ставить `done` у BACKLOG; nit маскування capture.cjs | docs | — | done | size: S; code review PR #4 minor #3–#4 + nit |
+| CRM-027 | Обгортка над `@prisma/adapter-pg`: знищувати клієнт інтерактивної транзакції після `query_timeout` | tech | 4 | todo | size: S; ризик з code review PR #5 і design CRM-005 R-транзакції |
+| CRM-028 | Прибирання прострочених/відкликаних сесій і refresh-токенів | tech | 5 | todo | size: S; після CRM-023 |
+| CRM-029 | Перед першим деплоєм: обов'язковий `NODE_ENV=production` (Secure cookie, заборона плейсхолдерів секретів), перевірка ентропії `JWT_*` секретів | tech | — | todo | size: S; security review PR #6 minor #2, nit #6; devops |
+| CRM-030 | `AllExceptionsFilter`: для помилок Prisma логувати лише name/code, без stack/аргументів | tech | — | todo | size: S; code review PR #6 M2 |
 | CRM-006 | Воркспейси, ролі, guard членства, тести ізоляції | feature | 6 | todo | |
 | CRM-007 | Контакти та компанії: CRUD, фільтри, пагінація, soft delete | feature | 7 | todo | Перший CRM-зріз |
 | CRM-008 | ADR: вибір S3-сумісного сховища замість MinIO | spike | 8 | todo | Рішення за користувачем |
@@ -30,4 +38,4 @@
 | CRM-010 | `scripts/setup.cmd`: прибрати `pnpm add`, замінити на `pnpm install --frozen-lockfile` | tech | 2 | done | devops; code review CRM-001, minor #1 |
 | CRM-011 | Додати `engines.node` (`>=22.12`) у `package.json` | tech | 2 | done | Можна разом з CRM-003; code review CRM-001, minor #2 |
 
-Наступний вільний ID: **CRM-023**
+Наступний вільний ID: **CRM-031**

@@ -36,6 +36,22 @@ describe('PrismaService', () => {
     expect(POOL_OPTIONS.query_timeout).toBeGreaterThan(POOL_OPTIONS.statement_timeout);
   });
 
+  it('CRM-005 closes abandoned transactions on the server, above query_timeout', () => {
+    new PrismaService(config);
+    expect(poolOptions.calls.at(-1)).toMatchObject({ idle_in_transaction_session_timeout: 20_000 });
+    expect(POOL_OPTIONS.idle_in_transaction_session_timeout).toBeGreaterThan(POOL_OPTIONS.query_timeout);
+  });
+
+  it('CRM-005 uses the minimal Prisma error format (no source code frame in errors)', async () => {
+    const prisma = new PrismaService(config);
+    const err = await prisma.user
+      .findMany({ where: { email: 12345 as unknown as string } })
+      .then(() => undefined, (e: unknown) => e as Error);
+    expect(err).toBeInstanceOf(Error);
+    expect(err?.message).not.toContain('prisma.service.spec');
+    await prisma.onModuleDestroy();
+  });
+
   it('AC4.11 disconnects once on module destroy', async () => {
     const prisma = new PrismaService(config);
     const disconnect = vi.spyOn(prisma, '$disconnect').mockResolvedValue(undefined);

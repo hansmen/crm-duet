@@ -99,6 +99,19 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:10 | [CRM-015] [@code-reviewer] [IN-PROGRESS] Code review PR #4 (S-пакет CRM-015..019) → next: @code-reviewer
 2026-12-13 09:12 | [CRM-015] [@code-reviewer] [APPROVED] Рев'ю PR #4 (S-пакет CRM-015..019): 0 blocker/major, 4 minor (follow-up), 3 nit; check/audit зелені → next: @orchestrator
 2026-12-13 09:13 | [CRM-015] [@orchestrator] [DONE] S-пакет CRM-015…019: code review [APPROVED], CI зелений; follow-ups CRM-020…022 (після CRM-005) → next: auto-merge PR #4
+2026-12-13 09:14 | [CRM-015] [@orchestrator] [MERGED] PR #4 злито в main (66bb650), CI зелений, code review [APPROVED]
+2026-12-13 09:14 | [CRM-016] [@orchestrator] [MERGED] PR #4 злито в main (66bb650), CI зелений, code review [APPROVED]
+2026-12-13 09:14 | [CRM-017] [@orchestrator] [MERGED] PR #4 злито в main (66bb650), CI зелений, code review [APPROVED]
+2026-12-13 09:14 | [CRM-018] [@orchestrator] [MERGED] PR #4 злито в main (66bb650), CI зелений, code review [APPROVED]
+2026-12-13 09:14 | [CRM-019] [@orchestrator] [MERGED] PR #4 злито в main (66bb650), CI зелений, code review [APPROVED]
+2026-12-13 09:14 | [CRM-005] [@orchestrator] [IN-PROGRESS] size: L — повний маршрут; старт паралельно @product-manager (brief) ∥ @solution-architect (ADR дизайну сесій)
+2026-12-13 09:15 | [CRM-005] [@product-manager] [IN-PROGRESS] Пишу brief.md: скоуп auth, рішення щодо воркспейсу при реєстрації, розбиття L-тікета
+2026-12-13 09:15 | [CRM-005] [@solution-architect] [IN-PROGRESS] Пишу ADR 0003 про дизайн автентифікаційних сесій (cookie-JWT/refresh/CSRF/argon2/throttler) → next: —
+2026-12-13 09:16 | [CRM-005] [@product-manager] [DONE] brief готовий; L розбито на CRM-005 (register/login/me) + CRM-023 (refresh/logout/rate limit); відкладено CRM-024 reset, CRM-025 email confirm, CRM-026 2FA → next: @business-analyst
+2026-12-13 09:18 | [CRM-005] [@business-analyst] [IN-PROGRESS] Пишу spec.md: stories/AC для register, login, me; політика пароля, нормалізація email, non-enumerating login, атомарність
+2026-12-13 09:18 | [CRM-005] [@business-analyst] [DONE] spec.md готовий: 4 stories, AC1.1–AC4.4, BR1–BR13; автологін так, пароль 10–128 без композиції, воркспейс «Personal workspace»; блокуючих питань немає → next: @solution-architect
+2026-12-13 09:18 | [CRM-005] [@solution-architect] [NEEDS-INPUT] ADR 0003 (proposed): користувач обирає A (JWT access cookie + хешований refresh з ротацією/reuse, рекомендую) чи B (серверні сесії через @nestjs/authentication) → next: user
+2026-12-13 09:19 | [CRM-005] [@orchestrator] [NEEDS-INPUT] ADR 0003: питання користувачу A (JWT+refresh rotation) чи B (серверні сесії); паралельно S-батч CRM-020–022 у гілці feature/CRM-020-022-hardening
 2026-12-13 09:20 | [CRM-022] [@tech-writer] [IN-PROGRESS] Старт, size: S (docs): правки code-review PR #4 (minor #3, #4, nit #5) → next: @code-reviewer
 2026-12-13 09:20 | [CRM-020] [@backend-developer] [IN-PROGRESS] Таймаути пулу БД (query/statement/keepAlive) і обмеження віку in-flight /ready
 2026-12-13 09:20 | [CRM-021] [@backend-developer] [IN-PROGRESS] assertSeedAllowed: без ALLOW_SEED=1 лише локальний хост DATABASE_URL
@@ -111,3 +124,25 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:25 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [IN-PROGRESS] Повторне рев'ю PR #5 після виправлення major #1
 2026-12-13 09:26 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [APPROVED] Re-review PR #5: major #1 (?host=/hostaddr/socket: обхід seed guard) закрито з тестами; nit R1 (кома в паролі capture.cjs); 5/5 зелені (77+51) → next: @orchestrator
 2026-12-13 09:26 | [CRM-022] [@orchestrator] [DONE] R1 nit (capture.cjs mask: дозволено , і ' у паролі URL) виправлено; GATE 4 пройдено → next: CI + merge PR #5
+2026-12-13 09:28 | [CRM-020] [@orchestrator] [MERGED] PR #5 → main c0dd42e; CI green; code review APPROVED
+2026-12-13 09:28 | [CRM-021] [@orchestrator] [MERGED] PR #5 → main c0dd42e
+2026-12-13 09:28 | [CRM-022] [@orchestrator] [MERGED] PR #5 → main c0dd42e
+2026-12-13 09:58 | [CRM-005] [@orchestrator] [IN-PROGRESS] Користувач обрав варіант A (JWT access + опаковий refresh з ротацією) → next: @solution-architect (ADR accepted + design.md)
+2026-12-13 09:59 | [CRM-005] [@solution-architect] [IN-PROGRESS] ADR 0003 → accepted (варіант A); пишу design.md для зрізу register/login/me → next: —
+2026-12-13 10:05 | [CRM-005] [@solution-architect] [DONE] ADR 0003 accepted (A); design.md: sessions+refresh_tokens уже в CRM-005, register одним вкладеним create, CSRF, argon2id, мапінг AC→тести → next: @database-engineer
+2026-12-13 10:06 | [CRM-005] [@database-engineer] [IN-PROGRESS] Крок 1: моделі Session/RefreshToken, міграція add_auth_sessions, resetDatabase, int-тести → next: —
+2026-12-13 10:07 | [CRM-005] [@database-engineer] [DONE] Крок 1: Session/RefreshToken, міграція add_auth_sessions, resetDatabase, int-тести FK/каскад/unique; db:drift чистий → next: @backend-developer
+2026-12-13 10:08 | [CRM-005] [@backend-developer] [IN-PROGRESS] кроки 2-11: конфіг, хешер, токени, guard, модуль auth, тести
+2026-12-13 10:15 | [CRM-005] [@backend-developer] [DONE] Кроки 2-11: auth (register/login/me), guard, CSRF, env/pool, тести; build/typecheck/lint/test/test:e2e/db:drift зелені → next: @qa-engineer
+2026-12-13 10:16 | [CRM-005] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #6 (auth register/login/me) на відповідність design.md і конвенціям → next: @code-reviewer
+2026-12-13 10:16 | [CRM-005] [@security-reviewer] [IN-PROGRESS] Security-рев'ю PR #6 (auth: JWT cookie, argon2, guard, CSRF, sessions/refresh_tokens)
+2026-12-13 10:16 | [CRM-005] [@qa-engineer] [IN-PROGRESS] Матриця AC, 6 перевірок, evidence, qa-report
+2026-12-13 10:18 | [CRM-005] [@code-reviewer] [APPROVED] Рев'ю PR #6: blocker/major немає, 3 minor (тригери AC1.23 без ідемпотентного прибирання, Prisma validation-помилки в логах, 413/500 у Swagger) + 7 nit; code-review.md → next: @orchestrator
+2026-12-13 10:19 | [CRM-005] [@qa-engineer] [APPROVED] QA pass: 55 AC/правил з тестами, build/typecheck/lint/test(186)/e2e(141)/db:drift зелені, evidence у гілці evidence (CRM-005/); дефектів немає, 4 minor-прогалини в qa-report → next: @security-reviewer, @code-reviewer
+2026-12-13 10:19 | [CRM-005] [@security-reviewer] [APPROVED] Security-рев'ю PR #6: блокерів немає; major #1 (немає rate limit) прийнято до CRM-023, публічний деплой заборонений до CRM-023; 3 minor, 3 nit → next: @orchestrator
+2026-12-13 10:20 | [CRM-005] [@backend-developer] [IN-PROGRESS] раунд виправлень PR #6 (security #3/#5, code M1/M3/nits, QA G4)
+2026-12-13 10:22 | [CRM-005] [@backend-developer] [DONE] Раунд виправлень PR #6 (security #3/#5, code M1/M3/nits, QA G4); усі 6 перевірок зелені → next: @orchestrator
+2026-12-13 10:22 | [CRM-005] [@security-reviewer] [APPROVED] Re-review 4ff1955: #3 (exp/iat) і #5 (@Public на методах) виправлено, #1/#4 → CRM-023, #2/#6 → CRM-029; блокерів немає → next: @orchestrator
+2026-12-13 10:23 | [CRM-005] [@code-reviewer] [APPROVED] Re-review PR #6 (dc5dbe5..4ff1955): M1, M3, N6, N7 виправлено, M2 → CRM-030; security #3/#5 і QA G4 ок; 5/5 перевірок зелені локально (e2e 142/142) → next: @orchestrator
+2026-12-13 10:25 | [CRM-005] [@tech-writer] [IN-PROGRESS] Синхронізація PROJECT_STATUS.md і перевірка README Authentication з кодом після PR #6 → next: @tech-writer
+2026-12-13 10:26 | [CRM-005] [@tech-writer] [DONE] PROJECT_STATUS.md оновлено за логами на 4ff1955; README Authentication звірено з кодом (додано /docs-json); BACKLOG не чіпав → next: @orchestrator

@@ -1,5 +1,6 @@
 import { Controller, Get, VERSION_NEUTRAL } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
+import { Public } from '../auth/public.decorator.js';
 import { ReadinessService } from './readiness.service.js';
 
 /**
@@ -12,6 +13,7 @@ import { ReadinessService } from './readiness.service.js';
 export class HealthController {
   constructor(private readonly readiness: ReadinessService) {}
 
+  @Public()
   @Get('health')
   @ApiOperation({ summary: 'Liveness probe (does not check dependencies)' })
   @ApiOkResponse({ schema: { example: { status: 'ok' } } })
@@ -19,6 +21,7 @@ export class HealthController {
     return { status: 'ok' };
   }
 
+  @Public()
   @Get('ready')
   @ApiOperation({ summary: 'Readiness probe (checks the database)' })
   @ApiOkResponse({ schema: { example: { status: 'ok' } } })

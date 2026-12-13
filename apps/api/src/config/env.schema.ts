@@ -10,22 +10,84 @@ export const postgresUrl = z.url({
   error: 'must be a postgresql:// or postgres:// URL',
 });
 
+const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86_400 } as const;
+
+/** "900", "15m", "30d" -> seconds. Units: s, m, h, d; no unit means seconds. */
+const toSeconds = (value: string): number => {
+  const unit = value.at(-1) as string;
+  return unit in UNIT_SECONDS
+    ? Number(value.slice(0, -1)) *
+        UNIT_SECONDS[unit as keyof typeof UNIT_SECONDS]
+    : Number(value);
+};
+
+/** A bounded duration; the error messages never echo the value. */
+const duration = (min: number, max: number) =>
+  z
+    .string()
+    .regex(/^\d+[smhd]?$/, 'must be a duration like 15m, 12h or 30d')
+    .transform(toSeconds)
+    .pipe(
+      z
+        .number()
+        .int()
+        .min(min, `must be at least ${min} seconds`)
+        .max(max, `must be at most ${max} seconds`),
+    );
+
+/** A comma-separated list of origins, each exactly `scheme://host[:port]` (no path, no trailing slash). */
+const originList = z
+  .string()
+  .min(1)
+  .refine(
+    (list) =>
+      list.split(',').every((item) => {
+        try {
+          const origin = item.trim();
+          return new URL(origin).origin === origin;
+        } catch {
+          return false;
+        }
+      }),
+    'must be a comma-separated list of origins like http://localhost:5173',
+  );
+
 /**
  * Environment variables the API needs, validated once at startup.
  * If anything is missing or malformed the process exits immediately
  * with a readable message instead of failing later at runtime.
  */
-export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  // Comma-separated list of allowed browser origins, e.g. "http://localhost:5173,https://app.example.com"
-  CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
-  DATABASE_URL: postgresUrl,
-  JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
-  JWT_REFRESH_SECRET: z.string().min(32, 'must be at least 32 characters'),
-  JWT_ACCESS_TTL: z.string().default('15m'),
-  JWT_REFRESH_TTL: z.string().default('30d'),
-});
+export const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    // Comma-separated list of allowed browser origins, e.g. "http://localhost:5173,https://app.example.com"
+    CORS_ORIGIN: originList.default('http://localhost:5173'),
+    DATABASE_URL: postgresUrl,
+    JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
+    JWT_REFRESH_SECRET: z.string().min(32, 'must be at least 32 characters'),
+    // Durations are parsed to seconds ("15m" -> 900).
+    JWT_ACCESS_TTL: duration(60, 3600).prefault('15m'),
+    JWT_REFRESH_TTL: duration(3600, 90 * 86_400).prefault('30d'),
+  })
+  .superRefine((env, ctx) => {
+    if (env.JWT_ACCESS_TTL >= env.JWT_REFRESH_TTL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JWT_ACCESS_TTL'],
+        message: 'must be shorter than JWT_REFRESH_TTL',
+      });
+    }
+    if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JWT_REFRESH_SECRET'],
+        message: 'must differ from JWT_ACCESS_SECRET',
+      });
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 
@@ -37,8 +99,15 @@ export function validateEnv(raw: Record<string, unknown>): Env {
       .join('\n');
     throw new Error(`Invalid environment configuration:\n${details}`);
   }
-  if (result.data.NODE_ENV === 'production' && /replace_me/.test(result.data.JWT_ACCESS_SECRET + result.data.JWT_REFRESH_SECRET)) {
-    throw new Error('Invalid environment configuration: JWT secrets still contain placeholder values');
+  if (
+    result.data.NODE_ENV === 'production' &&
+    /replace_me/.test(
+      result.data.JWT_ACCESS_SECRET + result.data.JWT_REFRESH_SECRET,
+    )
+  ) {
+    throw new Error(
+      'Invalid environment configuration: JWT secrets still contain placeholder values',
+    );
   }
   return result.data;
 }
