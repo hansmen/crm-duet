@@ -105,3 +105,6 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:14 | [CRM-018] [@orchestrator] [MERGED] PR #4 злито в main (66bb650), CI зелений, code review [APPROVED]
 2026-12-13 09:14 | [CRM-019] [@orchestrator] [MERGED] PR #4 злито в main (66bb650), CI зелений, code review [APPROVED]
 2026-12-13 09:14 | [CRM-005] [@orchestrator] [IN-PROGRESS] size: L — повний маршрут; старт паралельно @product-manager (brief) ∥ @solution-architect (ADR дизайну сесій)
+2026-12-13 09:15 | [CRM-005] [@product-manager] [IN-PROGRESS] Пишу brief.md: скоуп auth, рішення щодо воркспейсу при реєстрації, розбиття L-тікета
+2026-12-13 09:15 | [CRM-005] [@solution-architect] [IN-PROGRESS] Пишу ADR 0003 про дизайн автентифікаційних сесій (cookie-JWT/refresh/CSRF/argon2/throttler) → next: —
+2026-12-13 09:16 | [CRM-005] [@product-manager] [DONE] brief готовий; L розбито на CRM-005 (register/login/me) + CRM-023 (refresh/logout/rate limit); відкладено CRM-024 reset, CRM-025 email confirm, CRM-026 2FA → next: @business-analyst
