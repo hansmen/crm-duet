@@ -30,7 +30,7 @@ export class ReadinessService {
   constructor(private readonly prisma: PrismaService) {}
 
   private probe(): Promise<unknown> {
-    if (this.inFlight && Date.now() - this.inFlightSince >= READINESS_MAX_INFLIGHT_MS) {
+    if (this.inFlight && performance.now() - this.inFlightSince >= READINESS_MAX_INFLIGHT_MS) {
       this.inFlight = undefined;
     }
     if (!this.inFlight) {
@@ -38,7 +38,7 @@ export class ReadinessService {
         if (this.inFlight === current) this.inFlight = undefined;
       });
       this.inFlight = current;
-      this.inFlightSince = Date.now();
+      this.inFlightSince = performance.now();
     }
     return this.inFlight;
   }

@@ -1,3 +1,5 @@
+# CRM-020…022 — Log
+
 ## [CRM-020] [CRM-021] [@backend-developer] [DONE] — 2026-12-13
 
 Джерело: docs/work/CRM-015-019-hardening/code-review.md, minor #1 і #2. Маршрут S (виконавець → code-reviewer). Не комічено.
@@ -17,5 +19,45 @@ build, typecheck, lint, test (70), test:e2e (51) — усі зелені.
 ### Ризики / нотатки
 - Docker-хост "postgres" більше не дозволений без ALLOW_SEED=1 (свідомо; за пропозицією review можна додати).
 - query_timeout/statement_timeout діють на всі запити пулу; довгих запитів у проєкті поки немає.
+
+→ next: @code-reviewer
+
+## [CRM-020][CRM-021][CRM-022] [@code-reviewer] [CHANGES-REQUESTED] — 2026-12-13 09:24
+
+**Що зроблено:**
+- Рев'ю PR #5 (diff origin/main...HEAD, c277a3d) проти зауважень з docs/work/CRM-015-019-hardening/code-review.md.
+- Закрито: minor #1 (CRM-020), minor #3, #4 і nit #5 (CRM-022), nit #6. Minor #2 (CRM-021) закрито частково.
+- Рев'ю опубліковано: https://github.com/hansmen/crm-duet/pull/5#pullrequestreview-6319016915
+
+**Артефакти:**
+- `docs/work/CRM-020-022-hardening/code-review.md` — знахідки та вердикт
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass |
+| `pnpm test` | ✅ 70/70 |
+| `pnpm test:e2e` | ✅ 51/51 |
+
+**Знахідки:**
+- major #1: `seed-data.ts` `isLocalDatabase` — `postgresql://u:p@localhost/db?host=db.prod.example.com` (і Cloud SQL `?host=/cloudsql/...`) проходить guard, бо pg-connection-string перезаписує хост query-параметром `host`. Треба відмовляти при `host`/`hostaddr` у searchParams і додати тести.
+- nit #2: `capture.cjs` маскує зайве (`http://localhost:3000?e=a@b`, компактний JSON) — звузити клас символів.
+- nit #3: `readiness.service.ts` — `performance.now()` замість `Date.now()`.
+- nit #4: `log.md` без хендофу CRM-022 від @tech-writer і без заголовка; BACKLOG CRM-020…022 досі `todo`.
+
+**Відкриті питання / ризики:**
+- adapter-pg робить `release()` без помилки в інтерактивних транзакціях: після query_timeout завислий клієнт може повернутися в пул. Перевірити, коли з'являться транзакції.
+
+**Наступний крок:** @backend-developer — виправити major #1 (CRM-021) з тестами, nit за бажанням; далі повторне рев'ю @code-reviewer.
+
+## [CRM-021] [CRM-020] [@backend-developer] [DONE] — 2026-12-13 (виправлення за code-review PR #5)
+
+- major #1: isLocalDatabase відмовляє, якщо в URL є query-параметр host або hostaddr (регістронезалежно), а також якщо схема не postgres/postgresql (socket:// бере хост зі шляху). Тести: ?host=db.prod.example.com, ?host=/cloudsql/..., ?hostaddr=10.0.0.5, ?HOST=..., socket://, postgresql:///db?host=...; нешкідливі query (sslmode, application_name) лишаються дозволеними.
+- nit #3: readiness.service.ts — performance.now() замість Date.now() (fake timers vitest його підміняють; тести без змін зелені).
+- nit #2: capture.cjs:18 — клас пароля [^\s\/?#"'<>,]*; node --check ок; швидкий тест маски: PGPASSWORD (у т.ч. в лапках), user:pass@, неекранований @ у паролі, password= — маскуються; curl ...?e=a@b і JSON "a@b.c" більше не спотворюються.
+- nit #4: додано заголовок файлу. Блок CRM-022 (@tech-writer) і BACKLOG — поза моїм скоупом.
+- Перевірки: build, typecheck, lint, test (77), test:e2e (51) — зелені.
 
 → next: @code-reviewer

@@ -15,7 +15,7 @@ fs.mkdirSync(out, { recursive: true });
 const mask = (s) =>
   String(s)
     .replace(/PGPASSWORD=(?:'[^']*'|"[^"]*"|\S+)/g, 'PGPASSWORD=***')
-    .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:\/@]*):[^\s\/]*@/gi, '$1:***@')
+    .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:\/@]*):[^\s\/?#"'<>,]*@/gi, '$1:***@')
     .replace(/\bpassword=(?:'[^']*'|"[^"]*"|\S+)/gi, 'password=***');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const card = (title, cmd, status, body, ok) =>

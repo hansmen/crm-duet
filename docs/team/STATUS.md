@@ -107,3 +107,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:21 | [CRM-021] [@backend-developer] [DONE] assertSeedAllowed вимагає локальний хост без ALLOW_SEED=1; тести й README; 5/5 зелені → next: @code-reviewer
 2026-12-13 09:21 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #5 (hardening: pool timeouts, readiness in-flight, seed guard, capture mask)
 2026-12-13 09:24 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [CHANGES-REQUESTED] PR #5: major #1 — seed guard обходиться через ?host= у DATABASE_URL (Cloud SQL-формат); 3 nit; 5/5 перевірок зелені → next: @backend-developer
+2026-12-13 09:25 | [CRM-021] [@backend-developer] [DONE] Виправлено review PR #5: guard відхиляє ?host/?hostaddr і не-postgres схеми; performance.now(); маска capture.cjs; 5/5 зелені → next: @code-reviewer

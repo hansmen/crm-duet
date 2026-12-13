@@ -16,6 +16,7 @@ describe('assertSeedAllowed', () => {
     'postgres://u@127.0.0.1/db',
     'postgresql://u:p@[::1]:5432/db',
     'postgresql://u:p@LOCALHOST/db',
+    'postgresql://u:p@localhost:5432/db?sslmode=disable&application_name=seed',
   ])('allows local host %s', (DATABASE_URL) => {
     expect(() => assertSeedAllowed({ NODE_ENV: 'development', DATABASE_URL })).not.toThrow();
   });
@@ -26,6 +27,12 @@ describe('assertSeedAllowed', () => {
     'postgresql://u:p@postgres:5432/crm',
     'postgresql://u:p@localhost.evil.com/crm',
     'postgresql://localhost:secret@evil.com/crm',
+    'postgresql://u:p@localhost:5432/db?host=db.prod.example.com',
+    'postgresql://u:p@localhost/db?host=/cloudsql/proj:region:inst',
+    'postgresql://u:p@localhost/db?hostaddr=10.0.0.5',
+    'postgresql://u:p@localhost/db?sslmode=require&HOST=db.prod.example.com',
+    'socket://localhost/var/run/postgresql',
+    'postgresql:///db?host=/var/run/postgresql',
     'not a url',
     '',
     undefined,

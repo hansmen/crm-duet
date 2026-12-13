@@ -46,7 +46,14 @@ const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 function isLocalDatabase(databaseUrl: string | undefined): boolean {
   if (!databaseUrl) return false;
   try {
-    return LOCAL_HOSTS.includes(new URL(databaseUrl).hostname.toLowerCase());
+    const url = new URL(databaseUrl);
+    // pg-connection-string lets ?host=/?hostaddr= override the authority host (Cloud SQL / unix-socket
+    // URLs), and a socket: scheme takes the host from the path, so only plain postgres URLs count.
+    if (url.protocol !== 'postgresql:' && url.protocol !== 'postgres:') return false;
+    for (const key of url.searchParams.keys()) {
+      if (['host', 'hostaddr'].includes(key.toLowerCase())) return false;
+    }
+    return LOCAL_HOSTS.includes(url.hostname.toLowerCase());
   } catch {
     return false;
   }
