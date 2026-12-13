@@ -61,3 +61,29 @@ build, typecheck, lint, test (70), test:e2e (51) — усі зелені.
 - Перевірки: build, typecheck, lint, test (77), test:e2e (51) — зелені.
 
 → next: @code-reviewer
+
+## [CRM-020][CRM-021][CRM-022] [@code-reviewer] [APPROVED] — 2026-12-13 09:26 (re-review)
+
+**Що зроблено:**
+- Повторне рев'ю diff 6bd5733..HEAD (623cd7e).
+- major #1 закрито: guard відмовляє за не-postgres схеми та за `host`/`hostaddr` у query. Додатково перевірено вектори з закодованим ключем, кількома хостами, percent-encoded хостом і unix-socket.
+- nit #2 і #3 закрито, nit #4 — частково (немає хендоф-блоку @tech-writer по CRM-022).
+- Рев'ю опубліковано: https://github.com/hansmen/crm-duet/pull/5#pullrequestreview-6319025981
+
+**Артефакти:**
+- `docs/work/CRM-020-022-hardening/code-review.md` — секція «Re-review»
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass |
+| `pnpm test` | ✅ 77/77 |
+| `pnpm test:e2e` | ✅ 51/51 |
+
+**Відкриті питання / ризики:**
+- nit R1: у `capture.cjs` клас `[^\s\/?#"'<>,]` не маскує пароль з `,` або `'` (дозволені RFC 3986 у userinfo); пропозиція — `[^\s\/?#"<>]`.
+- Ризик з першого рев'ю (транзакції adapter-pg + query_timeout) лишається на CRM-005+.
+
+**Наступний крок:** @orchestrator — GATE 4 пройдено, можна зливати PR #5 після зеленого CI (R1 — опційно).

@@ -109,3 +109,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:24 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [CHANGES-REQUESTED] PR #5: major #1 — seed guard обходиться через ?host= у DATABASE_URL (Cloud SQL-формат); 3 nit; 5/5 перевірок зелені → next: @backend-developer
 2026-12-13 09:25 | [CRM-021] [@backend-developer] [DONE] Виправлено review PR #5: guard відхиляє ?host/?hostaddr і не-postgres схеми; performance.now(); маска capture.cjs; 5/5 зелені → next: @code-reviewer
 2026-12-13 09:25 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [IN-PROGRESS] Повторне рев'ю PR #5 після виправлення major #1
+2026-12-13 09:26 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [APPROVED] Re-review PR #5: major #1 (?host=/hostaddr/socket: обхід seed guard) закрито з тестами; nit R1 (кома в паролі capture.cjs); 5/5 зелені (77+51) → next: @orchestrator
+2026-12-13 09:26 | [CRM-022] [@orchestrator] [DONE] R1 nit (capture.cjs mask: дозволено , і ' у паролі URL) виправлено; GATE 4 пройдено → next: CI + merge PR #5
