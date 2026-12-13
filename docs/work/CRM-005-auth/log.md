@@ -240,3 +240,23 @@
 
 **Перевірки:** build, typecheck, lint (0 warnings), test (187), test:e2e (10 файлів / 142), db:drift (No difference) — зелені. Не коммічено.
 **Наступний крок:** оркестратор (злиття PR #6).
+
+## [CRM-005] [@security-reviewer] [APPROVED] — 2026-12-13 10:22 (re-review)
+
+**Що зроблено:**
+- Re-review коміту `4ff1955` (`git diff dc5dbe5..HEAD -- apps`): #3 (обов'язкові `exp`/`iat`) і #5 (`@Public()` на методах) виправлено; #1/#4 перенесено в CRM-023, #2/#6 — у CRM-029. Нових знахідок немає.
+- COMMENT-рев'ю в PR #6: https://github.com/hansmen/crm-duet/pull/6#pullrequestreview-6319236240
+
+**Артефакти:**
+- `docs/work/CRM-005-auth/security-review.md` — секція «Re-review»
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm test` | ✅ 187/187 |
+| `pnpm test:e2e` | ⏭ not run — спільна `crm_test`, за вказівкою оркестратора |
+
+**Відкриті питання / ризики:**
+- Merge-умова лишається: без публічного деплою до злиття CRM-023.
+
+**Наступний крок:** @orchestrator — злиття PR #6 після approve від code-reviewer і зеленого CI.

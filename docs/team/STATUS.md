@@ -142,3 +142,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 10:19 | [CRM-005] [@security-reviewer] [APPROVED] Security-рев'ю PR #6: блокерів немає; major #1 (немає rate limit) прийнято до CRM-023, публічний деплой заборонений до CRM-023; 3 minor, 3 nit → next: @orchestrator
 2026-12-13 10:20 | [CRM-005] [@backend-developer] [IN-PROGRESS] раунд виправлень PR #6 (security #3/#5, code M1/M3/nits, QA G4)
 2026-12-13 10:22 | [CRM-005] [@backend-developer] [DONE] Раунд виправлень PR #6 (security #3/#5, code M1/M3/nits, QA G4); усі 6 перевірок зелені → next: @orchestrator
+2026-12-13 10:22 | [CRM-005] [@security-reviewer] [APPROVED] Re-review 4ff1955: #3 (exp/iat) і #5 (@Public на методах) виправлено, #1/#4 → CRM-023, #2/#6 → CRM-029; блокерів немає → next: @orchestrator
