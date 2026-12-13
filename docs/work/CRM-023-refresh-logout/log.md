@@ -153,3 +153,21 @@
 **Перевірки (з кореня):** build, typecheck, lint (0 попереджень) зелені; `pnpm test` 14 файлів / 250 тестів; `pnpm test:e2e` 15 файлів / 187 тестів; `pnpm db:drift` без різниці. Не комітив.
 
 **Наступний крок:** @security-reviewer (точковий re-review `auth-rate-limit.ts`, `auth.schemas.ts`) та @code-reviewer.
+
+## [CRM-023] [@security-reviewer] [APPROVED] — 2026-12-13 19:56
+
+**Що зроблено:** re-review `git diff 948ffe4..HEAD` (6692779). #1 major закрито: трекер нормалізує до перевірки довжини, схема має `.max(320)` на сирий рядок, PoC більше не відтворюється. #3 закрито: `setHeaders: false` для email-throttler-а. #2 задокументовано в ADR/design, follow-up CRM-031. `AuthThrottlerGuard` лише додає `Retry-After` при 429, нових витоків немає.
+
+**Артефакти:** `docs/work/CRM-023-refresh-logout/security-review.md` (розділ Re-review); PR review https://github.com/hansmen/crm-duet/pull/7#pullrequestreview-6321877882
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm test` | ✅ 250/250 |
+| `pnpm test:e2e` | ✅ 187/187 |
+| `pnpm typecheck` / `pnpm lint` | ✅ / ✅ |
+| `pnpm audit --prod` | ✅ 0 |
+
+**Відкриті питання / ризики:** nit #4–#5 (за бажанням); CRM-029 перед першим деплоєм; CRM-031 (лок-аут).
+
+**Наступний крок:** @orchestrator — merge за умови зеленого CI.
