@@ -166,3 +166,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 19:58 | [CRM-006] [@orchestrator] [IN-PROGRESS] size: L — повний маршрут; CRM-024–026 (P1/P2, потребують пошти) свідомо після M6 за roadmap → next: @product-manager
 2026-12-13 20:05 | [CRM-006] [@product-manager] [IN-PROGRESS] Brief CRM-006: скоуп, розбиття L на зрізи, out of scope, оновлення BACKLOG
 2026-12-13 20:12 | [CRM-006] [@product-manager] [DONE] brief.md; L розбито на CRM-006 (воркспейси, guard членства/ролей, шаблон ізоляції) і CRM-032 (керування членами); CRM-033 (інвайти, після M8) і CRM-034 (ownership/видалення, потребує рішення) у BACKLOG; 3 некритичні питання зі значеннями за замовчуванням → next: @business-analyst
+2026-12-13 20:01 | [CRM-006] [@business-analyst] [IN-PROGRESS] Пишу spec.md зрізу 1: воркспейси (список/створення/перегляд/перейменування), guard членства і ролей, шаблон тестів ізоляції
+2026-12-13 20:03 | [CRM-006] [@business-analyst] [DONE] spec.md: 7 stories, AC1.x-AC7.x, BR1-BR16, матриця ролей, 404-правила, ліміт 20 (409), шаблон ізоляції T1-T10; питання до архітектора винесено, до користувача не блокують → next: @solution-architect
