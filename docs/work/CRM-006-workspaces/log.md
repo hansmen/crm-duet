@@ -72,3 +72,38 @@
 - Питання до користувача зі spec (ліміт 20, інвайти, CRM-034) не блокують; діють дефолти.
 
 **Наступний крок:** @backend-developer — реалізувати за design.md §8 (кроки 1–12), включно з оновленням скілів §7.3.
+
+## [CRM-006] [@backend-developer] [DONE] — 2026-12-13 20:21
+
+**Що зроблено** (design.md §8, кроки 1–12; міграції немає, нових залежностей немає):
+- Спільне: `common/uuid.ts` (`isUuidShaped`), `common/code-points.ts` (перенесено з `auth.schemas.ts`, спек перенесено), `common/advisory-locks.ts`; `MAX_OWNED_WORKSPACES` (1…1000, дефолт 20) в `env.schema.ts` + `.env.example`; middleware `Cache-Control: no-store` у `setupApp`.
+- `src/workspaces/`: `WorkspaceMembershipGuard` (UUID-форма → 404 до БД, membership → 404, роль → 403 `Insufficient role`), `@WorkspaceScoped`, `@MinRole`/`hasRole` (fail closed, `Object.hasOwn`), `@CurrentWorkspace`, схеми, `WorkspacesService` (list/create/get/rename), `WorkspacesController` (GET/POST), `WorkspaceController` (GET/PATCH `/v1/workspaces/:workspaceId`, еталон для CRM-007), `WorkspacesModule` в `AppModule`.
+- Create: batch `$transaction([advisory lock, gated CTE], ReadCommitted)` точно за §5.2, без interactive-транзакцій.
+- Тести: фікстура `test/support/tenancy.ts`, сторож `test/support/workspace-routes.ts`; int `workspace-limit.int-spec.ts` (AC2.10, AC2.11, AC2.13–AC2.15; 5 і 10 паралельних); e2e `workspaces`, `workspaces-isolation` (T1/T2/T4/T6–T10), `workspace-routes` (сторож + самоперевірка на навмисно незахищеному контролері); unit для uuid, code-points, env, min-role, guard, schemas, service.
+- Скіли (§7.3): `tenant-isolation` (правила, T1–T10, сторож, аудит), `api-contract`, `prisma-migration` (рядок про raw SQL).
+
+**Мапінг AC → тест:** за design §6 без змін: AC1.1/1.9/1.10, 1.2/7.5, 1.4/2.16, 1.5, 1.6, 3.6 (list-route, PATCH `/v1/workspaces/` → 404), BR16 (DELETE → 404), AC2.1–2.8, 2.11–2.15, 2.17, AC3.1–3.3, 3.9, 3.10, AC4.1–4.3, 4.5–4.9, 4.12, 4.14, 4.15, CSRF, Swagger, `no-store` — `workspaces.e2e-spec.ts`; AC1.3, 1.7, 1.8, 2.8–2.9, 3.4–3.8, 4.3–4.4, 4.10–4.11, 4.13, 5.3, 5.4, 5.7, 6.2–6.5, 7.x — `workspaces-isolation.e2e-spec.ts`; AC5.2, AC5.5 — `workspace-routes.e2e-spec.ts`; AC2.10, 2.15 — `workspace-limit.int-spec.ts`; AC5.1, AC6.1, AC6.6 — unit guard/min-role; AC5.6 — grep-аудит (див. нижче).
+
+**Відхилення / нюанси (мінімальні):**
+1. `test/app.e2e-spec.ts`: з тесту AC1.24 («/v1/workspaces не існує») прибрано `/v1/workspaces` — маршрут тепер існує (401 без cookie); лишилися `/v1/users`, `/v1/memberships`.
+2. AC2.4, «не-JSON тіло»: 400 є, але `message` формує body-parser Express, а не Zod, тому слова `name` там немає (так само працює register, AC1.13 CRM-005). Для `{}`, порожнього тіла, `null`-полів і неправильних типів `message` містить `name`. QA: AC2.4 для зламаного JSON читати як «400 у єдиному форматі».
+3. Скіл `nestjs-module` теж оновлено (шаблон контролера під ADR 0004, прибрано застарілу примітку «guard-и з'являться в майлстоуні 6») — поза переліком §7.3, але інакше скіл суперечив би ADR.
+4. Фікстура: `createdAt` членств `adminA/memberA/multi` виставлено явно (now+60 с, крок 1 с), щоб порядок у AC1.2 не залежав від роздільності годинника; `multi` має 3 воркспейси (персональний, A, B).
+5. `pnpm build` має `deleteOutDir` у nest-cli (штатна поведінка скрипта): `dist` перебудовується; `src/generated` перегенеровано `prisma generate`, нічого вручну не видалялось.
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass (0 warnings) |
+| `pnpm test` | ✅ 20 файлів, 345 тестів |
+| `pnpm test:e2e` | ✅ 19 файлів, 251 тест (включно з int) |
+| `pnpm db:drift` | ✅ No difference detected |
+| grep-аудит AC5.6 (`findUnique\|findFirst\|findMany\|update\|delete` у `*.service.ts` без `workspaceId`) | у `workspaces.service.ts` лише пояснені винятки (§4.3): `memberships` за `userId`, `workspaces` за `id = ctx.workspaceId` |
+
+**Відкриті питання / ризики:**
+- R2 (CRM-027): batch-транзакція ліміту — той самий клас ризику, що вкладений create у register; закриває CRM-027.
+- Нічого не закомічено і не запушено; гілка `feature/CRM-006-workspaces` не перемикалась.
+
+**Наступний крок:** @qa-engineer — перевірити AC за мапінгом, зокрема нюанс 2 (не-JSON тіло) і те, що сторож падає на новому незахищеному маршруті.

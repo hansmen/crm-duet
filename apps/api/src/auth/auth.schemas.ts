@@ -1,8 +1,7 @@
 import { z } from 'zod';
+import { codePoints } from '../common/code-points.js';
 import { normalizeEmail } from '../common/normalize-email.js';
 
-/** Password length in Unicode code points (an emoji counts as 1), BR3. */
-export const codePoints = (s: string): number => Array.from(s).length;
 
 // BR2: normalize first, then check the format (Zod 4 default email pattern, ASCII), max 254.
 // `.max(320)` bounds the raw input before trimming (security review CRM-023 #1): the login email throttler keys

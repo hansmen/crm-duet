@@ -27,24 +27,26 @@ import { CreateContactBody, ListQuery } from './contacts.schemas.js';
 const IdParam = z.string().uuid();
 
 @ApiTags('contacts')
-@Controller('contacts') // → /v1/contacts завдяки defaultVersion
+@Controller('workspaces/:workspaceId/contacts') // → /v1/workspaces/:workspaceId/contacts (ADR 0004)
+@WorkspaceScoped() // guard членства: 404 для не-члена, кладе { workspaceId, role } на запит
 export class ContactsController {
   constructor(private readonly contacts: ContactsService) {}
 
   @Post()
   @HttpCode(201)
   @ApiOperation({ summary: 'Create a contact' })
-  create(@CurrentWorkspace() ws: WorkspaceCtx, @Body({ schema: CreateContactBody }) body: CreateContactBody) {
-    return this.contacts.create(ws.id, body);
+  @MinRole('member') // за замовчуванням; 'admin' / 'owner' для привілейованих дій
+  create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateContactBody }) body: CreateContactBody) {
+    return this.contacts.create(ws.workspaceId, body);
   }
 
   @Get(':id')
-  get(@CurrentWorkspace() ws: WorkspaceCtx, @Param('id', { schema: IdParam }) id: string) {
-    return this.contacts.getOrThrow(ws.id, id);
+  get(@CurrentWorkspace() ws: WorkspaceContext, @Param('id', { schema: IdParam }) id: string) {
+    return this.contacts.getOrThrow(ws.workspaceId, id);
   }
 }
 ```
-`@CurrentWorkspace()` і guard-и з'являються в майлстоуні 6. До того часу дотримуйся того, що вже реалізовано, і не вигадуй.
+`@WorkspaceScoped()`, `@MinRole()`, `@CurrentWorkspace()` — у `src/workspaces/` (CRM-006); еталон — `workspace.controller.ts`. Невалідний uuid ресурсу має давати 404, а не 400 (див. скіл `tenant-isolation`).
 
 ## Сервіс
 - Кожен метод приймає `workspaceId` першим аргументом.

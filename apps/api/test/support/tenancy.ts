@@ -1,0 +1,136 @@
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import type { PrismaService } from '../../src/prisma/prisma.service.js';
+import { cookieHeader, register } from './auth.js';
+
+/**
+ * Tenant-isolation fixture and helpers (CRM-006, ADR 0004). Every workspace-scoped resource (CRM-007+) copies the
+ * T1-T10 checklist in `test/workspaces-isolation.e2e-spec.ts` and uses these helpers: only `workspaceRequest` knows
+ * how the client names the workspace, so a resource test never builds a workspace URL by hand.
+ */
+export type ActorName = 'ownerA' | 'adminA' | 'memberA' | 'ownerB' | 'outsider' | 'multi';
+
+export interface Actor {
+  name: ActorName;
+  userId: string;
+  email: string;
+  access: string;
+  refresh: string;
+  /** Ready `Cookie` header value (access + refresh). */
+  cookie: string;
+}
+
+export interface TenantFixture {
+  A: { id: string; name: string };
+  B: { id: string; name: string };
+  actors: Record<ActorName, Actor>;
+  /** Removes the users and workspaces of this fixture (memberships and sessions cascade). */
+  cleanup(): Promise<void>;
+}
+
+const ACTOR_NAMES: readonly ActorName[] = ['ownerA', 'adminA', 'memberA', 'ownerB', 'outsider', 'multi'];
+
+/**
+ * Two workspaces and six actors (AC7.1):
+ *   ownerA/adminA/memberA - owner/admin/member of A; ownerB - owner of B; outsider - member of neither;
+ *   multi - owner of A and member of B (membership created in this order, for list-order assertions).
+ * A and B are the personal workspaces of ownerA and ownerB, renamed `Workspace A` / `Workspace B`. Every actor also
+ * has their own personal workspace. Emails are unique per call, so the fixture does not depend on test order.
+ * Cost: six registrations (argon2), roughly 0.3-0.5 s - use `beforeAll` for read-only tests.
+ */
+export async function createTenantFixture(server: App, prisma: PrismaService): Promise<TenantFixture> {
+  const suffix = randomUUID();
+  const actors = {} as Record<ActorName, Actor>;
+  for (const name of ACTOR_NAMES) {
+    const email = `${name.toLowerCase()}-${suffix}@fixture.test`;
+    const creds = await register(server, email);
+    actors[name] = { name, email, ...creds, cookie: cookieHeader(creds) };
+  }
+
+  const personal = async (actor: Actor, name: string) => {
+    const membership = await prisma.membership.findFirstOrThrow({ where: { userId: actor.userId }, select: { workspaceId: true } });
+    return prisma.workspace.update({ where: { id: membership.workspaceId }, data: { name }, select: { id: true, name: true } });
+  };
+  const A = await personal(actors.ownerA, 'Workspace A');
+  const B = await personal(actors.ownerB, 'Workspace B');
+
+  // Explicit, increasing createdAt: list order assertions must not depend on clock resolution.
+  const base = Date.now() + 60_000;
+  const grants = [
+    [actors.adminA, A.id, 'admin'],
+    [actors.memberA, A.id, 'member'],
+    [actors.multi, A.id, 'owner'],
+    [actors.multi, B.id, 'member'],
+  ] as const;
+  for (const [i, [actor, workspaceId, role]] of grants.entries()) {
+    await prisma.membership.create({
+      data: { userId: actor.userId, workspaceId, role, createdAt: new Date(base + i * 1_000) },
+    });
+  }
+
+  return {
+    A,
+    B,
+    actors,
+    async cleanup() {
+      const userIds = Object.values(actors).map((a) => a.userId);
+      await prisma.workspace.deleteMany({ where: { memberships: { some: { userId: { in: userIds } } } } });
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    },
+  };
+}
+
+/** `/v1/workspaces/${workspaceId}${path}` with the actor's cookies (no cookie for `null` = anonymous). */
+export function workspaceRequest(
+  server: App,
+  actor: Actor | null,
+  method: 'get' | 'post' | 'patch' | 'put' | 'delete',
+  workspaceId: string,
+  path = '',
+): request.Test {
+  const req = request(server)[method](`/v1/workspaces/${encodeURIComponent(workspaceId)}${path}`);
+  return actor ? req.set('Cookie', actor.cookie) : req;
+}
+
+type Res = Pick<request.Response, 'status' | 'body'>;
+
+/** Asserts the guard's 404 `Workspace not found`; returns the body without `path`/`timestamp` for comparisons. */
+export function expectWorkspaceNotFound(res: Res): Record<string, unknown> {
+  expect(res.status).toBe(404);
+  const { path: _path, timestamp: _timestamp, ...rest } = res.body as Record<string, unknown>;
+  expect(rest).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Workspace not found' });
+  return rest;
+}
+
+export function expectForbiddenRole(res: Res): void {
+  expect(res.status).toBe(403);
+  expect(res.body).toMatchObject({ statusCode: 403, error: 'FORBIDDEN', message: 'Insufficient role' });
+}
+
+export function expectUnauthorized(res: Res): void {
+  expect(res.status).toBe(401);
+  expect(res.body).toMatchObject({ statusCode: 401, error: 'UNAUTHORIZED', message: 'Authentication required' });
+}
+
+/** The whole `workspaces` row (all columns, `updated_at` included) for "did not change" checks (T2/T3/T7). */
+export async function snapshotWorkspace(prisma: PrismaService, id: string): Promise<unknown> {
+  return prisma.workspace.findUnique({ where: { id } });
+}
+
+/**
+ * Workspace selectors that are not UUIDs (T10). Pass them to `workspaceRequest`, which URL-encodes them.
+ * An empty selector is not here: `/v1/workspaces/` is the list route (design 0).
+ */
+export const MALFORMED_IDS: readonly string[] = [
+  'abc',
+  '123',
+  "'; DROP TABLE workspaces;--",
+  `${randomUUID()}x`,
+  `x${randomUUID()}`,
+  randomUUID().replaceAll('-', ''),
+  'null',
+  'undefined',
+  '../auth/me',
+  '\u0000',
+];
