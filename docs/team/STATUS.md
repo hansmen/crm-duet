@@ -78,3 +78,8 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 22:45 | [CRM-004] [@devops-engineer] [DONE] CI: Postgres 17 service + db:test:migrate/db:drift; README, .env.example, PROJECT_STATUS; імітація CI у чистому worktree і pnpm check зелені → next: @qa-engineer
 2026-12-12 22:46 | [CRM-004] [@qa-engineer] [IN-PROGRESS] QA: матриця AC, ручні перевірки AC2.7/AC3/AC5.5, evidence
 2026-12-12 22:49 | [CRM-004] [@qa-engineer] [APPROVED] QA pass: 90 тестів зелені (40+50), AC2.7/AC3/AC5 перевірено вручну, evidence в гілці evidence/CRM-004 → next: @security-reviewer ∥ @code-reviewer
+2026-12-12 22:49 | [CRM-004] [@code-reviewer] [IN-PROGRESS] Code review PR #3 (Prisma, міграція, сид, /ready, CI Postgres + CRM-013/014 процесні зміни)
+2026-12-13 09:02 | [CRM-004] [@security-reviewer] [IN-PROGRESS] Security review PR #3: /ready, env/секрети, guard тестової БД, сид, схема, CI, supply chain
+2026-12-13 09:05 | [CRM-004] [@code-reviewer] [APPROVED] Code review PR #3: 0 blocker/0 major, 4 minor (readiness orphan-запити, S/M/L vs DoR/тип-маршрути, capture.cjs), 7 nit; pnpm check зелений (40+50), drift ok → next: @orchestrator
+2026-12-13 09:05 | [CRM-004] [@security-reviewer] [APPROVED] Security review PR #3: блокерів/major немає; 2 minor у follow-up (effect high лише в Prisma CLI, allow-list для сиду) → next: @code-reviewer / @orchestrator
+2026-12-13 09:06 | [CRM-004] [@orchestrator] [DONE] Усі рев'юери [APPROVED], QA pass, CI PG17 зелений; follow-ups CRM-015…019; handoff.md → next: auto-merge PR #3

@@ -252,3 +252,54 @@
 - Зелений CI на PG17 підтвердить лише run на PR.
 
 **Наступний крок:** @security-reviewer ∥ @code-reviewer
+
+## [CRM-004] [@code-reviewer] [APPROVED] — 2026-12-13 09:05
+
+**Що зроблено:**
+- Code review PR #3 (`origin/main...HEAD`, head `8e7ff06`): код CRM-004 (Prisma, міграція, сид, `/ready`, тестова інфраструктура, CI) і процесні CRM-013 (`evidence`, `capture.cjs`) та CRM-014 (S/M/L, ORCHESTRATION §2, orchestrate).
+- Звірено з `design.md` / ADR 0002: відповідає; розширення скоупу немає.
+- Review-коментар у PR: https://github.com/hansmen/crm-duet/pull/3#pullrequestreview-6318947846
+
+**Артефакти:**
+- `docs/work/CRM-004-prisma/code-review.md` — знахідки й вердикт `approve`
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | ✅ pass |
+| `pnpm check` (build, typecheck, lint, test, test:e2e) | ✅ pass — unit 40/40, int+e2e 50/50 |
+| `pnpm db:drift` | ✅ No difference detected |
+| CI на `8e7ff06` | ✅ success |
+
+**Відкриті питання / ризики:**
+- minor #1: orphan `SELECT 1` після таймауту readiness тримає слот пулу до 5 с — follow-up (дедуплікація in-flight перевірки).
+- minor #2–#3: S/M/L не узгоджено з таблицею маршрутів за типом, DoR (brief/spec), власником BACKLOG і кроком «через tech-writer» в orchestrate.
+- minor #4: `capture.cjs` — неоголошена залежність `playwright`, не маскується пароль у connection string.
+- 7 nit (див. code-review.md), не блокують.
+
+**Наступний крок:** @orchestrator — дочекатися вердикту @security-reviewer, за умов §7 зливати PR #3; minor #1–#4 оформити follow-up тікетом(ами) у BACKLOG.
+
+## [CRM-004] [@security-reviewer] [APPROVED] — 2026-12-13 09:05
+
+**Що зроблено:**
+- Security review diff PR #3 (40 файлів): /ready, env-валідація й секрети, guard тестової БД, сид, схема/міграція, CI, supply chain.
+- Емпірично перевірено: повідомлення драйвера при помилках підключення не містять пароля/URL; guard відмовляє для `TEST_DATABASE_URL=.../crm`; сид відмовляє при `NODE_ENV=production`; обхід guard через `?database=` неможливий.
+- Review-коментар у PR #3: https://github.com/hansmen/crm-duet/pull/3#pullrequestreview-6318948668
+
+**Артефакти:**
+- `docs/work/CRM-004-prisma/security-review.md` — знахідки, що перевірено, вердикт approve
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm audit --prod` | ⚠️ 1 high (`effect@3.20.0` через Prisma CLI, не в рантаймі) — задокументовано як minor |
+| `pnpm test` | ✅ 40/40 |
+| `pnpm db:test:migrate` з не-`_test` URL | ✅ відмова, пароль не в виводі |
+| `NODE_ENV=production pnpm db:seed` | ✅ відмова |
+| `pnpm test:e2e` | ⏭ not run — QA прогнав 50/50; паралельний code-reviewer використовує ту саму `crm_test` |
+
+**Відкриті питання / ризики:**
+- minor #1: `effect` GHSA-7589-6fvf-x4pw — follow-up: `pnpm.overrides` `effect: ^3.22.1` або оновлення Prisma.
+- minor #2: `assertSeedAllowed` — deny-list; follow-up: allow-list (`development`/`test` або `ALLOW_SEED=1`); вимога до CRM-005: `passwordHash = null` ⇒ вхід неможливий, реєстрація не встановлює пароль існуючому користувачу.
+
+**Наступний крок:** @orchestrator — дочекатися вердикту @code-reviewer і CI; minor-знахідки винести в BACKLOG як follow-up.
