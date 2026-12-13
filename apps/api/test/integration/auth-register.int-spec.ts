@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import type { Env } from '../../src/config/env.schema.js';
 import { AuthService } from '../../src/auth/auth.service.js';
 import { PasswordHasher } from '../../src/auth/password-hasher.js';
+import { SessionService } from '../../src/auth/session.service.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
 import { createTestPrisma, dropFailureTriggers, FailureTable, installFailureTrigger, resetDatabase } from '../support/db.js';
@@ -22,11 +23,13 @@ describe('AuthService.register against PostgreSQL (CRM-005)', () => {
     });
     const jwt = new JwtService({ secret: 'a'.repeat(40), signOptions: { algorithm: 'HS256', expiresIn: 900 } });
     // Cheap Argon2 parameters: this test is about the database, not the hash cost.
+    const tokens = new TokenService(jwt, config);
     service = new AuthService(
       prisma,
       new PasswordHasher({ memoryCost: 8, timeCost: 1, parallelism: 1 }),
-      new TokenService(jwt, config),
+      tokens,
       config,
+      new SessionService(prisma, tokens, config),
     );
   });
   afterAll(async () => {

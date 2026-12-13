@@ -130,3 +130,25 @@ describe('validateEnv', () => {
     );
   });
 });
+
+describe('TRUST_PROXY (CRM-023)', () => {
+  it('AC-T7 defaults to 0 when absent', () => {
+    expect(validateEnv(valid).TRUST_PROXY).toBe(0);
+  });
+
+  it.each([['0', 0], ['1', 1], ['5', 5]])('AC-T7 accepts %s', (raw, expected) => {
+    expect(validateEnv({ ...valid, TRUST_PROXY: raw }).TRUST_PROXY).toBe(expected);
+  });
+
+  it.each(['-1', '6', 'abc', 'true', '1.5', ''])('AC-T7 rejects %j without echoing the value', (raw) => {
+    let message = '';
+    try {
+      validateEnv({ ...valid, TRUST_PROXY: raw });
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toMatch(/TRUST_PROXY/);
+    if (raw !== '') expect(message.split('TRUST_PROXY: ')[1]).not.toContain(raw);
+  });
+});
+

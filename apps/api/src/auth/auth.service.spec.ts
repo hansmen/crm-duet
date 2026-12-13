@@ -5,6 +5,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
 import type { PasswordHasher } from './password-hasher.js';
+import type { SessionService } from './session.service.js';
 import type { TokenService } from './token.service.js';
 
 const USER = {
@@ -18,11 +19,17 @@ const SESSION_ID = '9d1e4f2e-6d0b-4b8e-9d0a-1a2b3c4d5e6f';
 function setup() {
   const prisma = {
     user: { create: vi.fn(), findUnique: vi.fn() },
-    session: { create: vi.fn() },
+  };
+  const sessions = {
+    create: vi.fn().mockResolvedValue({ sessionId: SESSION_ID, refreshToken: 'refresh' }),
+    rotate: vi.fn(),
+    revoke: vi.fn().mockResolvedValue(undefined),
+    sessionIdByRefreshToken: vi.fn().mockResolvedValue(null),
   };
   const hasher = { hash: vi.fn().mockResolvedValue('$argon2id$hash'), verify: vi.fn() };
   const tokens = {
     signAccess: vi.fn().mockResolvedValue('access.jwt.token'),
+    verifyAccess: vi.fn().mockResolvedValue(null),
     newRefreshToken: vi.fn().mockReturnValue({ token: 'refresh', hash: 'h'.repeat(64) }),
   };
   const config = new ConfigService<Env, true>({ JWT_ACCESS_TTL: 900, JWT_REFRESH_TTL: 2_592_000 });
@@ -31,8 +38,9 @@ function setup() {
     hasher as unknown as PasswordHasher,
     tokens as unknown as TokenService,
     config,
+    sessions as unknown as SessionService,
   );
-  return { prisma, hasher, tokens, service };
+  return { prisma, hasher, tokens, sessions, service };
 }
 
 describe('AuthService.register', () => {
@@ -81,7 +89,7 @@ describe('AuthService.login', () => {
     ['user without a password', { id: USER.id, passwordHash: null }],
     ['wrong password', { id: USER.id, passwordHash: '$argon2id$stored' }],
   ])('AC2.6 %s: exactly one verify, always 401 "Invalid credentials"', async (_name, found) => {
-    const { prisma, hasher, service } = setup();
+    const { prisma, hasher, sessions, service } = setup();
     prisma.user.findUnique.mockResolvedValue(found);
     hasher.verify.mockResolvedValue(false);
 
@@ -91,7 +99,7 @@ describe('AuthService.login', () => {
     expect((err as UnauthorizedException).message).toBe('Invalid credentials');
     expect(hasher.verify).toHaveBeenCalledTimes(1);
     expect(hasher.verify).toHaveBeenCalledWith(found?.passwordHash ?? null, 'x');
-    expect(prisma.session.create).not.toHaveBeenCalled();
+    expect(sessions.create).not.toHaveBeenCalled();
   });
 
   it('a (buggy) true verify for a user without a hash still gives 401', async () => {
@@ -102,21 +110,18 @@ describe('AuthService.login', () => {
   });
 
   it('on success creates a new session with a refresh token and returns AuthResult + tokens', async () => {
-    const { prisma, hasher, service } = setup();
+    const { prisma, hasher, sessions, tokens: tokenService, service } = setup();
     prisma.user.findUnique
       .mockResolvedValueOnce({ id: USER.id, passwordHash: '$argon2id$stored' })
       .mockResolvedValueOnce(USER);
     hasher.verify.mockResolvedValue(true);
-    prisma.session.create.mockResolvedValue({ id: SESSION_ID });
 
     const { result, tokens } = await service.login({ email: 'alice@acme.test', password: 'pw' });
 
-    expect(prisma.session.create.mock.calls[0]![0].data).toMatchObject({
-      userId: USER.id,
-      refreshTokens: { create: { tokenHash: 'h'.repeat(64) } },
-    });
+    expect(sessions.create).toHaveBeenCalledWith(USER.id);
+    expect(tokenService.signAccess).toHaveBeenCalledWith({ userId: USER.id, sessionId: SESSION_ID });
     expect(result.user.id).toBe(USER.id);
-    expect(tokens.refreshToken).toBe('refresh');
+    expect(tokens).toEqual({ accessToken: 'access.jwt.token', refreshToken: 'refresh', accessTtlSeconds: 900, refreshTtlSeconds: 2_592_000 });
   });
 });
 
@@ -147,5 +152,65 @@ describe('AuthService.me', () => {
       { createdAt: 'asc' },
       { id: 'asc' },
     ]);
+  });
+});
+
+describe('AuthService.refresh', () => {
+  it('AC-R1 signs a new access token for the rotated session and returns the remaining lifetime', async () => {
+    const { sessions, tokens: tokenService, service } = setup();
+    sessions.rotate.mockResolvedValue({ userId: USER.id, sessionId: SESSION_ID, refreshToken: 'next', refreshTtlSeconds: 1234 });
+
+    const tokens = await service.refresh('raw-cookie');
+
+    expect(sessions.rotate).toHaveBeenCalledWith('raw-cookie');
+    expect(tokenService.signAccess).toHaveBeenCalledWith({ userId: USER.id, sessionId: SESSION_ID });
+    expect(tokens).toEqual({ accessToken: 'access.jwt.token', refreshToken: 'next', accessTtlSeconds: 900, refreshTtlSeconds: 1234 });
+  });
+
+  it('AC-R3 a rejected rotation is passed through and no access token is signed', async () => {
+    const { sessions, tokens, service } = setup();
+    const err = new UnauthorizedException('Invalid refresh token');
+    sessions.rotate.mockRejectedValue(err);
+    await expect(service.refresh('x')).rejects.toBe(err);
+    expect(tokens.signAccess).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.logout', () => {
+  it('AC-L1 revokes the sessions of both cookies, once each', async () => {
+    const { sessions, tokens, service } = setup();
+    sessions.sessionIdByRefreshToken.mockResolvedValue('s-1');
+    tokens.verifyAccess.mockResolvedValue({ userId: USER.id, sessionId: 's-1' });
+    await service.logout('refresh-cookie', 'access-cookie');
+    expect(sessions.sessionIdByRefreshToken).toHaveBeenCalledWith('refresh-cookie');
+    expect(tokens.verifyAccess).toHaveBeenCalledWith('access-cookie');
+    expect(sessions.revoke).toHaveBeenCalledWith(['s-1']);
+  });
+
+  it('AC-L3 uses the access token alone when there is no refresh cookie', async () => {
+    const { sessions, tokens, service } = setup();
+    tokens.verifyAccess.mockResolvedValue({ userId: USER.id, sessionId: 's-2' });
+    await service.logout(undefined, 'access-cookie');
+    expect(sessions.revoke).toHaveBeenCalledWith(['s-2']);
+  });
+
+  it('AC-L2/L3 revokes nothing for garbage, missing or unverifiable cookies', async () => {
+    const { sessions, tokens, service } = setup();
+    await service.logout(undefined, undefined);
+    await service.logout('abc', '');
+    await service.logout({ a: 1 }, { b: 2 });
+    expect(tokens.verifyAccess).toHaveBeenCalledTimes(0);
+    expect(sessions.revoke).not.toHaveBeenCalled();
+    await service.logout('abc', 'expired.jwt');
+    expect(tokens.verifyAccess).toHaveBeenCalledWith('expired.jwt');
+    expect(sessions.revoke).not.toHaveBeenCalled();
+  });
+
+  it('AC-L1 two different sessions are both revoked', async () => {
+    const { sessions, tokens, service } = setup();
+    sessions.sessionIdByRefreshToken.mockResolvedValue('s-1');
+    tokens.verifyAccess.mockResolvedValue({ userId: USER.id, sessionId: 's-2' });
+    await service.logout('r', 'a');
+    expect(sessions.revoke).toHaveBeenCalledWith(['s-1', 's-2']);
   });
 });

@@ -13,6 +13,9 @@ import type { Env } from './config/env.schema.js';
 export function setupApp(app: INestApplication): void {
   const config = app.get(ConfigService<Env, true>);
 
+  // req.ip (rate limiting) honours X-Forwarded-For only for this many trusted proxy hops; 0 ignores it.
+  app.getHttpAdapter().getInstance().set('trust proxy', config.get('TRUST_PROXY', { infer: true }));
+
   app.use(helmet());
   app.use(cookieParser());
   const origins = config.get('CORS_ORIGIN', { infer: true }).split(',').map((o: string) => o.trim());
@@ -33,6 +36,7 @@ export function setupApp(app: INestApplication): void {
     .setTitle('CRM API')
     .setVersion('1')
     .addCookieAuth('access_token', undefined, 'access_token')
+    .addCookieAuth('refresh_token', undefined, 'refresh_token')
     .build();
   SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, swaggerConfig));
 }

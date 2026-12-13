@@ -1,7 +1,10 @@
 import { INestApplication, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { ThrottlerStorage } from '@nestjs/throttler';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
+import { validateEnv, type Env } from '../../src/config/env.schema.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { setupApp } from '../../src/setup-app.js';
 
@@ -12,8 +15,31 @@ export interface TestApp {
 }
 
 /** The real AppModule with the real HTTP setup, bound to the test database (see setup-test-env.ts). */
-export async function createTestApp(): Promise<TestApp> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+export interface TestAppOptions {
+  /**
+   * Keep the real rate limiting (default false). Without it the throttler storage never blocks: the e2e
+   * suites register dozens of users from 127.0.0.1 and must not hit the auth limits (CRM-023, design 4.4).
+   */
+  throttle?: boolean;
+  /** Environment variables for this app only (e.g. `{ TRUST_PROXY: '1' }`), validated like the real ones. */
+  env?: Record<string, string>;
+}
+
+/** Storage that counts nothing and never blocks. */
+const neverBlockingStorage = {
+  increment: () => Promise.resolve({ totalHits: 1, timeToExpire: 0, isBlocked: false, timeToBlockExpire: 0 }),
+};
+
+export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
+  const { throttle = false, env = {} } = options;
+  let builder = Test.createTestingModule({ imports: [AppModule] });
+  if (!throttle) builder = builder.overrideProvider(ThrottlerStorage).useValue(neverBlockingStorage);
+  const moduleRef = await builder.compile();
+  // ConfigModule validated process.env at import time, so overrides go through ConfigService: validated
+  // and coerced exactly like real env values (e.g. TRUST_PROXY '1' -> 1).
+  const config = moduleRef.get(ConfigService<Env, true>);
+  const validated = validateEnv({ ...process.env, ...env }) as Record<string, unknown>;
+  for (const key of Object.keys(env)) config.set(key as keyof Env, validated[key]);
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   setupApp(app);
   await app.init();

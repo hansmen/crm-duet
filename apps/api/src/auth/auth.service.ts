@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthTokens } from './auth-cookies.js';
 import type { AuthResult, LoginBody, RegisterBody } from './auth.schemas.js';
 import { PasswordHasher } from './password-hasher.js';
+import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
 
 /** The only fields of a user and their workspaces that ever leave the API (AC3.5). */
@@ -33,6 +34,7 @@ export class AuthService {
     private readonly hasher: PasswordHasher,
     private readonly tokens: TokenService,
     private readonly config: ConfigService<Env, true>,
+    private readonly sessions: SessionService,
   ) {}
 
   /** `body.email` is already normalized by the schema. Never updates an existing user (AC1.9, AC4.4). */
@@ -77,19 +79,37 @@ export class AuthService {
     const ok = await this.hasher.verify(user?.passwordHash ?? null, body.password);
     if (!user || !user.passwordHash || !ok) throw new UnauthorizedException('Invalid credentials');
 
-    const refresh = this.tokens.newRefreshToken();
-    const refreshTtl = this.config.get('JWT_REFRESH_TTL', { infer: true });
-    const session = await this.prisma.session.create({
-      data: {
-        userId: user.id,
-        expiresAt: new Date(Date.now() + refreshTtl * 1000),
-        refreshTokens: { create: { tokenHash: refresh.hash } },
-      },
-      select: { id: true },
-    });
+    // Also revokes the oldest active sessions beyond the limit (D5).
+    const session = await this.sessions.create(user.id);
 
     const result = await this.me(user.id);
-    return { result, tokens: await this.issue(user.id, session.id, refresh.token) };
+    return { result, tokens: await this.issue(user.id, session.sessionId, session.refreshToken) };
+  }
+
+  /** Rotates the refresh token (design §4.1). Every failure is a 401 `Invalid refresh token`. */
+  async refresh(refreshCookie: unknown): Promise<AuthTokens> {
+    const rotated = await this.sessions.rotate(refreshCookie);
+    return {
+      accessToken: await this.tokens.signAccess({ userId: rotated.userId, sessionId: rotated.sessionId }),
+      refreshToken: rotated.refreshToken,
+      accessTtlSeconds: this.config.get('JWT_ACCESS_TTL', { infer: true }),
+      refreshTtlSeconds: rotated.refreshTtlSeconds,
+    };
+  }
+
+  /**
+   * Revokes the session named by the refresh cookie (even a used token) and/or by the access cookie.
+   * Idempotent: garbage, unknown or missing cookies revoke nothing and are not an error.
+   */
+  async logout(refreshCookie: unknown, accessCookie: unknown): Promise<void> {
+    const ids = new Set<string>();
+    const fromRefresh = await this.sessions.sessionIdByRefreshToken(refreshCookie);
+    if (fromRefresh) ids.add(fromRefresh);
+    if (typeof accessCookie === 'string' && accessCookie !== '') {
+      const auth = await this.tokens.verifyAccess(accessCookie);
+      if (auth) ids.add(auth.sessionId);
+    }
+    if (ids.size > 0) await this.sessions.revoke([...ids]);
   }
 
   async me(userId: string): Promise<AuthResult> {

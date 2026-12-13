@@ -167,7 +167,7 @@ Set `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` to your connection strings 
 
 ## Authentication
 
-Sign-in uses two `HttpOnly` cookies (ADR 0003), set by `POST /v1/auth/register` and `POST /v1/auth/login`:
+Sign-in uses two `HttpOnly` cookies (ADR 0003), set by `POST /v1/auth/register`, `POST /v1/auth/login` and `POST /v1/auth/refresh`:
 
 | Cookie | Content | Path | SameSite | Lifetime |
 | --- | --- | --- | --- | --- |
@@ -175,14 +175,32 @@ Sign-in uses two `HttpOnly` cookies (ADR 0003), set by `POST /v1/auth/register` 
 | `refresh_token` | random token (only its HMAC is stored) | `/v1/auth` | `Strict` | `JWT_REFRESH_TTL` (30 days) |
 
 - `GET /v1/auth/me` returns the signed-in user and their workspaces. Every route except `/health`, `/ready`,
-  `/docs`, `/docs-json`, `/v1/auth/register` and `/v1/auth/login` requires the `access_token` cookie.
+  `/docs`, `/docs-json`, `/v1/auth/register`, `/v1/auth/login`, `/v1/auth/refresh` and `/v1/auth/logout` requires
+  the `access_token` cookie. The guard also looks the session (`sid`) up on every protected request: a revoked,
+  expired or foreign session is a 401 even for a correctly signed, unexpired token.
 - `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` accept `s`, `m`, `h`, `d` durations (`15m`, `30d`); the two secrets must differ.
 - `Secure` is added to both cookies when `NODE_ENV=production`, so production must be served over HTTPS.
 - State-changing requests from an untrusted browser origin are rejected with 403 (`CORS_ORIGIN` is the allow-list).
 - Swagger UI (`/docs`): call `POST /v1/auth/login` there; the browser stores the cookie for the same origin, so
   "Try it out" on `GET /v1/auth/me` is then authenticated. Seeded accounts have no password and cannot sign in:
   register a new one.
-- Refresh rotation, logout and rate limiting arrive in CRM-023; until then the refresh cookie is issued but unused.
+- `POST /v1/auth/refresh` (no body, `204`): exchanges the `refresh_token` cookie for a new `access_token` and a new
+  `refresh_token`. The old refresh token is single-use. Rotation never extends the session: it ends at login +
+  `JWT_REFRESH_TTL`. Every failure is the same `401 Invalid refresh token` and clears both cookies. Using a refresh
+  token a second time (reuse) revokes the whole session.
+  **Clients must serialise refresh (single-flight):** two parallel refreshes with the same token count as reuse and
+  end the session (the user has to sign in again). Refresh once, on a 401 from a protected route, and let other
+  requests wait for it. If the response to a refresh is lost, sign in again.
+- `POST /v1/auth/logout` (no body, `204`): revokes the session named by the `refresh_token` and/or `access_token`
+  cookie and clears both cookies. Idempotent; it works without cookies. Only the current session ends.
+- A user has at most 10 active sessions; a new login revokes the oldest ones beyond that.
+- Rate limits (`@nestjs/throttler`, only on the auth routes, per client IP and per route): login 10 per minute, plus
+  10 per 15 minutes per email (normalized, across all IPs); register 10 per hour; refresh and logout 30 per minute.
+  The over-limit answer is `429` with `Retry-After` (seconds). The counters live in memory, per API instance, and
+  reset on restart; a Redis store comes with the Redis milestone.
+- `TRUST_PROXY` (0 to 5, default `0`) is the number of trusted reverse-proxy hops used to find the client IP. With
+  `0` the `X-Forwarded-For` header is ignored (direct access). Behind one reverse proxy set `1`; with `0` behind a
+  proxy all clients share one limit, with too large a value clients can spoof their IP. `true` is not supported.
 
 ## Development checks
 
