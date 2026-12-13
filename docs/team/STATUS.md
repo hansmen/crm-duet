@@ -111,3 +111,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:18 | [CRM-005] [@business-analyst] [IN-PROGRESS] Пишу spec.md: stories/AC для register, login, me; політика пароля, нормалізація email, non-enumerating login, атомарність
 2026-12-13 09:18 | [CRM-005] [@business-analyst] [DONE] spec.md готовий: 4 stories, AC1.1–AC4.4, BR1–BR13; автологін так, пароль 10–128 без композиції, воркспейс «Personal workspace»; блокуючих питань немає → next: @solution-architect
 2026-12-13 09:18 | [CRM-005] [@solution-architect] [NEEDS-INPUT] ADR 0003 (proposed): користувач обирає A (JWT access cookie + хешований refresh з ротацією/reuse, рекомендую) чи B (серверні сесії через @nestjs/authentication) → next: user
+2026-12-13 09:19 | [CRM-005] [@orchestrator] [NEEDS-INPUT] ADR 0003: питання користувачу A (JWT+refresh rotation) чи B (серверні сесії); паралельно S-батч CRM-020–022 у гілці feature/CRM-020-022-hardening
