@@ -134,3 +134,6 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 10:07 | [CRM-005] [@database-engineer] [DONE] Крок 1: Session/RefreshToken, міграція add_auth_sessions, resetDatabase, int-тести FK/каскад/unique; db:drift чистий → next: @backend-developer
 2026-12-13 10:08 | [CRM-005] [@backend-developer] [IN-PROGRESS] кроки 2-11: конфіг, хешер, токени, guard, модуль auth, тести
 2026-12-13 10:15 | [CRM-005] [@backend-developer] [DONE] Кроки 2-11: auth (register/login/me), guard, CSRF, env/pool, тести; build/typecheck/lint/test/test:e2e/db:drift зелені → next: @qa-engineer
+2026-12-13 10:16 | [CRM-005] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #6 (auth register/login/me) на відповідність design.md і конвенціям → next: @code-reviewer
+2026-12-13 10:16 | [CRM-005] [@security-reviewer] [IN-PROGRESS] Security-рев'ю PR #6 (auth: JWT cookie, argon2, guard, CSRF, sessions/refresh_tokens)
+2026-12-13 10:16 | [CRM-005] [@qa-engineer] [IN-PROGRESS] Матриця AC, 6 перевірок, evidence, qa-report
