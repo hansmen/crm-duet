@@ -152,3 +152,29 @@
 **Ризики / для QA:** (а) час e2e зріс (~23 с проти ~14 с) через production-параметри argon2; (б) тест AC4.4 — статична перевірка `src/auth/*.ts` на відсутність `user.update/upsert`; (в) e2e-тести AC1.23 створюють тригери в тестовій БД і прибирають у `afterEach`; (г) refresh-cookie видається, але не використовується до CRM-023.
 
 **Наступний крок:** @qa-engineer.
+
+## [CRM-005] [@code-reviewer] [APPROVED] — 2026-12-13 10:18
+
+**Що зроблено:**
+- Рев'ю `git diff origin/main...HEAD` (44 файли) проти ADR 0003, `spec.md`, `design.md`; оцінено 7 відхилень бекенду з log.md — усі прийнятні (п.2, п.4 — покращення; п.3 і п.6 — зауваження N2/M2).
+- Опубліковано рев'ю в PR #6: https://github.com/hansmen/crm-duet/pull/6#pullrequestreview-6319220677
+
+**Артефакти:**
+- `docs/work/CRM-005-auth/code-review.md` — знахідки й вердикт APPROVED.
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass, 0 warnings |
+| `pnpm test` | ✅ pass, 12 файлів / 186 тестів |
+| `pnpm build` | ⏭ not run (CI) |
+| `pnpm test:e2e` | ⏭ not run: спільна тестова БД, паралельно QA/security; CI на 81d1dec — in progress |
+
+**Відкриті питання / ризики:**
+- M1 minor: тригери AC1.23 прибираються лише в afterEach; вбитий прогін лишає їх у тестовій БД; мітигація R10 («db:drift») не працює — Prisma не бачить тригерів.
+- M2 minor: AllExceptionsFilter логує stack; PrismaClientValidationError містив би passwordHash навіть з errorFormat 'minimal' (зараз недосяжно) — tech-тікет, на оцінку @security-reviewer.
+- M3 minor: у Swagger немає 413/500.
+- 7 nit (див. code-review.md).
+
+**Наступний крок:** @orchestrator — злиття після зеленого CI і вердикту @security-reviewer/@qa-engineer; M1–M3 — до злиття або follow-up на розсуд.

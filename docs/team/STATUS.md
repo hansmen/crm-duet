@@ -137,3 +137,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 10:16 | [CRM-005] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #6 (auth register/login/me) на відповідність design.md і конвенціям → next: @code-reviewer
 2026-12-13 10:16 | [CRM-005] [@security-reviewer] [IN-PROGRESS] Security-рев'ю PR #6 (auth: JWT cookie, argon2, guard, CSRF, sessions/refresh_tokens)
 2026-12-13 10:16 | [CRM-005] [@qa-engineer] [IN-PROGRESS] Матриця AC, 6 перевірок, evidence, qa-report
+2026-12-13 10:18 | [CRM-005] [@code-reviewer] [APPROVED] Рев'ю PR #6: blocker/major немає, 3 minor (тригери AC1.23 без ідемпотентного прибирання, Prisma validation-помилки в логах, 413/500 у Swagger) + 7 nit; code-review.md → next: @orchestrator
