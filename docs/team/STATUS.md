@@ -96,3 +96,6 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:09 | [CRM-018] [@devops-engineer] [DONE] pnpm overrides effect=3.22.1 (pnpm-workspace.yaml); audit --prod чистий, prisma/drift/check зелені → next: @code-reviewer
 2026-12-13 09:10 | [CRM-015] [@backend-developer] [DONE] Дедуплікація in-flight /ready; unit-тести з fake timers; pnpm check зелений → next: @code-reviewer
 2026-12-13 09:10 | [CRM-019] [@backend-developer] [DONE] Allowlist NODE_ENV (development/test) або ALLOW_SEED=1 для сиду; тести й README оновлено → next: @code-reviewer
+2026-12-13 09:10 | [CRM-015] [@code-reviewer] [IN-PROGRESS] Code review PR #4 (S-пакет CRM-015..019) → next: @code-reviewer
+2026-12-13 09:12 | [CRM-015] [@code-reviewer] [APPROVED] Рев'ю PR #4 (S-пакет CRM-015..019): 0 blocker/major, 4 minor (follow-up), 3 nit; check/audit зелені → next: @orchestrator
+2026-12-13 09:13 | [CRM-015] [@orchestrator] [DONE] S-пакет CRM-015…019: code review [APPROVED], CI зелений; follow-ups CRM-020…022 (після CRM-005) → next: auto-merge PR #4
