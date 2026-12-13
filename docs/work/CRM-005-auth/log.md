@@ -44,3 +44,30 @@
 - Блокуючих немає. Архітектору: rehash-on-login, валідатор email/IDN і ліміт тіла (413), блок-лист паролів відкладено (кандидат у беклог), register розкриває 409 до CRM-025. AC2.4 ззовні залежить від того, що ADR дозволить фіктивну верифікацію з тими самими параметрами argon2.
 
 **Наступний крок:** @solution-architect — `design.md` (узгодити з ADR 0003): контракт, Zod-схеми, argon2-параметри, cookie-атрибути, мапінг AC → тести.
+
+## [CRM-005] [@solution-architect] [NEEDS-INPUT] — 2026-12-13 09:18
+
+**Що зроблено:**
+- Написано ADR 0003 (status: proposed): модель сесій A vs B (C відхилено) + спільні рішення для обох варіантів.
+- Перевірено реєстр (`pnpm view`, 2026-12-13): `@nestjs/jwt` 12.0.5 (peer ^12), `@nestjs/throttler` 6.8.0 (peer ^12), `@nestjs/passport` 12.0.2 (не потрібен), `@node-rs/argon2` 2.2.2, `argon2` 0.45.3.
+- **`@nestjs/authentication` 1.0.0 існує** (опубліковано 2026-12-04, first-party, без сторонніх залежностей): глобальний guard + `@Public()`, серверні cookie-сесії (`SessionCookieProvider`/`SignInService`), `TokenService` (JWT + опаковий refresh із сімействами й reuse detection, але для bearer-клієнтів), `PasswordHasher` на scrypt. Документацію прочитано лише з .d.ts: docs.nestjs.com з середовища агентів заблоковано.
+- NestJS 12.6.3 має вбудований `app.enableCsrfProtection({ trustedOrigins })` (Fetch Metadata + Origin, алгоритм Go).
+- Спайк у scratchpad: обидва argon2-пакети ставляться під pnpm 10 без дозволу build-скриптів, хешують Argon2id m=19456,t=2,p=1 за десятки мс, PHC-хеші взаємно сумісні. `node:crypto.argon2` у Node 22 відсутній.
+
+**Артефакти:**
+- `docs/adr/0003-authentication-sessions.md` — ADR (EN), status proposed, рекомендація A.
+
+**Спільні рішення (незалежно від A/B):** CSRF = SameSite + `enableCsrfProtection` (trustedOrigins = CORS_ORIGIN), без double-submit; Argon2id через `@node-rs/argon2` (без install-скрипта, `onlyBuiltDependencies` не змінюється; не імпортувати const enum `Algorithm` через isolatedModules); dummy-хеш для non-enumerating login; `@nestjs/throttler` ^6.8.0 in-memory лише на auth-роутах (CRM-023); глобальний guard deny-by-default без passport; у токені/сесії лише користувач — воркспейс і роль CRM-006 перевіряє в БД; auth-таблиці без workspace_id.
+
+**Питання користувачу (рішення A чи B):**
+- **A — JWT access (15 хв) у httpOnly cookie + опаковий refresh (хеш у БД), ротація, reuse detection, сімейства (рекомендую).** Відповідає ADR 0001 «cookie-JWT», наявним `JWT_*`, Swagger `access_token`, дослівно roadmap §5 (refresh, reused credentials). Найвища навчальна цінність (JWT, ротація, reuse). Мінуси: більше коду (2 cookie, 2 таблиці, гонки при паралельному refresh); після logout access живе до 15 хв.
+- **B — серверні сесії: опаковий sid у cookie + таблиця sessions у Postgres, без JWT, через first-party `@nestjs/authentication`.** Найпростіше й найбезпечніше для браузера: миттєве відкликання, fixation/login-CSRF/idle-TTL «з коробки». Мінуси: відхід від ADR 0001 і заміна `JWT_*` у env/CI; немає JWT/refresh у навчанні; бібліотека 1.0.0 віком 9 днів, документація агентам недоступна.
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build/typecheck/lint/test/test:e2e` | ⏭ not run (лише документ, коду не змінено) |
+
+**Відкриті питання / ризики:** вибір A/B; при B — супершидинг рядка «cookie-JWT» в ADR 0001 і зміни env/CI.
+
+**Наступний крок:** @orchestrator — поставити користувачу питання A чи B; після відповіді @solution-architect переводить ADR 0003 в accepted і пише design.md (після spec від @business-analyst).
