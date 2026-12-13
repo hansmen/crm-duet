@@ -27,6 +27,8 @@
 | CRM-020 | Пул БД: `query_timeout`/`statement_timeout`/`keepAlive`, обмеження віку in-flight `/ready` | tech | 4 | done | size: S; code review PR #4 minor #1 |
 | CRM-021 | Сид без `ALLOW_SEED=1` — лише на localhost-хостах | tech | 4 | done | size: S; code review PR #4 minor #2 |
 | CRM-022 | Процес: GATE 1 в orchestrate для S/M; tech-writer не ставить `done` у BACKLOG; nit маскування capture.cjs | docs | — | done | size: S; code review PR #4 minor #3–#4 + nit |
+| CRM-027 | Обгортка над `@prisma/adapter-pg`: знищувати клієнт інтерактивної транзакції після `query_timeout` | tech | 4 | todo | size: S; ризик з code review PR #5 і design CRM-005 R-транзакції |
+| CRM-028 | Прибирання прострочених/відкликаних сесій і refresh-токенів | tech | 5 | todo | size: S; після CRM-023 |
 | CRM-006 | Воркспейси, ролі, guard членства, тести ізоляції | feature | 6 | todo | |
 | CRM-007 | Контакти та компанії: CRUD, фільтри, пагінація, soft delete | feature | 7 | todo | Перший CRM-зріз |
 | CRM-008 | ADR: вибір S3-сумісного сховища замість MinIO | spike | 8 | todo | Рішення за користувачем |
@@ -34,4 +36,4 @@
 | CRM-010 | `scripts/setup.cmd`: прибрати `pnpm add`, замінити на `pnpm install --frozen-lockfile` | tech | 2 | done | devops; code review CRM-001, minor #1 |
 | CRM-011 | Додати `engines.node` (`>=22.12`) у `package.json` | tech | 2 | done | Можна разом з CRM-003; code review CRM-001, minor #2 |
 
-Наступний вільний ID: **CRM-027**
+Наступний вільний ID: **CRM-029**

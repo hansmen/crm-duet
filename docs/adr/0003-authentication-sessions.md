@@ -1,7 +1,8 @@
 # ADR 0003: Authentication sessions — cookie transport, token model, CSRF, password hashing and rate limiting
 
-- Status: proposed (recommendation: Option A; the choice between A and B is the user's)
+- Status: accepted (Option A)
 - Date: 2026-12-13
+- Decided by the project owner on 2026-12-13 (Option A over Option B; Option C rejected).
 
 ## Context
 
@@ -47,9 +48,9 @@ choice of package is reversible without rehashing.
 
 ## Decision
 
-Two parts: a **session model** that is the user's choice (A or B), and **cross-cutting decisions** that apply to either.
+Two parts: the **session model** (Option A, chosen by the project owner) and **cross-cutting decisions**.
 
-### Session model — recommended: Option A
+### Session model — Option A (accepted)
 
 **Option A — short-lived JWT access token in an httpOnly cookie + opaque refresh token stored only as a hash, rotated on
 every use, with reuse detection per token family; logout revokes the family.** Hand-written with `@nestjs/jwt`.
@@ -57,11 +58,11 @@ every use, with reuse detection per token family; logout revokes the family.** H
 - Login creates a **session** (= refresh-token family) row and the first refresh token, and sets two cookies:
   - `access_token` — HS256 JWT signed with `JWT_ACCESS_SECRET`, lifetime `JWT_ACCESS_TTL` (15 min). Claims: `sub`
     (user id), `sid` (session id), `iat`, `exp`. Verification pins `algorithms: ['HS256']`. No email, workspace or role
-    claims. Cookie: `HttpOnly; SameSite=Lax; Path=/; Max-Age` = access TTL; `Secure` outside local development.
+    claims. Cookie: `HttpOnly; SameSite=Lax; Path=/; Max-Age` = access TTL; `Secure` when `NODE_ENV=production`.
   - `refresh_token` — 32 random bytes (base64url), not a JWT. Stored as `HMAC-SHA256(JWT_REFRESH_SECRET, token)`
     (keyed hash; the secret acts as a pepper, so the existing variable keeps a meaning). Cookie:
-    `HttpOnly; SameSite=Strict; Path=/v1/auth; Max-Age` = remaining session lifetime; `Secure` outside local
-    development. The narrow path keeps it off every request except refresh and logout.
+    `HttpOnly; SameSite=Strict; Path=/v1/auth; Max-Age` = remaining session lifetime; `Secure` when
+    `NODE_ENV=production`. The narrow path keeps it off every request except refresh and logout.
 - Refresh (`POST /v1/auth/refresh`): look up the hash; mark it used with **one conditional write**
   (`UPDATE … SET used_at = now() WHERE id = ? AND used_at IS NULL`); exactly one caller wins. A token that is already
   used ⇒ **reuse** ⇒ revoke the whole session (family) and answer 401. Expired, unknown or revoked ⇒ 401. Success ⇒
@@ -71,19 +72,17 @@ every use, with reuse detection per token family; logout revokes the family.** H
   `204`, idempotent. An access token that was already issued stays valid until it expires (≤ 15 min) — see
   Consequences.
 - Data (for the design / database engineer, not a final schema): `sessions` (id, user_id, created_at, expires_at,
-  revoked_at, optional user_agent/ip) and `refresh_tokens` (id, session_id, token_hash unique, created_at, expires_at,
-  used_at). Both are user-scoped, like `users`: they carry **no `workspace_id`** (they are not business tables).
+  revoked_at) and `refresh_tokens` (id, session_id, token_hash unique, created_at, used_at); a refresh token expires
+  with its session. Both are user-scoped, like `users`: they carry **no `workspace_id`** (they are not business tables).
 - Slicing: CRM-005 issues both cookies at login/register and authenticates `me` from the access cookie; CRM-023 adds
   refresh rotation, reuse detection, logout and the throttler.
 
-**Option B (the alternative the user may prefer) — server-side sessions: opaque session id in an httpOnly cookie, a
-`sessions` table in PostgreSQL, no JWT.** Implemented with first-party `@nestjs/authentication`
-(`SessionCookieProvider`, `SignInService`, a Prisma `SessionStore` checked by `authenticationStoreContract()`).
-See Alternatives for details and trade-offs.
+Option B (server-side sessions through `@nestjs/authentication`) was the close alternative and is recorded under
+Alternatives as rejected by the project owner; Option C is rejected on technical grounds.
 
-### Cross-cutting decisions (apply to A and B)
+### Cross-cutting decisions
 
-1. **CSRF:** `SameSite` cookies (Lax for the credential cookie, Strict for the refresh cookie in A) **plus**
+1. **CSRF:** `SameSite` cookies (Lax for the credential cookie, Strict for the refresh cookie) **plus**
    `app.enableCsrfProtection({ trustedOrigins })` in `setupApp`, with `trustedOrigins` = the parsed `CORS_ORIGIN` list
    (CORS origins are not trusted implicitly). No double-submit token: Fetch Metadata/Origin checking covers modern
    browsers, including login CSRF, and needs no client cooperation; Swagger UI is same-origin; curl/Postman send no
@@ -91,9 +90,10 @@ See Alternatives for details and trade-offs.
    registrable domains) are not supported by this design and would need a new ADR.
 2. **Password hashing:** Argon2id via **`@node-rs/argon2`** 2.2.2, parameters `memoryCost: 19456` (KiB),
    `timeCost: 2`, `parallelism: 1` (OWASP Password Storage Cheat Sheet minimum configuration), stored as the PHC string
-   in `users.password_hash`. Behind a small injectable `PasswordHasher` service so unit/e2e tests can use cheaper
-   parameters and hashes can be upgraded on login (`needsRehash`). Unicode-normalize passwords (NFKC) before hashing and
-   cap their length (e.g. 128 characters, exact value in spec) against hashing DoS. No `onlyBuiltDependencies` change.
+   in `users.password_hash`. Behind a small injectable `PasswordHasher` service so unit tests can use cheaper
+   parameters; the PHC string records the parameters, so rehash-on-login can be added when they change (not before).
+   Unicode-normalize passwords (NFKC) before hashing and cap their length (128 code points, CRM-005 spec BR3) against
+   hashing DoS. No `onlyBuiltDependencies` change.
 3. **Non-enumerating login:** unknown email, wrong password and `password_hash = null` give the same 401 body; for
    unknown email and null hash the service still verifies against a fixed dummy Argon2id hash so the work is the same.
    Registration never writes a password onto an existing user.
@@ -109,12 +109,12 @@ See Alternatives for details and trade-offs.
    per request by the client (path `/v1/workspaces/:workspaceId/...` or a header — CRM-006 decides) and always checked
    against `memberships` in the database by CRM-006's membership guard. Roles are never cached in tokens or cookies, so
    a role change or removal takes effect on the next request.
-7. **Swagger:** the cookie security scheme names the real credential cookie (`access_token` in A, the session cookie in
-   B); `me` and later protected routes declare it.
+7. **Swagger:** the cookie security scheme is `access_token` (already declared in `setupApp`); `me` and later
+   protected routes declare it.
 
 ## Alternatives
 
-### Option A — JWT access cookie + opaque hashed refresh with rotation and reuse detection (recommended)
+### Option A — JWT access cookie + opaque hashed refresh with rotation and reuse detection (accepted)
 
 - Security: httpOnly cookies are unreadable from JS (XSS cannot steal them, though XSS can still act as the user while
   the page is open); CSRF handled as above. Refresh theft is detected on the next use by either party (family revoked).
@@ -136,7 +136,7 @@ See Alternatives for details and trade-offs.
   (we would write a custom cookie provider around `JwtVerifier`), it is nine days old (1.0.0), its documentation is not
   reachable from the agents' environment, and it would hide the parts of milestone 5 the learner is meant to build.
 
-### Option B — server-side sessions (opaque session id cookie, `sessions` table), no JWT
+### Option B — server-side sessions (opaque session id cookie, `sessions` table), no JWT — rejected by the project owner
 
 - Security: strongest of the three for a browser API. Logout, "sign out everywhere", password change and user removal
   take effect immediately. Only a hash of the session id is stored. Session fixation and login CSRF are handled by
@@ -187,21 +187,19 @@ See Alternatives for details and trade-offs.
 
 ## Consequences
 
-- Before implementation the user picks A or B; this ADR then becomes `accepted` with the chosen option (the other is
-  recorded as rejected). If B is chosen, the "cookie-JWT" line of ADR 0001 is superseded by this ADR.
-- New dependencies (added with `pnpm --filter @crm/api add`, when the slice that needs them starts): A —
-  `@nestjs/jwt`, `@node-rs/argon2` (CRM-005), `@nestjs/throttler` (CRM-023); B — `@nestjs/authentication`,
-  `@node-rs/argon2` (CRM-005), `@nestjs/throttler` (CRM-023). No `onlyBuiltDependencies` change in either.
+- ADR 0001's "cookie-JWT" stays valid; this ADR specifies it. B would have superseded it, and was not chosen: the
+  project owner preferred the JWT/refresh learning path and the existing configuration over B's lower complexity.
+- New dependencies (added with `pnpm --filter @crm/api add`, when the slice that needs them starts):
+  `@nestjs/jwt`, `@node-rs/argon2` (CRM-005), `@nestjs/throttler` (CRM-023). No `onlyBuiltDependencies` change.
 - `setupApp` gains `app.enableCsrfProtection({ trustedOrigins })` (before body parsing, so e2e tests exercise it); e2e
   tests must cover a cross-origin `POST` being rejected and a same-origin / no-`Origin` request passing.
-- Auth tables (`sessions`, and `refresh_tokens` in A) are user-scoped and exempt from the `workspace_id` rule; the
+- Auth tables (`sessions`, `refresh_tokens`) are user-scoped and exempt from the `workspace_id` rule; the
   tenant-isolation rule continues to apply to every business table.
-- With A, revocation is "refresh denied immediately, access token expires within `JWT_ACCESS_TTL`"; the exit check
+- Revocation is "refresh denied immediately, access token expires within `JWT_ACCESS_TTL`"; the exit check
   "session revocation" is tested through refresh being refused after logout and reuse. If immediate revocation becomes
   a requirement, the guard adds a `sid` lookup.
-- With A, browser clients must serialise refresh calls (two parallel refreshes revoke the family by design).
-- `env.schema.ts` should validate `JWT_*_TTL` as durations (A) or the new session TTLs (B) instead of free strings
-  (detail for `design.md`).
+- Browser clients must serialise refresh calls (two parallel refreshes revoke the family by design).
+- `env.schema.ts` validates `JWT_*_TTL` as bounded durations instead of free strings (see CRM-005 `design.md`).
 - Rate limits are per instance until Redis storage is introduced; documented as a known limitation.
 - Registration that reveals an existing email (409, see the CRM-005 brief) remains a known limitation until email
   confirmation (CRM-025).

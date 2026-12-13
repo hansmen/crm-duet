@@ -71,3 +71,31 @@
 **Відкриті питання / ризики:** вибір A/B; при B — супершидинг рядка «cookie-JWT» в ADR 0001 і зміни env/CI.
 
 **Наступний крок:** @orchestrator — поставити користувачу питання A чи B; після відповіді @solution-architect переводить ADR 0003 в accepted і пише design.md (після spec від @business-analyst).
+
+## [CRM-005] [@solution-architect] [DONE] — 2026-12-13 10:05
+
+**Що зроблено:**
+- ADR 0003 → `accepted` (варіант A, «Decided by the project owner on 2026-12-13»); B позначено як відхилений власником; у даних прибрано `expires_at` у refresh_tokens (живе до `sessions.expires_at`), `Secure` = `NODE_ENV=production`, rehash-on-login — «коли зміняться параметри».
+- Написано `design.md` для зрізу register/login/me: модулі й файли `src/auth/*`, контракт трьох ендпойнтів, Zod-схеми, cookie-атрибути, JWT, env-валідація (TTL → секунди з межами, access < refresh, різні секрети, валідні origin-и), міграція `add_auth_sessions`, алгоритми сервісу, мапінг усіх AC1.1–AC4.4 на тести, план із 11 кроків, ризики.
+- **D1:** таблиці `sessions` + `refresh_tokens` створюються вже в CRM-005, register/login видають обидві cookie; CRM-023 додає лише логіку без міграції й без зміни контракту.
+- **Транзакції (ризик PR #5):** перевірено код `@prisma/adapter-pg` 7.10.1 — interactive, batch і неявна транзакція вкладеного запису йдуть одним шляхом (`startTransaction` → `release()` без помилки), тож batch/nested ризик НЕ обходять. Рішення: register = один вкладений `user.create` (user+membership+workspace+session+refresh), без interactive; + `idle_in_transaction_session_timeout: 20s` у POOL_OPTIONS; залишковий ризик обмежений (≤1 зайвий невдалий запит); рекомендовано tech-тікет на обгортку адаптера.
+- Відповіді BA: rehash-on-login — ні; email — `z.email()` Zod 4 (ASCII; non-ASCII → 400); ліміт тіла — стандартні 100 KB (413).
+- Spike на зібраному dist: невалідний JSON → 400, >100 KB → 413, `enableCsrfProtection` cross-origin → 403 — усе в єдиному форматі. Zod `prefault({})` дає 400 з обома полями на порожнє тіло.
+- `errorFormat: 'minimal'` у PrismaService — щоб 500 не логував аргументи (хеш), AC1.22.
+
+**Артефакти:**
+- `docs/adr/0003-authentication-sessions.md` — accepted.
+- `docs/work/CRM-005-auth/design.md` — технічний дизайн зрізу.
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm --filter @crm/api build` | ✅ pass (для spike на dist; код не змінено) |
+| typecheck / lint / test / test:e2e | ⏭ not run — змінено лише документацію |
+
+**Відкриті питання / ризики:**
+- Не блокує: AC2.5 перелічує `""` серед паролів для 401, а AC2.7 робить `""` → 400; у дизайні пріоритет AC2.7 — QA/BA підтвердити.
+- Ризики R1–R10 у design.md §8 (головні: adapter-pg + query_timeout, генерація Swagger для Zod transform).
+- Пропозиція в бекло́г: tech-тікет «adapter-pg: знищувати клієнт транзакції після query_timeout»; прибирання прострочених сесій після CRM-023.
+
+**Наступний крок:** @database-engineer — крок 1 плану (моделі Session/RefreshToken, міграція add_auth_sessions, resetDatabase, int-тести FK/каскаду); далі @backend-developer — кроки 2–11.
