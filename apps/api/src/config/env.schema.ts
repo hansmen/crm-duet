@@ -78,6 +78,13 @@ export const envSchema = z
       .regex(/^[0-5]$/, 'must be an integer from 0 to 5 (number of trusted proxy hops)')
       .transform(Number)
       .prefault('0'),
+    // Max workspaces one user can own (role `owner`), checked on every create. Integer 1..1000.
+    MAX_OWNED_WORKSPACES: z
+      .string()
+      .regex(/^\d+$/, 'must be an integer from 1 to 1000')
+      .transform(Number)
+      .pipe(z.number().int().min(1, 'must be an integer from 1 to 1000').max(1000, 'must be an integer from 1 to 1000'))
+      .prefault('20'),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_ACCESS_TTL >= env.JWT_REFRESH_TTL) {

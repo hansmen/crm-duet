@@ -27,6 +27,20 @@ describe('validateEnv', () => {
     ).toThrow(/placeholder/);
   });
 
+  describe('MAX_OWNED_WORKSPACES', () => {
+    it('defaults to 20', () => {
+      expect(validateEnv(valid).MAX_OWNED_WORKSPACES).toBe(20);
+    });
+
+    it.each([['1', 1], ['3', 3], ['1000', 1000]])('accepts %s', (raw, expected) => {
+      expect(validateEnv({ ...valid, MAX_OWNED_WORKSPACES: raw }).MAX_OWNED_WORKSPACES).toBe(expected);
+    });
+
+    it.each(['0', 'abc', '1.5', '1001', '-1', '', ' 5'])('rejects %j', (raw) => {
+      expect(() => validateEnv({ ...valid, MAX_OWNED_WORKSPACES: raw })).toThrow(/MAX_OWNED_WORKSPACES/);
+    });
+  });
+
   describe('DATABASE_URL', () => {
     it('AC7.1 rejects an empty DATABASE_URL', () => {
       expect(() => validateEnv({ ...valid, DATABASE_URL: '' })).toThrow(/DATABASE_URL/);

@@ -20,7 +20,7 @@
 | CRM-018 | `pnpm audit`: high у `effect@3.20.0` (через Prisma CLI) — `pnpm.overrides` або оновлення Prisma | tech | — | done | size: S; security review CRM-004 minor #1; лише dev-tooling |
 | CRM-019 | Сид: дозволяти лише при `NODE_ENV` ∈ {development, test} або `ALLOW_SEED=1` | tech | 4 | done | size: S; security review CRM-004 minor #2 |
 | CRM-005 | Автентифікація (зріз 1): register (+персональний воркспейс з owner) / login / `GET /v1/auth/me`, argon2, cookie, non-enumerating login | feature | 5 | done | size: L (розбито, див. CRM-023). Brief: `docs/work/CRM-005-auth/brief.md`. Спершу ADR про дизайн сесій; вимога з security review CRM-004: користувач з `passwordHash = null` не логіниться, реєстрація на існуючий email не встановлює пароль. Закриває exit check M4 (HTTP-запис) |
-| CRM-023 | Автентифікація (зріз 2): refresh з ротацією і reuse detection, logout з відкликанням сесії, rate limit на auth | feature | 5 | review | size: M/L; залежить від CRM-005; закриває exit check M5. Також з security review PR #6: #1 rate limit (major, прийнятий ризик до CRM-023 — без публічного деплою до злиття), #4 ліміт кількості сесій на користувача; access-JWT звіряти з `sessions`. Між CRM-005 і CRM-023 login без rate limit (production немає) |
+| CRM-023 | Автентифікація (зріз 2): refresh з ротацією і reuse detection, logout з відкликанням сесії, rate limit на auth | feature | 5 | done | size: M/L; залежить від CRM-005; закриває exit check M5. Також з security review PR #6: #1 rate limit (major, прийнятий ризик до CRM-023 — без публічного деплою до злиття), #4 ліміт кількості сесій на користувача; access-JWT звіряти з `sessions`. Між CRM-005 і CRM-023 login без rate limit (production немає) |
 | CRM-024 | Password reset (non-enumerating, токени лише як хеш, лист через Mailpit) | feature | 5 | todo | P1; відкладено з CRM-005 (roadmap §5); потребує SMTP/Mailpit; exit check M5 не вимагає |
 | CRM-025 | Підтвердження email | feature | 5 | todo | P2; roadmap §5 відкладає до стабільного базового auth; усуне enumeration через register |
 | CRM-026 | 2FA (TOTP) | feature | — | todo | P2; roadmap: пізній майлстоун; не починати до завершення майлстоунів 6–7 |
@@ -32,11 +32,15 @@
 | CRM-029 | Перед першим деплоєм: обов'язковий `NODE_ENV=production` (Secure cookie, заборона плейсхолдерів секретів), перевірка ентропії `JWT_*` секретів | tech | — | todo | size: S; security review PR #6 minor #2, nit #6; devops |
 | CRM-030 | `AllExceptionsFilter`: для помилок Prisma логувати лише name/code, без stack/аргументів | tech | — | todo | size: S; code review PR #6 M2 |
 | CRM-031 | Лок-аут жертви через per-email ліміт login: ключ email+IP / device cookie / CAPTCHA; спільне сховище лімітів (Redis) | tech | 8 | todo | size: M; security review PR #7 minor #2; разом з Redis (майлстоун 8) |
-| CRM-006 | Воркспейси, ролі, guard членства, тести ізоляції | feature | 6 | todo | |
-| CRM-007 | Контакти та компанії: CRUD, фільтри, пагінація, soft delete | feature | 7 | todo | Перший CRM-зріз |
+| CRM-006 | Воркспейси (список/створення/перегляд/перейменування), guard членства і ролей owner/admin/member, шаблон тестів ізоляції (зріз 1 з 2) | feature | 6 | review | size: L (розбито, див. CRM-032). Brief: `docs/work/CRM-006-workspaces/brief.md`. P0, блокує CRM-007. Спосіб вибору активного воркспейсу (шлях/заголовок) — рішення architect |
+| CRM-032 | Керування членами воркспейсу: список, зміна ролі, видалення члена, вихід; інваріант «≥ 1 owner» (зріз 2 з 2) | feature | 6 | todo | size: M; P1; залежить від CRM-006; M6 завершується разом із ним; без інвайтів (CRM-033). CRM-007 від нього не залежить; зміна ролі на owner — під advisory lock ліміту MAX_OWNED_WORKSPACES (security review PR #8 minor #5) |
+| CRM-035 | Rate limit на запис воркспейсів (POST/PATCH `/v1/workspaces`) і майбутніх ресурсів | tech | 6 | todo | size: S; security review PR #8 minor #4 |
+| CRM-007 | Контакти та компанії: CRUD, фільтри, пагінація, soft delete | feature | 7 | todo | Перший CRM-зріз; залежить від CRM-006 (guard + шаблон ізоляції) |
+| CRM-033 | Запрошення в воркспейс по email (токени запрошень лише як хеш, лист через Mailpit) | feature | 8 | todo | P2; потребує пошти (майлстоун 8); залежить від CRM-032; до того додавання членів лише напряму в БД у тестах |
+| CRM-034 | Передача ownership і видалення воркспейсу | feature | 6 | todo | P2; **видалення даних — потребує рішення користувача** (soft/hard, відновлення, підтвердження); залежить від CRM-032; не починати до CRM-007; будь-який новий шлях видачі ролі owner має брати той самий advisory lock ліміту (security review PR #8 minor #5) |
 | CRM-008 | ADR: вибір S3-сумісного сховища замість MinIO | spike | 8 | todo | Рішення за користувачем |
 | CRM-009 | Синхронізувати документацію з кодом (README/PROJECT_STATUS досі кажуть, що `.env` не валідується, хоча це вже реалізовано) | docs | — | done | Закрито в межах CRM-001 |
 | CRM-010 | `scripts/setup.cmd`: прибрати `pnpm add`, замінити на `pnpm install --frozen-lockfile` | tech | 2 | done | devops; code review CRM-001, minor #1 |
 | CRM-011 | Додати `engines.node` (`>=22.12`) у `package.json` | tech | 2 | done | Можна разом з CRM-003; code review CRM-001, minor #2 |
 
-Наступний вільний ID: **CRM-032**
+Наступний вільний ID: **CRM-036**

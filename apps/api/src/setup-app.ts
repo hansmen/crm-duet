@@ -2,6 +2,7 @@ import { INestApplication, StandardSchemaValidationPipe, VersioningType } from '
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 import type { Env } from './config/env.schema.js';
@@ -17,6 +18,11 @@ export function setupApp(app: INestApplication): void {
   app.getHttpAdapter().getInstance().set('trust proxy', config.get('TRUST_PROXY', { infer: true }));
 
   app.use(helmet());
+  // Tenant data must not be stored by browsers or shared caches (ADR 0004, point 5).
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   app.use(cookieParser());
   const origins = config.get('CORS_ORIGIN', { infer: true }).split(',').map((o: string) => o.trim());
   app.enableCors({ origin: origins, credentials: true });

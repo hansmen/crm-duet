@@ -37,8 +37,9 @@ model Contact {
 1. Відредагуй схему.
 2. `pnpm --filter @crm/api exec prisma migrate dev --name <snake_slug>`.
 3. Відкрий згенерований `migration.sql` і перевір: немає несподіваних DROP чи перейменувань через drop+add.
-4. `prisma generate` (якщо не відбулося автоматично), `pnpm typecheck`.
-5. Сид (`prisma/seed.ts`): детермінований; два воркспейси з користувачами різних ролей.
+4. Перейменовуєш таблиці/колонки — перевір raw SQL (`grep -rn '\$queryRaw\|\$executeRaw' apps/api/src`), Prisma його не валідує.
+5. `prisma generate` (якщо не відбулося автоматично), `pnpm typecheck`.
+6. Сид (`prisma/seed.ts`): детермінований; два воркспейси з користувачами різних ролей.
 
 ## Тестова БД
 - `TEST_DATABASE_URL` → `crm_test`; перед e2e — `prisma migrate reset --force --skip-seed` саме на тестовій БД.

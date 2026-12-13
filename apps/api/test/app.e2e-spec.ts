@@ -25,6 +25,13 @@ describe('HTTP boundary (e2e)', () => {
     return request(app.getHttpServer()).get('/health').expect(200).expect({ status: 'ok' });
   });
 
+  it('every response carries Cache-Control: no-store (ADR 0004), errors included', async () => {
+    const ok = await request(app.getHttpServer()).get('/health').expect(200);
+    expect(ok.headers['cache-control']).toBe('no-store');
+    const notFound = await request(app.getHttpServer()).get('/v1/nope').expect(404);
+    expect(notFound.headers['cache-control']).toBe('no-store');
+  });
+
   it('unknown routes use the common error shape', async () => {
     const res = await request(app.getHttpServer()).get('/v1/nope').expect(404);
     expect(res.body).toMatchObject({ statusCode: 404, error: 'NOT_FOUND', path: '/v1/nope' });
@@ -55,7 +62,7 @@ describe('HTTP boundary (e2e)', () => {
     );
   });
 
-  it.each(['/v1/users', '/v1/workspaces', '/v1/memberships'])(
+  it.each(['/v1/users', '/v1/memberships'])(
     'AC1.24 %s does not exist (no new /v1 routes)',
     async (path) => {
       const res = await request(app.getHttpServer()).get(path).expect(404);

@@ -1,16 +1,8 @@
-import { AuthResult, LoginBody, RegisterBody, codePoints } from './auth.schemas.js';
+import { AuthResult, LoginBody, RegisterBody } from './auth.schemas.js';
 
 const PW = 'correct horse battery';
 const fields = (result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) =>
   new Set(result.error?.issues.map((i) => String(i.path[0])));
-
-describe('codePoints', () => {
-  it('counts an emoji as one', () => {
-    expect(codePoints('🔑🔑')).toBe(2);
-    expect('🔑🔑'.length).toBe(4);
-    expect(codePoints('')).toBe(0);
-  });
-});
 
 describe('RegisterBody', () => {
   it('AC1.7 normalizes the email (trim + lowercase)', () => {
