@@ -183,3 +183,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 20:30 | [CRM-006] [@security-reviewer] [APPROVED] Re-review 697f18d: #1 #2 #3 #6 #7 закрито, #4/#5 у backlog (CRM-035, CRM-032/034); 2 nit (решта Cf-символів, префікс /v1 у сторожі); unit 364, e2e 256, audit чистий → next: @orchestrator
 2026-12-13 20:32 | [CRM-006] [@backend-developer] [DONE] Виправлено регресію R1/N1: заборона Unicode Cf крім ZWJ/ZWNJ (емодзі-послідовності, перська), коментар max(400); build/typecheck/lint/test(372)/test:e2e(257) зелені → next: @orchestrator
 2026-12-13 20:32 | [CRM-006] [@orchestrator] [DONE] Правку R1/N1 (Cf крім ZWJ/ZWNJ) перевірено вручну; handoff.md → next: CI + merge PR #8
+2026-12-13 20:34 | [CRM-006] [@orchestrator] [MERGED] PR #8 → main a3ea63a; CI green; QA PASS; security + code review APPROVED
+2026-12-13 20:34 | [CRM-032] [@orchestrator] [IN-PROGRESS] size: M (+security: ролі/доступ) — architect (design з Brief/AC) → backend → QA ∥ security ∥ code review
