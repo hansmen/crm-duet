@@ -83,3 +83,7 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:05 | [CRM-004] [@code-reviewer] [APPROVED] Code review PR #3: 0 blocker/0 major, 4 minor (readiness orphan-запити, S/M/L vs DoR/тип-маршрути, capture.cjs), 7 nit; pnpm check зелений (40+50), drift ok → next: @orchestrator
 2026-12-13 09:05 | [CRM-004] [@security-reviewer] [APPROVED] Security review PR #3: блокерів/major немає; 2 minor у follow-up (effect high лише в Prisma CLI, allow-list для сиду) → next: @code-reviewer / @orchestrator
 2026-12-13 09:06 | [CRM-004] [@orchestrator] [DONE] Усі рев'юери [APPROVED], QA pass, CI PG17 зелений; follow-ups CRM-015…019; handoff.md → next: auto-merge PR #3
+2026-12-13 09:07 | [CRM-004] [@orchestrator] [MERGED] PR #3 злито в main (5c3b105), CI PG17 зелений, рев'ю security+code [APPROVED]
+2026-12-13 09:07 | [CRM-013] [@orchestrator] [MERGED] PR #3 злито в main (5c3b105), CI PG17 зелений, рев'ю security+code [APPROVED]
+2026-12-13 09:07 | [CRM-014] [@orchestrator] [MERGED] PR #3 злито в main (5c3b105), CI PG17 зелений, рев'ю security+code [APPROVED]
+2026-12-13 09:07 | [CRM-015] [@orchestrator] [IN-PROGRESS] size: S — пакет CRM-015…019 в одному PR: @backend-developer (015, 019) ∥ @devops-engineer (017, 018), @orchestrator (016) → @code-reviewer
