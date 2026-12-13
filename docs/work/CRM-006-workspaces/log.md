@@ -107,3 +107,25 @@
 - Нічого не закомічено і не запушено; гілка `feature/CRM-006-workspaces` не перемикалась.
 
 **Наступний крок:** @qa-engineer — перевірити AC за мапінгом, зокрема нюанс 2 (не-JSON тіло) і те, що сторож падає на новому незахищеному маршруті.
+
+## [CRM-006] [@security-reviewer] [APPROVED] — 2026-12-13 20:24
+
+**Що зроблено:**
+- Security-рев'ю diff `origin/main...HEAD` (PR #8): tenant isolation, guard членства/ролей (404/403, fail closed), обхід guard-а (@Public, ім'я параметра, порядок guard-ів), тест-сторож, enumeration/таймінг, роль з БД, mass assignment, raw SQL і advisory lock, гонка ліміту, DoS, назва (unicode/Cc/Cf, XSS), Cache-Control, логування, залежності.
+- Blocker/major немає. 5 minor + 2 nit, з них для CRM-007 важливі #2 (сторож не бачить `:wsId` і `@ApiExclude*`) і #5 (будь-яка видача ролі owner має брати той самий advisory lock).
+- Рев'ю опубліковано: https://github.com/hansmen/crm-duet/pull/8#pullrequestreview-6321999476
+
+**Артефакти:**
+- `docs/work/CRM-006-workspaces/security-review.md` — таблиця перевірок, знахідки зі сценаріями, вердикт.
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm test` (apps/api) | ✅ 20 файлів, 345 тестів |
+| `pnpm audit --prod` | ✅ No known vulnerabilities found |
+| `pnpm test:e2e`, `workspace-limit.int-spec.ts`, сервер | ⏭ not run (за вказівкою: QA паралельно використовує crm_test і :3100) |
+
+**Відкриті питання / ризики:**
+- Minor #1–#5 рекомендовано винести в backlog / врахувати в design CRM-007; #6–#7 nit.
+
+**Наступний крок:** @orchestrator — врахувати вердикт APPROVED разом із рев'ю code-reviewer і QA; minor — у backlog.
