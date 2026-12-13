@@ -137,6 +137,15 @@ describe('seed (S3)', () => {
     return expect(counts()).resolves.toEqual({ workspaces: 0, users: 0, memberships: 0 });
   }, 30_000);
 
+  it('CRM-019 refuses to run when NODE_ENV is unset and writes nothing', () => {
+    const { NODE_ENV: _nodeEnv, ALLOW_SEED: _allowSeed, ...rest } = process.env;
+    const result = runTsx('prisma/seed.ts', { ...rest, DATABASE_URL: process.env['DATABASE_URL'] });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/Refusing to seed/);
+    expect(result.stderr).not.toContain(process.env['DATABASE_URL'] ?? '\0');
+    return expect(counts()).resolves.toEqual({ workspaces: 0, users: 0, memberships: 0 });
+  }, 30_000);
+
   it('AC1.23 memberships filtered by workspace contain only that workspace, backed by an index', async () => {
     await runSeed(prisma);
     const globex = await prisma.membership.findMany({ where: { workspaceId: WS_GLOBEX } });

@@ -83,3 +83,19 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:05 | [CRM-004] [@code-reviewer] [APPROVED] Code review PR #3: 0 blocker/0 major, 4 minor (readiness orphan-запити, S/M/L vs DoR/тип-маршрути, capture.cjs), 7 nit; pnpm check зелений (40+50), drift ok → next: @orchestrator
 2026-12-13 09:05 | [CRM-004] [@security-reviewer] [APPROVED] Security review PR #3: блокерів/major немає; 2 minor у follow-up (effect high лише в Prisma CLI, allow-list для сиду) → next: @code-reviewer / @orchestrator
 2026-12-13 09:06 | [CRM-004] [@orchestrator] [DONE] Усі рев'юери [APPROVED], QA pass, CI PG17 зелений; follow-ups CRM-015…019; handoff.md → next: auto-merge PR #3
+2026-12-13 09:07 | [CRM-004] [@orchestrator] [MERGED] PR #3 злито в main (5c3b105), CI PG17 зелений, рев'ю security+code [APPROVED]
+2026-12-13 09:07 | [CRM-013] [@orchestrator] [MERGED] PR #3 злито в main (5c3b105), CI PG17 зелений, рев'ю security+code [APPROVED]
+2026-12-13 09:07 | [CRM-014] [@orchestrator] [MERGED] PR #3 злито в main (5c3b105), CI PG17 зелений, рев'ю security+code [APPROVED]
+2026-12-13 09:07 | [CRM-015] [@orchestrator] [IN-PROGRESS] size: S — пакет CRM-015…019 в одному PR: @backend-developer (015, 019) ∥ @devops-engineer (017, 018), @orchestrator (016) → @code-reviewer
+2026-12-13 09:08 | [CRM-017] [@devops-engineer] [IN-PROGRESS] Маскування паролів у URL підключення в evidence/capture.cjs + документація playwright
+2026-12-13 09:08 | [CRM-018] [@devops-engineer] [IN-PROGRESS] override вразливого effect (GHSA-7589-6fvf-x4pw) через Prisma CLI
+2026-12-13 09:08 | [CRM-016] [@orchestrator] [DONE] ORCHESTRATION §2: розмір визначає склад етапів, тип — порядок; S-пакети; DoR для S/M; власник BACKLOG; orchestrate без tech-writer для S/M → next: @code-reviewer
+2026-12-13 09:08 | [CRM-015] [@backend-developer] [IN-PROGRESS] Дедуплікація in-flight readiness-перевірки
+2026-12-13 09:08 | [CRM-019] [@backend-developer] [IN-PROGRESS] Allowlist середовищ для сиду (NODE_ENV ∈ development/test або ALLOW_SEED=1)
+2026-12-13 09:09 | [CRM-017] [@devops-engineer] [DONE] Маскування паролів у URL підключення (підпис, тіло, заголовок) в capture.cjs; playwright-передумова в SKILL.md → next: @code-reviewer
+2026-12-13 09:09 | [CRM-018] [@devops-engineer] [DONE] pnpm overrides effect=3.22.1 (pnpm-workspace.yaml); audit --prod чистий, prisma/drift/check зелені → next: @code-reviewer
+2026-12-13 09:10 | [CRM-015] [@backend-developer] [DONE] Дедуплікація in-flight /ready; unit-тести з fake timers; pnpm check зелений → next: @code-reviewer
+2026-12-13 09:10 | [CRM-019] [@backend-developer] [DONE] Allowlist NODE_ENV (development/test) або ALLOW_SEED=1 для сиду; тести й README оновлено → next: @code-reviewer
+2026-12-13 09:10 | [CRM-015] [@code-reviewer] [IN-PROGRESS] Code review PR #4 (S-пакет CRM-015..019) → next: @code-reviewer
+2026-12-13 09:12 | [CRM-015] [@code-reviewer] [APPROVED] Рев'ю PR #4 (S-пакет CRM-015..019): 0 blocker/major, 4 minor (follow-up), 3 nit; check/audit зелені → next: @orchestrator
+2026-12-13 09:13 | [CRM-015] [@orchestrator] [DONE] S-пакет CRM-015…019: code review [APPROVED], CI зелений; follow-ups CRM-020…022 (після CRM-005) → next: auto-merge PR #4

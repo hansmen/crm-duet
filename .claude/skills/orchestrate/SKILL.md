@@ -47,7 +47,7 @@ description: Головний диригент команди CRM Duet. Вико
 Цикл QA/review → developer — максимум 3 ітерації, потім ескалація користувачу.
 
 ## Завершення
-1. Онови статус у BACKLOG.md (через `tech-writer`).
+1. Онови статус у BACKLOG.md сам (`review` до злиття, `done` після `[MERGED]`); заведи follow-up тікети з `minor`-знахідок рев'ю. Для L документацію оновлює `tech-writer`, для S/M — виконавець.
 2. Напиши `docs/work/<ID>/handoff.md` — підсумковий хендоф тікета (шаблон нижче).
 3. Допиши `<дата час> | [CRM-NNN] [@orchestrator] [DONE] Роботу завершено, PR готується → next: CI/merge` у STATUS.md; статус у BACKLOG — `review` (не `done`).
 4. Закоміть зміни в гілці (Conventional Commits англійською, з `[CRM-NNN]` у заголовку).
