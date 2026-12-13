@@ -172,3 +172,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 20:12 | [CRM-006] [@solution-architect] [DONE] ADR 0004 accepted (селектор у шляху /v1/workspaces/:workspaceId); design.md: guard 404/403, ліміт через advisory lock + gated CTE (spike), без міграції, фікстура і шаблон T1-T10 → next: @backend-developer
 2026-12-13 21:00 | [CRM-006] [@backend-developer] [IN-PROGRESS] Реалізація зрізу 1 за design.md §8 (кроки 1-12): guard членства/ролей, воркспейси, ліміт, фікстура, сторож, скіли
 2026-12-13 20:21 | [CRM-006] [@backend-developer] [DONE] Зріз 1 воркспейсів: GET/POST/GET one/PATCH, guard членства/ролей, ліміт через advisory lock (batch), фікстура tenancy, сторож OpenAPI, скіли; build/typecheck/lint/test(345)/test:e2e(251)/db:drift зелені → next: @qa-engineer
+2026-12-13 20:22 | [CRM-006] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #8: воркспейси, guard-и, фікстура ізоляції, сторож OpenAPI, скіли
+2026-12-13 20:22 | [CRM-006] [@security-reviewer] [IN-PROGRESS] Security-рев'ю PR #8 (воркспейси, guard членства, ліміт, raw SQL) → next: @security-reviewer
