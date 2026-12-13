@@ -20,9 +20,9 @@
 | CRM-018 | `pnpm audit`: high у `effect@3.20.0` (через Prisma CLI) — `pnpm.overrides` або оновлення Prisma | tech | — | review | size: S; security review CRM-004 minor #1; лише dev-tooling |
 | CRM-019 | Сид: дозволяти лише при `NODE_ENV` ∈ {development, test} або `ALLOW_SEED=1` | tech | 4 | review | size: S; security review CRM-004 minor #2 |
 | CRM-005 | Автентифікація: register/login/refresh/logout, cookie, argon2, rate-limit | feature | 5 | todo | Спершу ADR про дизайн сесій; вимога з security review CRM-004: користувач з `passwordHash = null` не логіниться, реєстрація на існуючий email не встановлює пароль |
-| CRM-020 | Пул БД: `query_timeout`/`statement_timeout`/`keepAlive`, обмеження віку in-flight `/ready` | tech | 4 | todo | size: S; code review PR #4 minor #1 |
-| CRM-021 | Сид без `ALLOW_SEED=1` — лише на localhost-хостах | tech | 4 | todo | size: S; code review PR #4 minor #2 |
-| CRM-022 | Процес: GATE 1 в orchestrate для S/M; tech-writer не ставить `done` у BACKLOG; nit маскування capture.cjs | docs | — | todo | size: S; code review PR #4 minor #3–#4 + nit |
+| CRM-020 | Пул БД: `query_timeout`/`statement_timeout`/`keepAlive`, обмеження віку in-flight `/ready` | tech | 4 | review | size: S; code review PR #4 minor #1 |
+| CRM-021 | Сид без `ALLOW_SEED=1` — лише на localhost-хостах | tech | 4 | review | size: S; code review PR #4 minor #2 |
+| CRM-022 | Процес: GATE 1 в orchestrate для S/M; tech-writer не ставить `done` у BACKLOG; nit маскування capture.cjs | docs | — | review | size: S; code review PR #4 minor #3–#4 + nit |
 | CRM-006 | Воркспейси, ролі, guard членства, тести ізоляції | feature | 6 | todo | |
 | CRM-007 | Контакти та компанії: CRUD, фільтри, пагінація, soft delete | feature | 7 | todo | Перший CRM-зріз |
 | CRM-008 | ADR: вибір S3-сумісного сховища замість MinIO | spike | 8 | todo | Рішення за користувачем |

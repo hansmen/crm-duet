@@ -1,6 +1,19 @@
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
-import { PrismaService } from './prisma.service.js';
+import { PrismaService, POOL_OPTIONS } from './prisma.service.js';
+
+const poolOptions = vi.hoisted(() => ({ calls: [] as unknown[] }));
+
+vi.mock('@prisma/adapter-pg', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@prisma/adapter-pg')>();
+  class SpyPrismaPg extends actual.PrismaPg {
+    constructor(...args: ConstructorParameters<typeof actual.PrismaPg>) {
+      super(...args);
+      poolOptions.calls.push(args[0]);
+    }
+  }
+  return { ...actual, PrismaPg: SpyPrismaPg };
+});
 
 describe('PrismaService', () => {
   // Port 1 is closed: if the constructor tried to connect, this would fail or hang.
@@ -8,6 +21,19 @@ describe('PrismaService', () => {
 
   it('connects lazily: construction opens no connection', () => {
     expect(() => new PrismaService(config)).not.toThrow();
+  });
+
+  it('CRM-020 bounds queries and keeps sockets alive in the pool', () => {
+    new PrismaService(config);
+    const options = poolOptions.calls.at(-1);
+    expect(options).toMatchObject({
+      connectionString: 'postgresql://u:p@127.0.0.1:1/nothing_test',
+      connectionTimeoutMillis: 5_000,
+      statement_timeout: 10_000,
+      query_timeout: 15_000,
+      keepAlive: true,
+    });
+    expect(POOL_OPTIONS.query_timeout).toBeGreaterThan(POOL_OPTIONS.statement_timeout);
   });
 
   it('AC4.11 disconnects once on module destroy', async () => {
