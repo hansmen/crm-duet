@@ -162,3 +162,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 19:54 | [CRM-023] [@backend-developer] [DONE] Правки за security (#1 major emailTracker/схема, #3 setHeaders+Retry-After) і code review (minor #1-#5); build/typecheck/lint/test 250/e2e 187/db:drift зелені → next: @security-reviewer
 2026-12-13 19:55 | [CRM-023] [@code-reviewer] [APPROVED] Re-review 2a62a22: minor #1-#5 закрито, security #1/#3 і AuthThrottlerGuard коректні; build/typecheck/lint/test (250) зелені, нових зауважень вище nit немає → next: @orchestrator
 2026-12-13 19:56 | [CRM-023] [@security-reviewer] [APPROVED] Re-review PR #7 (6692779): #1 major закрито (normalize→length + max(320)), #3 закрито (без *-email заголовків), #2 задокументовано (CRM-031), AuthThrottlerGuard ок; test 250, e2e 187, typecheck/lint/audit зелені → next: @orchestrator
+2026-12-13 19:58 | [CRM-023] [@orchestrator] [MERGED] PR #7 → main d06dfc5; CI green; QA PASS; security + code review APPROVED (після раунду виправлень)
+2026-12-13 19:58 | [CRM-006] [@orchestrator] [IN-PROGRESS] size: L — повний маршрут; CRM-024–026 (P1/P2, потребують пошти) свідомо після M6 за roadmap → next: @product-manager
