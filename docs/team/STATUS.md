@@ -99,3 +99,9 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:10 | [CRM-015] [@code-reviewer] [IN-PROGRESS] Code review PR #4 (S-пакет CRM-015..019) → next: @code-reviewer
 2026-12-13 09:12 | [CRM-015] [@code-reviewer] [APPROVED] Рев'ю PR #4 (S-пакет CRM-015..019): 0 blocker/major, 4 minor (follow-up), 3 nit; check/audit зелені → next: @orchestrator
 2026-12-13 09:13 | [CRM-015] [@orchestrator] [DONE] S-пакет CRM-015…019: code review [APPROVED], CI зелений; follow-ups CRM-020…022 (після CRM-005) → next: auto-merge PR #4
+2026-12-13 09:20 | [CRM-022] [@tech-writer] [IN-PROGRESS] Старт, size: S (docs): правки code-review PR #4 (minor #3, #4, nit #5) → next: @code-reviewer
+2026-12-13 09:20 | [CRM-020] [@backend-developer] [IN-PROGRESS] Таймаути пулу БД (query/statement/keepAlive) і обмеження віку in-flight /ready
+2026-12-13 09:20 | [CRM-021] [@backend-developer] [IN-PROGRESS] assertSeedAllowed: без ALLOW_SEED=1 лише локальний хост DATABASE_URL
+2026-12-13 09:20 | [CRM-022] [@tech-writer] [DONE] Правки code-review PR #4: GATE 1 за розміром (minor #3), tech-writer/project-status не ставлять done (minor #4), маска capture.cjs (nit #5); node --check pass, mask перевірено, build/test not run (docs-only) → next: @code-reviewer
+2026-12-13 09:21 | [CRM-020] [@backend-developer] [DONE] POOL_OPTIONS (statement 10s/query 15s/keepAlive) + max-age in-flight /ready; 5/5 перевірок зелені → next: @code-reviewer
+2026-12-13 09:21 | [CRM-021] [@backend-developer] [DONE] assertSeedAllowed вимагає локальний хост без ALLOW_SEED=1; тести й README; 5/5 зелені → next: @code-reviewer

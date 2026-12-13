@@ -41,18 +41,33 @@ export const SEED_MEMBERSHIPS: ReadonlyArray<{
 ];
 
 const SEED_ENVIRONMENTS: readonly string[] = ['development', 'test'];
+const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
+
+function isLocalDatabase(databaseUrl: string | undefined): boolean {
+  if (!databaseUrl) return false;
+  try {
+    return LOCAL_HOSTS.includes(new URL(databaseUrl).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
 
 /**
- * Seeding is an allowlist: only NODE_ENV=development|test, or an explicit ALLOW_SEED=1 override.
- * An unset or unknown NODE_ENV is refused. The message never includes connection strings.
+ * Seeding is an allowlist. Allowed: an explicit ALLOW_SEED=1 override, or NODE_ENV=development|test
+ * together with a DATABASE_URL pointing at localhost/127.0.0.1/::1 (a stray NODE_ENV from `.env` must not
+ * let a shell-provided remote DATABASE_URL be seeded). Unset/unknown NODE_ENV and a missing or
+ * unparsable DATABASE_URL are refused. The message never includes connection strings.
  */
 export function assertSeedAllowed(env: Record<string, string | undefined>): void {
   if (env['ALLOW_SEED'] === '1') return;
   const nodeEnv = env['NODE_ENV'];
-  if (nodeEnv !== undefined && SEED_ENVIRONMENTS.includes(nodeEnv)) return;
+  const envAllowed = nodeEnv !== undefined && SEED_ENVIRONMENTS.includes(nodeEnv);
+  if (envAllowed && isLocalDatabase(env['DATABASE_URL'])) return;
   const shown = nodeEnv === undefined || nodeEnv === '' ? '(unset)' : JSON.stringify(nodeEnv);
   throw new Error(
-    `Refusing to seed: NODE_ENV=${shown} is not allowed (use development or test, or set ALLOW_SEED=1)`,
+    envAllowed
+      ? `Refusing to seed: the database host is not local (localhost, 127.0.0.1, ::1); set ALLOW_SEED=1 to override`
+      : `Refusing to seed: NODE_ENV=${shown} is not allowed (use development or test, or set ALLOW_SEED=1)`,
   );
 }
 

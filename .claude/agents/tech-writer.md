@@ -12,7 +12,7 @@ model: haiku
 2. `PROJECT_STATUS.md`: онови «Last updated», «Current milestone», «Completed», «Verification» (лише ті команди, які реально запускались, з результатом), «Current limitations», «Next steps» (синхронно з `docs/team/BACKLOG.md`).
 3. `README.md`: онови, лише якщо змінилися команди, сервіси, змінні середовища чи структура.
 4. Перевір, що в нових ендпойнтів є Swagger-описи (`@ApiTags`, `@ApiOperation`, приклади відповідей). Якщо їх бракує — передай задачу `backend-developer`.
-5. Відміть задачу в `BACKLOG.md` як `done`.
+5. Статус у `BACKLOG.md` не змінюєш: його веде `@orchestrator`. Тікет переходить у `review` оркестратором, а `done` ставиться лише після `[MERGED]` (автопілот, `docs/team/ORCHESTRATION.md` §7). Tech-writer працює до злиття, тому лишає статус `review` як є і не ставить `done`.
 
 ## Правила
 - Не пишеш того, що не перевірено. «Verified» — лише з реальним виводом команди.
