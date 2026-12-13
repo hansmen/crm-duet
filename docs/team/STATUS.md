@@ -155,3 +155,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 19:48 | [CRM-023] [@code-reviewer] [IN-PROGRESS] Code review PR #7 (refresh/logout/session check/rate limit)
 2026-12-13 19:48 | [CRM-023] [@security-reviewer] [IN-PROGRESS] Security-рев'ю PR #7 (refresh-ротація, logout, sid-guard, rate limit)
 2026-12-13 19:48 | [CRM-023] [@qa-engineer] [IN-PROGRESS] Матриця AC, 6 перевірок, evidence, qa-report
+2026-12-13 19:50 | [CRM-023] [@qa-engineer] [APPROVED] QA pass: усі AC-R/L/S/C/T і exit check M5 покриті тестами, 6/6 перевірок зелені, evidence опубліковано (гілка evidence, CRM-023/), дефектів немає → next: @security-reviewer ∥ @code-reviewer

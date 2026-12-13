@@ -60,3 +60,28 @@
 **Ризики / для рев'ю:** D3 (паралельний refresh = розлогін, клієнт single-flight), email-ліміт як lockout <=15 хв, ліміти per-instance, +1 PK-lookup на захищений запит. Міграції немає. Гілку не переключав, не комітив (є wip-коміт оркестратора 9bb48db; після нього змінено лише `auth-rate-limit.spec.ts`, README, PROJECT_STATUS, log/STATUS).
 
 **Наступний крок:** @qa-engineer, далі @security-reviewer ∥ @code-reviewer.
+
+## [CRM-023] [@qa-engineer] [APPROVED] — 2026-12-13 19:50
+
+**Що зроблено:**
+- Матриця трасування всіх AC-R1..R10, L1..L6, S1..S5, C1..C2, T1..T7 і exit check M5 → тести; перевірено, що тести асертять HTTP-відповідь, стан БД і наслідки. Прогалини G1-G3 — minor, прийняті.
+- 6 перевірок на гілці (без змін коду, нових тестів не додавалось).
+- Evidence: зібраний API на :3100 проти dev-БД, 12 викликів (register → refresh 204 → reuse 401 → me 401 → logout 204 → me 401, CSRF 403, 429 з Retry-After, стан сесій у БД) + Swagger. Скріншоти переглянуто, токени замасковані. Тестового користувача видалено з dev-БД, сервер зупинено.
+
+**Артефакти:**
+- `docs/work/CRM-023-refresh-logout/qa-report.md` — матриця, перевірки, evidence, вердикт pass
+- гілка `evidence`, `CRM-023/01-api-calls.png`, `02-swagger-ui.png` (коміт 4bf0e87)
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ |
+| `pnpm typecheck` | ✅ |
+| `pnpm lint` | ✅ |
+| `pnpm test` | ✅ 14 файлів / 246 тестів |
+| `pnpm test:e2e` | ✅ 15 файлів / 182 тести |
+| `pnpm db:drift` | ✅ No difference detected |
+
+**Відкриті питання / ризики:** лічильники throttler in-memory (per-instance); паралельний refresh = розлогін (D3). Дефектів немає.
+
+**Наступний крок:** @security-reviewer ∥ @code-reviewer.
