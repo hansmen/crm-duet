@@ -44,3 +44,25 @@
 ## Вердикт: APPROVED
 
 Blocker/major знахідок немає: ізоляція тенантів, guard (404/403, fail closed), роль з БД, захист від mass assignment, параметризований raw SQL і серіалізація ліміту реалізовані коректно. Знахідки #1–#5 (minor) рекомендовано винести в backlog / врахувати в CRM-007 (особливо #2 і #5 — вони стосуються наступних ресурсів), #6–#7 — nit.
+
+---
+
+## Re-review — 2026-12-13 20:30 (fix-коміт 697f18d, diff `d4537e9..HEAD`)
+
+| # | Статус | Перевірка |
+| --- | --- | --- |
+| 1 | ✅ закрито | README §Workspaces і скіл `api-contract`: «text fields are plain text», клієнт екранує (без `innerHTML`/`v-html`/`dangerouslySetInnerHTML`), CSV — екранування `= + - @` |
+| 2 | ✅ закрито | Сторож перелічує маршрути з роутера Express (не зі Swagger); `findOffConventionRoutes` ловить `:id`/`:wsId`/літеральні сегменти під `/v1/workspaces/` і `:workspaceId` поза префіксом; `findRoutesHiddenFromOpenApi` ловить `@ApiExclude*`. Самоперевірка на трьох зламаних контролерах (без guard-а → `-> 200`, `:wsId`, `@ApiExcludeController`) проходить. Fail closed, якщо роутер не знайдено |
+| 3 | ✅ закрито | Відкидаються U+200B–200D, U+2060, U+FEFF (всередині), U+202A–202E, U+2066–2069; unit-тести на кожен клас |
+| 4 | ✅ у backlog | CRM-035 (rate limit на запис) |
+| 5 | ✅ у backlog | Нотатки в CRM-032 (зміна ролі на owner) і CRM-034 (передача ownership) — той самий advisory lock ліміту |
+| 6 | ✅ закрито | `strictestMinRole` через `reflector.getAll([handler, class])`: метод не знижує вимогу класу; невідоме значення перемагає → `hasRole` fail closed; unit-тести |
+| 7 | ✅ закрито | `.max(400)` до `trim()` (100 code points ≤ 400 UTF-16), тест на межу |
+
+Залишкові nit (не блокують, на розсуд):
+- N1 `workspaces.schemas.ts`: не входять LRM/RLM (U+200E/200F), ALM (U+061C), soft hyphen (U+00AD), tag-символи (U+E0000–E007F). Повністю закрити можна через `/\p{Cf}/u` (з перевіркою, що емодзі з ZWJ-послідовностями, якщо їх треба дозволити, не ламаються — U+200D уже заборонено, тож емодзі-родини `👨‍👩‍👧` зараз дають 400; варто знати, це UX-наслідок #3).
+- N2 `test/support/workspace-routes.ts`: правило конвенції прив'язане до `/v1/workspaces`; майбутній `/v2/workspaces/:wsId/...` без guard-а не буде помічений (`:workspaceId` у будь-якій версії — ловиться). Узагальнити префікс до `/v\d+/workspaces/` при появі v2.
+
+Перевірки re-review: `pnpm test` ✅ 20 файлів / 364 тести; `pnpm test:e2e` ✅ 19 файлів / 256 тестів (включно зі сторожем і int-тестом ліміту); `pnpm audit --prod` ✅ No known vulnerabilities found.
+
+### Вердикт re-review: APPROVED
