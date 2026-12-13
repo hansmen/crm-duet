@@ -39,7 +39,10 @@ description: Головний диригент команди CRM Duet. Вико
 Паралельно (кілька викликів Agent в одному повідомленні) запускай лише незалежні етапи: `security-reviewer` ∥ `code-reviewer`; `backend-developer` ∥ `frontend-developer`, якщо контракт уже зафіксовано.
 
 ## Ворота — перевіряй сам, не вір на слово
-- **GATE 1 (DoR)**: прочитай `spec.md`, пройдися чеклістом §4.
+- **GATE 1 (DoR)**: чекліст DoR з `docs/team/ORCHESTRATION.md` §4, залежно від розміру:
+  - **L** — прочитай `spec.md` (його пише BA після `brief.md` від PM), пройдися повним чеклістом §4;
+  - **M** — для S/M немає `brief.md`/`spec.md` від PM/BA; перевір розділи «Brief» і «AC» у `design.md` архітектора;
+  - **S** — немає ні `brief.md`, ні `spec.md`, ні `design.md`; перевір опис і AC у рядку BACKLOG або в промпті виконавця, зафіксовані в `log.md`.
 - **GATE 2 (Design)**: є контракт, модель даних і план; рівноцінні варіанти винесено користувачу.
 - **GATE 3**: сам запусти `pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`.
 - **GATE 4**: останній вердикт кожного рев'юера — `[APPROVED]`; немає відкритих `blocker`/`major`; у `qa-report.md` вердикт `pass`. `[CHANGES-REQUESTED]` з будь-якими знахідками = повернення автору.

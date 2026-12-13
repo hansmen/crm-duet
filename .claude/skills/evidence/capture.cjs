@@ -9,11 +9,14 @@ const fs = require('fs');
 const [specPath, out] = process.argv.slice(2);
 const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
 fs.mkdirSync(out, { recursive: true });
-// Mask credentials: PGPASSWORD=..., and the password in connection URLs (scheme://user:pass@host).
+// Mask credentials: PGPASSWORD=... (incl. quoted values with spaces), the password in connection URLs
+// (scheme://user:pass@host, greedy up to the last @ before the host, so an unescaped @ in the password is masked too),
+// and key-value DSN passwords (psql "host=h password=x").
 const mask = (s) =>
   String(s)
-    .replace(/PGPASSWORD=\S+/g, 'PGPASSWORD=***')
-    .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:\/@]*):[^\s@\/]*@/gi, '$1:***@');
+    .replace(/PGPASSWORD=(?:'[^']*'|"[^"]*"|\S+)/g, 'PGPASSWORD=***')
+    .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:\/@]*):[^\s\/?#"<>]*@/gi, '$1:***@')
+    .replace(/\bpassword=(?:'[^']*'|"[^"]*"|\S+)/gi, 'password=***');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const card = (title, cmd, status, body, ok) =>
   `<section><h2>${esc(mask(title))}</h2><div class="req">$ ${esc(mask(cmd))}</div>${status ? `<div class="st ${ok ? 'ok' : 'err'}">${esc(mask(status))}</div>` : ''}<pre>${esc(mask(body))}</pre></section>`;

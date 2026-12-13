@@ -112,3 +112,18 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:18 | [CRM-005] [@business-analyst] [DONE] spec.md готовий: 4 stories, AC1.1–AC4.4, BR1–BR13; автологін так, пароль 10–128 без композиції, воркспейс «Personal workspace»; блокуючих питань немає → next: @solution-architect
 2026-12-13 09:18 | [CRM-005] [@solution-architect] [NEEDS-INPUT] ADR 0003 (proposed): користувач обирає A (JWT access cookie + хешований refresh з ротацією/reuse, рекомендую) чи B (серверні сесії через @nestjs/authentication) → next: user
 2026-12-13 09:19 | [CRM-005] [@orchestrator] [NEEDS-INPUT] ADR 0003: питання користувачу A (JWT+refresh rotation) чи B (серверні сесії); паралельно S-батч CRM-020–022 у гілці feature/CRM-020-022-hardening
+2026-12-13 09:20 | [CRM-022] [@tech-writer] [IN-PROGRESS] Старт, size: S (docs): правки code-review PR #4 (minor #3, #4, nit #5) → next: @code-reviewer
+2026-12-13 09:20 | [CRM-020] [@backend-developer] [IN-PROGRESS] Таймаути пулу БД (query/statement/keepAlive) і обмеження віку in-flight /ready
+2026-12-13 09:20 | [CRM-021] [@backend-developer] [IN-PROGRESS] assertSeedAllowed: без ALLOW_SEED=1 лише локальний хост DATABASE_URL
+2026-12-13 09:20 | [CRM-022] [@tech-writer] [DONE] Правки code-review PR #4: GATE 1 за розміром (minor #3), tech-writer/project-status не ставлять done (minor #4), маска capture.cjs (nit #5); node --check pass, mask перевірено, build/test not run (docs-only) → next: @code-reviewer
+2026-12-13 09:21 | [CRM-020] [@backend-developer] [DONE] POOL_OPTIONS (statement 10s/query 15s/keepAlive) + max-age in-flight /ready; 5/5 перевірок зелені → next: @code-reviewer
+2026-12-13 09:21 | [CRM-021] [@backend-developer] [DONE] assertSeedAllowed вимагає локальний хост без ALLOW_SEED=1; тести й README; 5/5 зелені → next: @code-reviewer
+2026-12-13 09:21 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #5 (hardening: pool timeouts, readiness in-flight, seed guard, capture mask)
+2026-12-13 09:24 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [CHANGES-REQUESTED] PR #5: major #1 — seed guard обходиться через ?host= у DATABASE_URL (Cloud SQL-формат); 3 nit; 5/5 перевірок зелені → next: @backend-developer
+2026-12-13 09:25 | [CRM-021] [@backend-developer] [DONE] Виправлено review PR #5: guard відхиляє ?host/?hostaddr і не-postgres схеми; performance.now(); маска capture.cjs; 5/5 зелені → next: @code-reviewer
+2026-12-13 09:25 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [IN-PROGRESS] Повторне рев'ю PR #5 після виправлення major #1
+2026-12-13 09:26 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [APPROVED] Re-review PR #5: major #1 (?host=/hostaddr/socket: обхід seed guard) закрито з тестами; nit R1 (кома в паролі capture.cjs); 5/5 зелені (77+51) → next: @orchestrator
+2026-12-13 09:26 | [CRM-022] [@orchestrator] [DONE] R1 nit (capture.cjs mask: дозволено , і ' у паролі URL) виправлено; GATE 4 пройдено → next: CI + merge PR #5
+2026-12-13 09:28 | [CRM-020] [@orchestrator] [MERGED] PR #5 → main c0dd42e; CI green; code review APPROVED
+2026-12-13 09:28 | [CRM-021] [@orchestrator] [MERGED] PR #5 → main c0dd42e
+2026-12-13 09:28 | [CRM-022] [@orchestrator] [MERGED] PR #5 → main c0dd42e

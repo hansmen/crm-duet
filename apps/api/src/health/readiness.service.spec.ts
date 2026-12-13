@@ -1,7 +1,7 @@
 import type { MockInstance } from 'vitest';
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { READINESS_TIMEOUT_MS, ReadinessService } from './readiness.service.js';
+import { READINESS_MAX_INFLIGHT_MS, READINESS_TIMEOUT_MS, ReadinessService } from './readiness.service.js';
 
 function serviceWith(queryRaw: () => Promise<unknown>): ReadinessService {
   return new ReadinessService({ $queryRaw: queryRaw } as unknown as PrismaService);
@@ -116,6 +116,29 @@ describe('ReadinessService', () => {
       await vi.advanceTimersByTimeAsync(0);
       await expect(service.check()).resolves.toEqual({ status: 'ok' });
       expect(query).toHaveBeenCalledTimes(2);
+    });
+
+    it('CRM-020 abandons a query older than the max age and starts a new one', async () => {
+      vi.useFakeTimers();
+      const hung = deferred();
+      const query = vi.fn().mockReturnValueOnce(hung.promise).mockResolvedValue([]);
+      const service = serviceWith(query);
+
+      const first = service.check().catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS);
+      expect(await first).toBeInstanceOf(ServiceUnavailableException);
+
+      // Just before the max age the hung query is still shared.
+      await vi.advanceTimersByTimeAsync(READINESS_MAX_INFLIGHT_MS - READINESS_TIMEOUT_MS - 1);
+      const early = service.check().catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS);
+      expect(await early).toBeInstanceOf(ServiceUnavailableException);
+      expect(query).toHaveBeenCalledTimes(1);
+
+      // Past the max age a new query starts and recovery is seen although the old one still hangs.
+      await expect(service.check()).resolves.toEqual({ status: 'ok' });
+      expect(query).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     it('gives every caller its own timeout while sharing the query', async () => {

@@ -24,9 +24,9 @@
 | CRM-024 | Password reset (non-enumerating, токени лише як хеш, лист через Mailpit) | feature | 5 | todo | P1; відкладено з CRM-005 (roadmap §5); потребує SMTP/Mailpit; exit check M5 не вимагає |
 | CRM-025 | Підтвердження email | feature | 5 | todo | P2; roadmap §5 відкладає до стабільного базового auth; усуне enumeration через register |
 | CRM-026 | 2FA (TOTP) | feature | — | todo | P2; roadmap: пізній майлстоун; не починати до завершення майлстоунів 6–7 |
-| CRM-020 | Пул БД: `query_timeout`/`statement_timeout`/`keepAlive`, обмеження віку in-flight `/ready` | tech | 4 | todo | size: S; code review PR #4 minor #1 |
-| CRM-021 | Сид без `ALLOW_SEED=1` — лише на localhost-хостах | tech | 4 | todo | size: S; code review PR #4 minor #2 |
-| CRM-022 | Процес: GATE 1 в orchestrate для S/M; tech-writer не ставить `done` у BACKLOG; nit маскування capture.cjs | docs | — | todo | size: S; code review PR #4 minor #3–#4 + nit |
+| CRM-020 | Пул БД: `query_timeout`/`statement_timeout`/`keepAlive`, обмеження віку in-flight `/ready` | tech | 4 | done | size: S; code review PR #4 minor #1 |
+| CRM-021 | Сид без `ALLOW_SEED=1` — лише на localhost-хостах | tech | 4 | done | size: S; code review PR #4 minor #2 |
+| CRM-022 | Процес: GATE 1 в orchestrate для S/M; tech-writer не ставить `done` у BACKLOG; nit маскування capture.cjs | docs | — | done | size: S; code review PR #4 minor #3–#4 + nit |
 | CRM-006 | Воркспейси, ролі, guard членства, тести ізоляції | feature | 6 | todo | |
 | CRM-007 | Контакти та компанії: CRUD, фільтри, пагінація, soft delete | feature | 7 | todo | Перший CRM-зріз |
 | CRM-008 | ADR: вибір S3-сумісного сховища замість MinIO | spike | 8 | todo | Рішення за користувачем |
