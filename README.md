@@ -9,10 +9,11 @@ This is a learning project and is not production-ready.
 ## Current status
 
 - NestJS API scaffold is in `apps/api`.
-- `GET /health` responds with `{"status":"ok"}`; Swagger UI is served at `/docs`.
+- `GET /health` responds with `{"status":"ok"}` (liveness); `GET /ready` checks the database connection and responds `200 {"status":"ok"}` or `503` (readiness); Swagger UI is served at `/docs`.
+- PostgreSQL is accessed through Prisma 7 (`apps/api/prisma`): the first migration creates `users`, `workspaces`, and `memberships`; an idempotent seed provides demo data.
 - The API loads `.env` and validates it with Zod at startup; invalid or missing values stop the process with a readable error.
 - PostgreSQL, Redis, and Mailpit are available through Docker Compose.
-- The API does not yet connect to PostgreSQL, Redis, email, or object storage.
+- The API connects to PostgreSQL only; it does not yet use Redis, email, or object storage.
 - MinIO image references in Compose currently cannot be pulled; start only the available services listed below.
 - See [PROJECT_STATUS.md](./PROJECT_STATUS.md) for completed work, checks, limitations, and next milestones.
 - See the [backend learning roadmap](./docs/backend-learning-roadmap.md) for the longer implementation sequence.
@@ -21,7 +22,7 @@ This is a learning project and is not production-ready.
 
 - Node.js 22.12+ (required by `helmet` and `@nestjs/swagger`; enforced via `engines` in `package.json`; CI uses Node.js 24)
 - pnpm — the exact version is pinned in `packageManager` in the root `package.json` (currently `pnpm@10.28.0`; `corepack enable` picks it up automatically)
-- Docker Desktop with Docker Compose
+- Docker Desktop with Docker Compose, **or** your own PostgreSQL 16+ server with the `citext` extension (included in the standard contrib package)
 
 ## Quick start
 
@@ -30,6 +31,7 @@ Run from the repository root. The same commands work in bash (macOS/Linux) and P
 ```bash
 pnpm run setup      # creates .env from .env.example if missing, then pnpm install --frozen-lockfile
 pnpm infra:up       # docker compose up -d postgres redis mailpit
+pnpm db:setup       # apply migrations and seed demo data to the dev database
 pnpm dev            # start the API
 pnpm check          # build -> typecheck -> lint -> test -> test:e2e, stops at the first failure
 pnpm infra:down     # docker compose down (keeps volumes)
@@ -86,7 +88,17 @@ docker compose ps
 
 Do not use `docker compose down -v` unless you intend to delete the local database and Redis volumes.
 
-### 4. Start the API
+### 4. Create the database schema and demo data
+
+With the Compose PostgreSQL running (or your own server; see [Using your own PostgreSQL](#using-your-own-postgresql)):
+
+```bash
+pnpm db:setup       # = pnpm db:migrate && pnpm db:seed
+```
+
+`pnpm db:migrate` applies the committed migrations to the database from `DATABASE_URL`; `pnpm db:seed` is idempotent and can be re-run (see [Database and Prisma](#database-and-prisma)). The Prisma client is generated automatically by `pnpm install` and `pnpm build`.
+
+### 5. Start the API
 
 PowerShell:
 
@@ -100,24 +112,62 @@ Command Prompt:
 pnpm dev
 ```
 
-The API listens on port `3000` by default. Verify it at <http://localhost:3000/health>; the API documentation is at <http://localhost:3000/docs>.
+The API listens on port `3000` by default. Verify it at <http://localhost:3000/health> (liveness) and <http://localhost:3000/ready> (readiness, includes a database check); the API documentation is at <http://localhost:3000/docs>.
 
 ## Local services
 
 | Service | Local address | Current use |
 | --- | --- | --- |
-| NestJS API | <http://localhost:3000> | `GET /health` and Swagger UI at `/docs` |
-| PostgreSQL | `localhost:5432` | Running; not connected to the API yet |
+| NestJS API | <http://localhost:3000> | `GET /health`, `GET /ready`, and Swagger UI at `/docs` |
+| PostgreSQL | `localhost:5432` | Used by the API through Prisma |
 | Redis | `localhost:6379` | Running; not connected to the API yet |
 | Mailpit SMTP | `localhost:1025` | Running; not connected to the API yet |
 | Mailpit web UI | <http://localhost:8025> | View captured email when email integration is added |
 | MinIO | `localhost:9000` / `localhost:9001` | Not available until its container image is replaced or licensed AIStor is configured |
 
-The API loads `.env` (from the repository root) and validates it at startup; `DATABASE_URL`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` are required, including for `test:e2e`. Compose also reads `.env` for its own service settings.
+The API loads `.env` (from the repository root) and validates it at startup; `DATABASE_URL` (a `postgresql://` or `postgres://` URL), `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` are required, including for `test:e2e`, which also needs `TEST_DATABASE_URL` (see below). Compose also reads `.env` for its own service settings.
+
+## Database and Prisma
+
+The schema lives in `apps/api/prisma/schema.prisma`; migrations are in `apps/api/prisma/migrations` and are committed. Prisma 7 uses the `pg` driver adapter and generates the client into `apps/api/src/generated/` (git-ignored; created by `pnpm install` via `postinstall` and by `pnpm build`). Emails are stored as `citext`, so they are unique case-insensitively. See [ADR 0002](./docs/adr/0002-prisma-7-driver-adapter-and-test-database.md).
+
+Commands (run from the repository root):
+
+| Command | What it does |
+| --- | --- |
+| `pnpm db:setup` | `db:migrate` + `db:seed` on the dev database (`DATABASE_URL`) |
+| `pnpm db:migrate` | `prisma migrate deploy`: apply committed migrations to the dev database |
+| `pnpm db:migrate:dev` | `prisma migrate dev`: create a new migration after changing `schema.prisma` (dev database only; needs the `CREATEDB` privilege for the shadow database) |
+| `pnpm db:seed` | Idempotent demo data (2 workspaces, 5 users, 6 memberships); refuses to run with `NODE_ENV=production` |
+| `pnpm db:test:migrate` | Apply migrations to the test database (`TEST_DATABASE_URL`) |
+| `pnpm db:test:reset` | Drop and recreate the test database contents (`migrate reset --force`); for humans only |
+| `pnpm db:drift` | Fail if `schema.prisma` differs from what the migrations produce on the test database (run `db:test:migrate` first) |
+
+Notes:
+
+- Integration and e2e tests (`pnpm test:e2e`) use only `TEST_DATABASE_URL`; its database name must end with `_test`, otherwise the tests refuse to start. Create the database once: `docker compose exec postgres createdb -U crm crm_test` (Compose) or `createdb -U crm crm_test` (own PostgreSQL). Migrations are applied to it automatically when `test:e2e` starts.
+- Never run `prisma init` and never install `prisma` without an exact version: the floating `latest` tag currently points to a release candidate (8.0.0-rc). Add Prisma packages with exact pins, for example `pnpm --filter @crm/api add -E -D prisma@7.10.1` (see ADR 0002).
+- If the seed fails on an email conflict, remove the conflicting user row and run it again.
+
+### Using your own PostgreSQL
+
+Docker is optional. Install PostgreSQL 16 or newer (the `citext` extension ships with the contrib package), create the role and databases, then point `.env` at them:
+
+```bash
+createdb -U <admin-user> crm
+createdb -U <admin-user> crm_test
+```
+
+Set `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` to your connection strings (the `crm_test` one must end with `_test`), then run `pnpm db:setup`.
+
+### Health and readiness
+
+- `GET /health`: liveness only; always `200 {"status":"ok"}` while the process runs, even if the database is down.
+- `GET /ready`: runs `SELECT 1` with a 2-second timeout on every request. `200 {"status":"ok"}` when the database answers; `503` with the standard error body (`"message": "Database is not reachable"`) otherwise. Connection details are never returned to the client, only logged. Use it as the readiness probe in deployments.
 
 ## Development checks
 
-Run all five checks at once with `pnpm check` (or `scripts\check.cmd` on Windows), or individually from the repository root.
+Run all five checks at once with `pnpm check` (the database must be reachable and `TEST_DATABASE_URL` set) (or `scripts\check.cmd` on Windows), or individually from the repository root.
 
 PowerShell:
 
@@ -141,7 +191,7 @@ pnpm lint
 
 ## Continuous integration
 
-GitHub Actions ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs on every pull request and on pushes to `main`: `pnpm install --frozen-lockfile`, then `build`, `typecheck`, `lint`, `test`, and `test:e2e` on Node.js 24. CI has no `.env` file; it provides test-only environment variables in the workflow (no real secrets).
+GitHub Actions ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs on every pull request and on pushes to `main`: `pnpm install --frozen-lockfile`, then `build`, `typecheck`, `lint`, `db:test:migrate`, `db:drift`, `test`, and `test:e2e` on Node.js 24. The job runs a `postgres:17-alpine` service container (waits for `pg_isready`); the migration step fails the job before any test starts, and the drift step fails if `schema.prisma` and the migrations disagree. CI has no `.env` file; it provides test-only environment variables in the workflow (no real secrets).
 
 ## Adding dependencies
 

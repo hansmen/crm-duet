@@ -16,7 +16,9 @@ description: Головний диригент команди CRM Duet. Вико
 5. Коротко скажи користувачу українською: тип, маршрут, перший агент.
 
 ## Крок 1..N. Запуск агентів
-Для кожного етапу маршруту виклич Agent tool з `subagent_type` = ім'я агента. Промпт агента обов'язково містить:
+Спершу визнач розмір тікета **S / M / L** і маршрут (`docs/team/ORCHESTRATION.md` §2, «Розмір тікета»).
+
+Для кожного етапу маршруту виклич Agent tool з `subagent_type` = ім'я агента. Якщо цей тип недоступний у сесії (ролі з `.claude/agents` не підвантажились), використовуй `general-purpose` з першим рядком промпту «Прочитай `.claude/agents/<агент>.md` — ти виконуєш цю роль» **і обов'язково передай `model` з frontmatter цього агента** (sonnet / opus / haiku) — інакше агент успадкує модель оркестратора й коштуватиме дорожче. Промпт агента обов'язково містить:
 
 ```text
 Задача: CRM-NNN <назва>
@@ -49,7 +51,7 @@ description: Головний диригент команди CRM Duet. Вико
 2. Напиши `docs/work/<ID>/handoff.md` — підсумковий хендоф тікета (шаблон нижче).
 3. Допиши `<дата час> | [CRM-NNN] [@orchestrator] [DONE] Роботу завершено, PR готується → next: CI/merge` у STATUS.md; статус у BACKLOG — `review` (не `done`).
 4. Закоміть зміни в гілці (Conventional Commits англійською, з `[CRM-NNN]` у заголовку).
-5. **Автопілот** (`docs/team/ORCHESTRATION.md` §7): push → PR через `gh api repos/hansmen/crm-duet/pulls` → review-коментарі агентів у PR → дочекатися зеленого CI → auto-merge (`gh api -X PUT .../pulls/N/merge -f merge_method=merge`) лише за умов §7 → рядок `[MERGED]` у STATUS.md і статус `done` у BACKLOG (наступним комітом у main або в гілці наступного тікета) → видалити remote-гілку → наступний тікет.
+5. **Автопілот** (`docs/team/ORCHESTRATION.md` §7): push → PR через `gh api repos/hansmen/crm-duet/pulls` (в описі — розділ **Evidence** з посиланнями `https://github.com/hansmen/crm-duet/blob/evidence/CRM-NNN/<файл>.png`, скіл `evidence`) → review-коментарі агентів у PR → дочекатися зеленого CI → auto-merge (`gh api -X PUT .../pulls/N/merge -f merge_method=merge`) лише за умов §7 → рядок `[MERGED]` у STATUS.md і статус `done` у BACKLOG (наступним комітом у main або в гілці наступного тікета) → наступний тікет (remote-гілки не видаляємо).
 6. Звіт користувачу українською після кожного злиття: тікет, PR, перевірки, відкладені `major`/`minor`, наступний тікет. Зупиняйся лише на умовах зупинки з §7.
 
 ### Корисні команди (GraphQL недоступний — лише REST)
@@ -59,7 +61,6 @@ gh api repos/hansmen/crm-duet/pulls/N/reviews -f event=COMMENT -f body='[CRM-NNN
 gh api repos/hansmen/crm-duet/commits/<sha>/check-runs --jq '.check_runs[] | {name,status,conclusion}'
 gh api repos/hansmen/crm-duet/pulls/N --jq '{mergeable, mergeable_state}'
 gh api -X PUT repos/hansmen/crm-duet/pulls/N/merge -f merge_method=merge -f commit_title='Merge PR #N: ... [CRM-NNN]'
-git push origin --delete <branch>
 ```
 
 ### Шаблон `handoff.md`
@@ -80,5 +81,5 @@ git push origin --delete <branch>
 ## Наступні кроки
 ```
 
-## Режим «швидко»
-Для дрібних задач (тип docs, однорядковий фікс) дозволено скорочений маршрут: виконавець → `code-reviewer`. Зафіксуй це в `log.md`.
+## Розміри S / M / L
+Маршрут за розміром — див. `docs/team/ORCHESTRATION.md` §2. Розмір фіксуй у рядку `[IN-PROGRESS]` (`size: S|M|L`) і в `log.md`. Для S/M PM і BA не запускаються: brief і AC коротко пише виконавець (S) або архітектор (M) у `design.md`.

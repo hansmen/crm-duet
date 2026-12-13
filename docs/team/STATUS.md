@@ -56,3 +56,30 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-12 22:12 | [CRM-002] [@code-reviewer] [IN-PROGRESS] Повторне рев'ю PR #2 (ітерація 1): diff 8ca5bb5..HEAD
 2026-12-12 22:13 | [CRM-002] [@code-reviewer] [APPROVED] Re-review PR #2 (ітерація 1): усі 9 знахідок виправлено, нові лише nit #10–#11; pnpm check зелений, CI на 1240494 зелений → next: @orchestrator
 2026-12-12 22:13 | [CRM-002] [@orchestrator] [DONE] Nit #10–#11 закрито; усі рев'юери [APPROVED], CI зелений → next: auto-merge PR #2
+2026-12-12 22:14 | [CRM-002] [@orchestrator] [MERGED] PR #2 злито в main (32af853), CI зелений, рев'ю [APPROVED] після 1 ітерації
+2026-12-12 22:14 | [CRM-003] [@orchestrator] [MERGED] PR #2 злито в main (32af853), CI зелений, рев'ю [APPROVED] після 1 ітерації
+2026-12-12 22:14 | [CRM-010] [@orchestrator] [MERGED] PR #2 злито в main (32af853), CI зелений, рев'ю [APPROVED] після 1 ітерації
+2026-12-12 22:14 | [CRM-011] [@orchestrator] [MERGED] PR #2 злито в main (32af853), CI зелений, рев'ю [APPROVED] після 1 ітерації
+2026-12-12 22:14 | [CRM-012] [@orchestrator] [MERGED] PR #2 злито в main (32af853), CI зелений, рев'ю [APPROVED] після 1 ітерації
+2026-12-12 22:14 | [CRM-004] [@orchestrator] [IN-PROGRESS] Старт: feature, маршрут @product-manager → @business-analyst → @solution-architect → @database-engineer → @backend-developer → @qa-engineer → @security-reviewer ∥ @code-reviewer → @devops-engineer → @tech-writer
+2026-12-12 22:20 | [CRM-004] [@product-manager] [IN-PROGRESS] Пишу brief.md: скоуп/out-of-scope для Prisma, міграції users/workspaces/memberships, сиду, /ready і Postgres у CI
+2026-12-12 22:22 | [CRM-004] [@product-manager] [DONE] brief.md готовий: скоуп (Prisma, PrismaService, міграція users/workspaces/memberships, детермінований сид із 2 воркспейсами, /ready, інтеграційні тести, Postgres у CI) і out-of-scope (CRUD, auth CRM-005, guard-и CRM-006); один PR, запасне розбиття описано → next: @business-analyst
+2026-12-12 22:23 | [CRM-004] [@business-analyst] [IN-PROGRESS] Пишу spec.md: stories розробника/оператора/CI, AC для моделі users/workspaces/memberships, міграції, сиду, /ready, ізоляції тестової БД, env; доменна модель і DoR
+2026-12-12 22:26 | [CRM-004] [@business-analyst] [DONE] spec.md готовий: 7 stories (схема/обмеження, міграції, сид 2 ws/5 users/6 memberships, /ready 200/503, ізоляція тестової БД, CI з Postgres, env), BR1–BR15 (email trim+lowercase, CI-унікальність на рівні БД; «≥1 owner» — інваріант CRM-006), erDiagram; DoR виконано → next: @solution-architect
+2026-12-12 22:20 | [CRM-004] [@solution-architect] [IN-PROGRESS] Prisma spike + tech design (design.md, ADR 0002)
+2026-12-12 22:31 | [CRM-013] [@orchestrator] [DONE] Скіл evidence + capture.cjs (Playwright), гілка evidence з baseline main, крок evidence у @qa-engineer і в описі PR → next: merge разом з PR CRM-004
+2026-12-12 22:32 | [CRM-004] [@solution-architect] [DONE] design.md + ADR 0002 (accepted): Prisma 7.10.1 pinned (latest=8.0.0-rc), prisma-client ESM у src/generated, adapter-pg, citext, /ready {status:ok} 503 за 2 с, тестова БД з guard _test, CI postgres:17 + migrate deploy + drift; питання 1–8 закрито → next: @database-engineer
+2026-12-12 22:33 | [CRM-004] [@database-engineer] [IN-PROGRESS] Кроки 1–6 design.md §7: залежності Prisma 7.10.1, конфіги/env/guard, схема+міграція init, сид, PrismaService/Module, інтеграційні тести S1–S3
+2026-12-12 22:38 | [CRM-014] [@orchestrator] [DONE] Маршрут S/M/L (ORCHESTRATION §2, orchestrate, CLAUDE.md) + обов'язковий model із frontmatter для fallback-агентів → next: merge разом з PR CRM-004
+2026-12-12 22:40 | [CRM-004] [@database-engineer] [DONE] Prisma 7.10.1 + adapter-pg, схема/міграція init (citext, enum, cascade FK), ідемпотентний сид 2/5/6, PrismaService/Module, guard тестової БД, інтеграційні тести S1–S3; pnpm check зелений (35 unit + 37 int/e2e), db:drift без різниці → next: @backend-developer
+2026-12-12 22:40 | [CRM-004] [@backend-developer] [IN-PROGRESS] Кроки 7–8: PrismaModule в AppModule, GET /ready, Swagger-описи, e2e-тести
+2026-12-12 22:42 | [CRM-004] [@backend-developer] [DONE] PrismaModule в AppModule, GET /ready (ReadinessService, 2000 мс), Swagger; e2e AC4.1–4.11/5.1/1.24; pnpm check зелений (40 unit + 50 e2e), ручна перевірка curl ок → next: @devops-engineer
+2026-12-12 22:43 | [CRM-004] [@devops-engineer] [IN-PROGRESS] Кроки 9–10: CI з Postgres service, міграції/drift у CI, README, .env.example, PROJECT_STATUS → next: —
+2026-12-12 22:45 | [CRM-004] [@devops-engineer] [DONE] CI: Postgres 17 service + db:test:migrate/db:drift; README, .env.example, PROJECT_STATUS; імітація CI у чистому worktree і pnpm check зелені → next: @qa-engineer
+2026-12-12 22:46 | [CRM-004] [@qa-engineer] [IN-PROGRESS] QA: матриця AC, ручні перевірки AC2.7/AC3/AC5.5, evidence
+2026-12-12 22:49 | [CRM-004] [@qa-engineer] [APPROVED] QA pass: 90 тестів зелені (40+50), AC2.7/AC3/AC5 перевірено вручну, evidence в гілці evidence/CRM-004 → next: @security-reviewer ∥ @code-reviewer
+2026-12-12 22:49 | [CRM-004] [@code-reviewer] [IN-PROGRESS] Code review PR #3 (Prisma, міграція, сид, /ready, CI Postgres + CRM-013/014 процесні зміни)
+2026-12-13 09:02 | [CRM-004] [@security-reviewer] [IN-PROGRESS] Security review PR #3: /ready, env/секрети, guard тестової БД, сид, схема, CI, supply chain
+2026-12-13 09:05 | [CRM-004] [@code-reviewer] [APPROVED] Code review PR #3: 0 blocker/0 major, 4 minor (readiness orphan-запити, S/M/L vs DoR/тип-маршрути, capture.cjs), 7 nit; pnpm check зелений (40+50), drift ok → next: @orchestrator
+2026-12-13 09:05 | [CRM-004] [@security-reviewer] [APPROVED] Security review PR #3: блокерів/major немає; 2 minor у follow-up (effect high лише в Prisma CLI, allow-list для сиду) → next: @code-reviewer / @orchestrator
+2026-12-13 09:06 | [CRM-004] [@orchestrator] [DONE] Усі рев'юери [APPROVED], QA pass, CI PG17 зелений; follow-ups CRM-015…019; handoff.md → next: auto-merge PR #3

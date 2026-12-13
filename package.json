@@ -15,7 +15,14 @@
     "test": "pnpm --filter @crm/api test",
     "test:e2e": "pnpm --filter @crm/api test:e2e",
     "typecheck": "pnpm --filter @crm/api exec tsc --noEmit -p tsconfig.json",
-    "lint": "pnpm --filter @crm/api lint"
+    "lint": "pnpm --filter @crm/api lint",
+    "db:migrate": "pnpm --filter @crm/api db:migrate",
+    "db:migrate:dev": "pnpm --filter @crm/api db:migrate:dev",
+    "db:seed": "pnpm --filter @crm/api db:seed",
+    "db:test:migrate": "pnpm --filter @crm/api db:test:migrate",
+    "db:test:reset": "pnpm --filter @crm/api db:test:reset",
+    "db:drift": "pnpm --filter @crm/api db:drift",
+    "db:setup": "pnpm db:migrate && pnpm db:seed"
   },
   "keywords": [],
   "author": "",

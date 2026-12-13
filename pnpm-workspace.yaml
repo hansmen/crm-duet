@@ -1,3 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+# Prisma downloads its schema engine in a build script; allow it so the engine is fetched at install time.
+onlyBuiltDependencies:
+  - "@prisma/engines"
+  - prisma
