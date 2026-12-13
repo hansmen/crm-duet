@@ -40,10 +40,20 @@ export const SEED_MEMBERSHIPS: ReadonlyArray<{
   { id: '30000000-0000-4000-8000-000000000006', workspaceId: WS_GLOBEX, userId: USER_ERIN, role: 'admin' },
 ];
 
+const SEED_ENVIRONMENTS: readonly string[] = ['development', 'test'];
+
+/**
+ * Seeding is an allowlist: only NODE_ENV=development|test, or an explicit ALLOW_SEED=1 override.
+ * An unset or unknown NODE_ENV is refused. The message never includes connection strings.
+ */
 export function assertSeedAllowed(env: Record<string, string | undefined>): void {
-  if (env['NODE_ENV'] === 'production') {
-    throw new Error('Refusing to seed: NODE_ENV=production');
-  }
+  if (env['ALLOW_SEED'] === '1') return;
+  const nodeEnv = env['NODE_ENV'];
+  if (nodeEnv !== undefined && SEED_ENVIRONMENTS.includes(nodeEnv)) return;
+  const shown = nodeEnv === undefined || nodeEnv === '' ? '(unset)' : JSON.stringify(nodeEnv);
+  throw new Error(
+    `Refusing to seed: NODE_ENV=${shown} is not allowed (use development or test, or set ALLOW_SEED=1)`,
+  );
 }
 
 /**

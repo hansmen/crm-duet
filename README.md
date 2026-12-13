@@ -138,7 +138,7 @@ Commands (run from the repository root):
 | `pnpm db:setup` | `db:migrate` + `db:seed` on the dev database (`DATABASE_URL`) |
 | `pnpm db:migrate` | `prisma migrate deploy`: apply committed migrations to the dev database |
 | `pnpm db:migrate:dev` | `prisma migrate dev`: create a new migration after changing `schema.prisma` (dev database only; needs the `CREATEDB` privilege for the shadow database) |
-| `pnpm db:seed` | Idempotent demo data (2 workspaces, 5 users, 6 memberships); refuses to run with `NODE_ENV=production` |
+| `pnpm db:seed` | Idempotent demo data (2 workspaces, 5 users, 6 memberships); runs only with `NODE_ENV=development` or `test` (or an explicit `ALLOW_SEED=1`); refuses otherwise, including when `NODE_ENV` is unset |
 | `pnpm db:test:migrate` | Apply migrations to the test database (`TEST_DATABASE_URL`) |
 | `pnpm db:test:reset` | Drop and recreate the test database contents (`migrate reset --force`); for humans only |
 | `pnpm db:drift` | Fail if `schema.prisma` differs from what the migrations produce on the test database (run `db:test:migrate` first) |
