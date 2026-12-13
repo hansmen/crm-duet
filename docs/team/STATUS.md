@@ -105,3 +105,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:20 | [CRM-022] [@tech-writer] [DONE] Правки code-review PR #4: GATE 1 за розміром (minor #3), tech-writer/project-status не ставлять done (minor #4), маска capture.cjs (nit #5); node --check pass, mask перевірено, build/test not run (docs-only) → next: @code-reviewer
 2026-12-13 09:21 | [CRM-020] [@backend-developer] [DONE] POOL_OPTIONS (statement 10s/query 15s/keepAlive) + max-age in-flight /ready; 5/5 перевірок зелені → next: @code-reviewer
 2026-12-13 09:21 | [CRM-021] [@backend-developer] [DONE] assertSeedAllowed вимагає локальний хост без ALLOW_SEED=1; тести й README; 5/5 зелені → next: @code-reviewer
+2026-12-13 09:21 | [CRM-020][CRM-021][CRM-022] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #5 (hardening: pool timeouts, readiness in-flight, seed guard, capture mask)
