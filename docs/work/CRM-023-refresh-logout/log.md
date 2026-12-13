@@ -85,3 +85,57 @@
 **Відкриті питання / ризики:** лічильники throttler in-memory (per-instance); паралельний refresh = розлогін (D3). Дефектів немає.
 
 **Наступний крок:** @security-reviewer ∥ @code-reviewer.
+
+## [CRM-023] [@code-reviewer] [APPROVED] — 2026-12-13 19:51
+
+**Що зроблено:**
+- Рев'ю diff `origin/main...HEAD` (34 файли) проти design.md (D1–D8, AC-R/L/S/C/T) і ADR 0003 Amendment: шари, SessionService API, guard D2, rotate/гонки, throttler, env, Swagger, залежність, тести, README/PROJECT_STATUS.
+- Оцінка 4 відхилень: 1–3 прийнято; 4 (`ConfigService.set`) працює (перевірено scratch-експериментом на @nestjs/config 12.1.1), але пише в `process.env` і не впливає на значення, прочитані під час compile.
+- Рев'ю опубліковано в PR #7: https://github.com/hansmen/crm-duet/pull/7#pullrequestreview-6321857988
+
+**Артефакти:**
+- `docs/work/CRM-023-refresh-logout/code-review.md` — знахідки й вердикт
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass, 0 попереджень |
+| `pnpm test` | ✅ 14 файлів, 246 тестів |
+| `pnpm test:e2e` | ⏭ not run — за інструкцією (QA паралельно на `crm_test`) |
+
+**Відкриті питання / ризики:**
+- minor #1 `test/support/app.ts:41-42` — env leak у `process.env`, обмеження `env` лише для значень, які читаються після compile.
+- minor #2 `session-rotation.int-spec.ts:73-76` — можливий флейк AC-C1 при збігу мілісекунди `createdAt`.
+- minor #3 README: при email-ліміті лише `Retry-After-email`.
+- minor #4 OpenAPI-тест не покриває refresh/logout і 429.
+- minor #5 PROJECT_STATUS: «PR #6 awaiting merge», CRM-005 не відмічено.
+- 4 nit (див. code-review.md). Blocker/major немає.
+
+**Наступний крок:** @orchestrator — злиття після APPROVED від @qa-engineer і @security-reviewer; minor #1–#5 — fixup @backend-developer у цьому PR або тех-борг.
+
+## [CRM-023] [@security-reviewer] [CHANGES-REQUESTED] — 2026-12-13 19:51
+
+**Що зроблено:**
+- Security-рев'ю `git diff origin/main...HEAD` (b206f15): ротація/reuse/гонки, відкликані/прострочені сесії, logout, CSRF/cookie, sid-guard, ліміт сесій, throttler 6.8.0 (вихідний код guard/storage/ip), TRUST_PROXY, витоки в 401/429.
+- **#1 major**: `emailTracker` перевіряє сиру довжину (>320 → ключ IP) до нормалізації, а Zod робить trim і приймає email → per-email ліміт обходиться пробілами (PoC через tsx). Фікс: нормалізувати до перевірки довжини + `.max(320)` на сирий email у схемі + тести.
+- #2 minor: email-лок-аут жертви безстроковий (11 запитів/15 хв), а не «≤15 хв», як у R3 → виправити формулювання + follow-up тікет. #3 minor: `X-RateLimit-*-email` розкриває активність входу на email → `setHeaders: false` для throttler-а `email`. #4–#5 nit.
+- CRM-005 #4 закрито (кап 10 + CRM-028), #1 закриється після фіксу #1; CRM-005 #2 пом'якшено sid-перевіркою.
+
+**Артефакти:**
+- `docs/work/CRM-023-refresh-logout/security-review.md` — знахідки, що перевірено, вердикт
+- PR review: https://github.com/hansmen/crm-duet/pull/7#pullrequestreview-6321858177
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm test` | ✅ 246/246 |
+| `pnpm audit --prod` | ✅ 0 вразливостей |
+| PoC tsx (emailTracker + LoginBody, padded email) | ❌ відтворює #1 |
+| `pnpm test:e2e` / сервер | ⏭ not run — за інструкцією (crm_test і порт 3100 зайняті QA) |
+
+**Відкриті питання / ризики:**
+- Безстроковий лок-аут (#2) — компроміс; повноцінне рішення (device cookie/CAPTCHA/Redis) поза скоупом.
+
+**Наступний крок:** @backend-developer — виправити #1 (обов'язково), бажано #2 (документація) і #3; далі точковий re-review @security-reviewer.
