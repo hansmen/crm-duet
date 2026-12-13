@@ -105,8 +105,8 @@ describe('auth security (e2e)', () => {
     const res = await request(server).get('/docs-json').expect(200);
     const paths = res.body.paths;
     expect(paths['/v1/auth/register'].post.responses).toHaveProperty('201');
-    expect(Object.keys(paths['/v1/auth/register'].post.responses)).toEqual(expect.arrayContaining(['201', '400', '403', '409']));
-    expect(Object.keys(paths['/v1/auth/login'].post.responses)).toEqual(expect.arrayContaining(['200', '400', '401', '403']));
+    expect(Object.keys(paths['/v1/auth/register'].post.responses)).toEqual(expect.arrayContaining(['201', '400', '403', '409', '413', '500']));
+    expect(Object.keys(paths['/v1/auth/login'].post.responses)).toEqual(expect.arrayContaining(['200', '400', '401', '403', '413']));
     expect(paths['/v1/auth/me'].get.responses).toHaveProperty('200');
     expect(paths['/v1/auth/me'].get.responses).toHaveProperty('401');
     expect(paths['/v1/auth/me'].get.security).toEqual([{ access_token: [] }]);

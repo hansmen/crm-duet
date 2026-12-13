@@ -433,7 +433,7 @@ e2e-тести через supertest не шлють `Origin` — проходя�
    сесії й токени), UNIQUE `token_hash`.
 2. **[BE] конфіг і пул** — `env.schema.ts` (§3.2) + spec; `POOL_OPTIONS.idle_in_transaction_session_timeout`,
    `errorFormat: 'minimal'` (§3.3) + spec.
-3. **[BE] залежності** — `pnpm --filter @crm/api add @nestjs/jwt@^12.0.5 @node-rs/argon2@^2.2.2`; переконатися, що
+3. **[BE] залежності** — `pnpm --filter @crm/api add -E @nestjs/jwt@12.0.5 @node-rs/argon2@2.2.2`; переконатися, що
    `pnpm install` не пише «Ignored build scripts» для них, lockfile містить платформні optional-пакети.
 4. **[BE] `PasswordHasher`** + `password-hasher.spec.ts` (префікс/параметри, verify true/false, NFKC, dummy, пошкоджений хеш).
 5. **[BE] `TokenService`, `auth-cookies.ts`** + spec (підпис/перевірка, прострочений, чужий секрет, `alg`, форма payload;
@@ -453,8 +453,8 @@ e2e-тести через supertest не шлють `Origin` — проходя�
 
 | Пакет | Навіщо | Альтернатива `@nestjs/*` |
 | --- | --- | --- |
-| `@nestjs/jwt` ^12.0.5 | підпис/перевірка HS256 access-токена, DI-інтеграція | `@nestjs/authentication` (`JwtSigner`/`JwtVerifier`) — відхилено в ADR 0003 (варіант B, bearer-орієнтований, 1.0.0) |
-| `@node-rs/argon2` ^2.2.2 | Argon2id | first-party argon2 немає; scrypt `@nestjs/authentication` / `node:crypto` — фолбек (ADR 0003) |
+| `@nestjs/jwt` 12.0.5 (exact pin) | підпис/перевірка HS256 access-токена, DI-інтеграція | `@nestjs/authentication` (`JwtSigner`/`JwtVerifier`) — відхилено в ADR 0003 (варіант B, bearer-орієнтований, 1.0.0) |
+| `@node-rs/argon2` 2.2.2 (exact pin) | Argon2id | first-party argon2 немає; scrypt `@nestjs/authentication` / `node:crypto` — фолбек (ADR 0003) |
 
 `@nestjs/throttler` — у CRM-023, не тут.
 

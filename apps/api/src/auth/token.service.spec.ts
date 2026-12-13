@@ -62,6 +62,16 @@ describe('TokenService', () => {
     expect(await tokens.verifyAccess(hs512)).toBeNull();
   });
 
+  it('security #3: rejects a validly signed token without exp (never expires) or without iat', async () => {
+    const bare = new JwtService({ secret: ACCESS_SECRET }); // no default expiresIn
+    const noExp = await bare.signAsync({ sid: SESSION }, { subject: USER });
+    expect(bare.decode<Record<string, unknown>>(noExp)).not.toHaveProperty('exp');
+    expect(await tokens.verifyAccess(noExp)).toBeNull();
+    const noIat = await jwt.signAsync({ sid: SESSION }, { subject: USER, noTimestamp: true });
+    expect(jwt.decode<Record<string, unknown>>(noIat)).not.toHaveProperty('iat');
+    expect(await tokens.verifyAccess(noIat)).toBeNull();
+  });
+
   it('rejects a validly signed token with the wrong payload shape', async () => {
     const noSid = await jwt.signAsync({}, { subject: USER });
     const noSub = await jwt.signAsync({ sid: SESSION });

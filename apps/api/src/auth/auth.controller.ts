@@ -5,6 +5,8 @@ import {
   ApiConflictResponse,
   ApiCookieAuth,
   ApiForbiddenResponse,
+  ApiInternalServerErrorResponse,
+  ApiPayloadTooLargeResponse,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiOperation,
@@ -35,6 +37,8 @@ export class AuthController {
   @ApiBadRequestResponse({ description: 'Invalid email or password' })
   @ApiForbiddenResponse({ description: 'Cross-origin request rejected (CSRF protection)' })
   @ApiConflictResponse({ description: 'Email is already registered' })
+  @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
+  @ApiInternalServerErrorResponse({ description: 'Unexpected error; nothing was created' })
   async register(
     @Body({ schema: RegisterBody }) body: RegisterBody,
     @Res({ passthrough: true }) res: Response,
@@ -52,6 +56,7 @@ export class AuthController {
   @ApiBadRequestResponse({ description: 'Malformed email or password' })
   @ApiUnauthorizedResponse({ description: 'Invalid credentials' })
   @ApiForbiddenResponse({ description: 'Cross-origin request rejected (CSRF protection)' })
+  @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
   async login(
     @Body({ schema: LoginBody }) body: LoginBody,
     @Res({ passthrough: true }) res: Response,

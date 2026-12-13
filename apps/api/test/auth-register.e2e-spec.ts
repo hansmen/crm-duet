@@ -5,7 +5,7 @@ import { AuthResult } from '../src/auth/auth.schemas.js';
 import { PasswordHasher } from '../src/auth/password-hasher.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import { captureLogs, createTestApp, setCookies } from './support/app.js';
-import { resetDatabase } from './support/db.js';
+import { dropFailureTriggers, FailureTable, installFailureTrigger, resetDatabase } from './support/db.js';
 
 const PW = 'correct horse battery';
 const ERROR_SHAPE = ['error', 'message', 'path', 'statusCode', 'timestamp'];
@@ -299,33 +299,26 @@ describe('POST /v1/auth/register (e2e)', () => {
 
   describe('AC1.23 atomicity', () => {
     afterEach(async () => {
-      await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS crm_test_fail_membership ON memberships');
-      await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS crm_test_fail_workspace ON workspaces');
-      await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS crm_test_fail()');
+      await dropFailureTriggers(prisma);
     });
 
-    it.each([
-      ['memberships', 'crm_test_fail_membership'],
-      ['workspaces', 'crm_test_fail_workspace'],
-    ])('a failure while inserting into %s rolls everything back: 500, no cookie, no details', async (table, name) => {
-      await prisma.$executeRawUnsafe(
-        `CREATE OR REPLACE FUNCTION crm_test_fail() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'forced failure'; END $$ LANGUAGE plpgsql`,
-      );
-      await prisma.$executeRawUnsafe(
-        `CREATE TRIGGER ${name} BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION crm_test_fail()`,
-      );
+    it.each(['memberships', 'workspaces'] as FailureTable[])(
+      'a failure while inserting into %s rolls everything back: 500, no cookie, no details',
+      async (table) => {
+        await installFailureTrigger(prisma, table);
 
-      const res = await register({ email: 'a@acme.test', password: PW }).expect(500);
-      expect(Object.keys(res.body).sort()).toEqual(ERROR_SHAPE);
-      expect(res.body).toMatchObject({ statusCode: 500, message: 'Internal server error' });
-      expect(JSON.stringify(res.body)).not.toMatch(/forced failure|argon2|trigger/i);
-      expect(setCookies(res)).toEqual([]);
-      expect(await counts()).toEqual(EMPTY);
+        const res = await register({ email: 'a@acme.test', password: PW }).expect(500);
+        expect(Object.keys(res.body).sort()).toEqual(ERROR_SHAPE);
+        expect(res.body).toMatchObject({ statusCode: 500, message: 'Internal server error' });
+        expect(JSON.stringify(res.body)).not.toMatch(/forced failure|argon2|trigger/i);
+        expect(setCookies(res)).toEqual([]);
+        expect(await counts()).toEqual(EMPTY);
 
-      await prisma.$executeRawUnsafe(`DROP TRIGGER ${name} ON ${table}`);
-      await register({ email: 'a@acme.test', password: PW }).expect(201);
-      expect(await counts()).toEqual({ users: 1, workspaces: 1, memberships: 1, sessions: 1, refreshTokens: 1 });
-    });
+        await dropFailureTriggers(prisma);
+        await register({ email: 'a@acme.test', password: PW }).expect(201);
+        expect(await counts()).toEqual({ users: 1, workspaces: 1, memberships: 1, sessions: 1, refreshTokens: 1 });
+      },
+    );
   });
 
   it('AC1.22 neither the password nor a hash reaches the logs (success, 4xx and 5xx)', async () => {
@@ -334,17 +327,11 @@ describe('POST /v1/auth/register (e2e)', () => {
     await register({ email: 'a@acme.test', password: secret }).expect(409);
     await register({ email: 'bad', password: secret }).expect(400);
     await register({ email: 'b@acme.test', password: 'x'.repeat(10_000) }).expect(400);
-    await prisma.$executeRawUnsafe(
-      `CREATE OR REPLACE FUNCTION crm_test_fail() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'forced failure'; END $$ LANGUAGE plpgsql`,
-    );
-    await prisma.$executeRawUnsafe(
-      'CREATE TRIGGER crm_test_fail_membership BEFORE INSERT ON memberships FOR EACH ROW EXECUTE FUNCTION crm_test_fail()',
-    );
+    await installFailureTrigger(prisma, 'memberships');
     try {
       await register({ email: 'c@acme.test', password: secret }).expect(500);
     } finally {
-      await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS crm_test_fail_membership ON memberships');
-      await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS crm_test_fail()');
+      await dropFailureTriggers(prisma);
     }
     const logged = logs.text();
     expect(logged).toContain('forced failure'); // the 500 was logged, so the check below is meaningful

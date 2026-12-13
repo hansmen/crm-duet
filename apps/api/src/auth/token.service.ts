@@ -10,7 +10,8 @@ export interface AuthContext {
   sessionId: string;
 }
 
-const AccessPayload = z.object({ sub: z.uuid(), sid: z.uuid() });
+// exp and iat are mandatory: jsonwebtoken accepts a token without exp, which would never expire (security #3).
+const AccessPayload = z.object({ sub: z.uuid(), sid: z.uuid(), exp: z.number().int(), iat: z.number().int() });
 
 @Injectable()
 export class TokenService {

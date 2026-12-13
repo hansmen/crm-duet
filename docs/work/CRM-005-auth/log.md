@@ -228,3 +228,15 @@
 - #5–#7 nit: @Public на класі HealthController, ентропія секретів, NFKC після ліміту довжини.
 
 **Наступний крок:** @orchestrator — дочекатися QA і code-reviewer; merge дозволено (блокерів немає); знахідки #1–#4 перенести в CRM-023 / devops-тікет.
+
+## [CRM-005] [@backend-developer] [DONE] — 2026-12-13 (раунд виправлень PR #6)
+
+- security #3: `AccessPayload` у `token.service.ts` вимагає `exp` і `iat`; unit-тести (токен без exp / без iat, правильний секрет → `null`), e2e AC3.3 «no exp» → 401.
+- security #5: `@Public()` знято з класу `HealthController`, поставлено на `health()` і `ready()`; e2e «/health, /ready, /docs-json публічні» зелений.
+- code M1: `installFailureTrigger()` / `dropFailureTriggers()` у `test/support/db.ts`, `resetDatabase()` ідемпотентно прибирає тригери перед кожним тестом; три копії SQL в e2e/int замінено хелпером (одні імена `crm_test_fail*`).
+- code M3: `@ApiPayloadTooLargeResponse` на register/login, `@ApiInternalServerErrorResponse` на register; e2e OpenAPI перевіряє 413/500.
+- QA G4: e2e `/me` лише з `refresh_token` → 401.
+- nits: `CurrentAuth` кидає 401 замість `as AuthContext`; design.md §6/§7 — exact pin (`-E`, 12.0.5 / 2.2.2). R10 у design.md не правив (поза переліком).
+
+**Перевірки:** build, typecheck, lint (0 warnings), test (187), test:e2e (10 файлів / 142), db:drift (No difference) — зелені. Не коммічено.
+**Наступний крок:** оркестратор (злиття PR #6).

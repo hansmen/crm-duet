@@ -6,7 +6,7 @@ import { AuthService } from '../../src/auth/auth.service.js';
 import { PasswordHasher } from '../../src/auth/password-hasher.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
-import { createTestPrisma, resetDatabase } from '../support/db.js';
+import { createTestPrisma, dropFailureTriggers, FailureTable, installFailureTrigger, resetDatabase } from '../support/db.js';
 
 describe('AuthService.register against PostgreSQL (CRM-005)', () => {
   let prisma: PrismaService;
@@ -36,9 +36,7 @@ describe('AuthService.register against PostgreSQL (CRM-005)', () => {
     await resetDatabase(prisma);
   });
   afterEach(async () => {
-    await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS crm_int_fail ON memberships');
-    await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS crm_int_fail_ws ON workspaces');
-    await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS crm_int_fail()');
+    await dropFailureTriggers(prisma);
   });
 
   const counts = async () => [
@@ -74,20 +72,17 @@ describe('AuthService.register against PostgreSQL (CRM-005)', () => {
     expect(await counts()).toEqual([1, 1, 1, 1, 1]);
   });
 
-  it.each([
-    ['memberships', 'crm_int_fail'],
-    ['workspaces', 'crm_int_fail_ws'],
-  ])('AC1.23 a failing insert into %s leaves no rows, a retry succeeds', async (table, name) => {
-    await prisma.$executeRawUnsafe(
-      `CREATE OR REPLACE FUNCTION crm_int_fail() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'forced failure'; END $$ LANGUAGE plpgsql`,
-    );
-    await prisma.$executeRawUnsafe(`CREATE TRIGGER ${name} BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION crm_int_fail()`);
+  it.each(['memberships', 'workspaces'] as FailureTable[])(
+    'AC1.23 a failing insert into %s leaves no rows, a retry succeeds',
+    async (table) => {
+      await installFailureTrigger(prisma, table);
 
-    await expect(service.register({ email: 'a@acme.test', password: 'correct horse battery' })).rejects.toThrow();
-    expect(await counts()).toEqual([0, 0, 0, 0, 0]);
+      await expect(service.register({ email: 'a@acme.test', password: 'correct horse battery' })).rejects.toThrow();
+      expect(await counts()).toEqual([0, 0, 0, 0, 0]);
 
-    await prisma.$executeRawUnsafe(`DROP TRIGGER ${name} ON ${table}`);
-    await service.register({ email: 'a@acme.test', password: 'correct horse battery' });
-    expect(await counts()).toEqual([1, 1, 1, 1, 1]);
-  });
+      await dropFailureTriggers(prisma);
+      await service.register({ email: 'a@acme.test', password: 'correct horse battery' });
+      expect(await counts()).toEqual([1, 1, 1, 1, 1]);
+    },
+  );
 });

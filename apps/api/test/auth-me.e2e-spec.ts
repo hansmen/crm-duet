@@ -71,6 +71,7 @@ describe('GET /v1/auth/me (e2e)', () => {
       'tampered payload': `${h}.${Buffer.from(JSON.stringify({ sub: randomUUID(), sid: session.id, exp: 4_102_444_800 })).toString('base64url')}.${s}`,
       'alg none': `${noneHeader}.${p}.`,
       expired: await sign(jwt, { expiresIn: -10 }),
+      'no exp (correct secret)': await sign(new JwtService({ secret: process.env['JWT_ACCESS_SECRET']! })),
       'foreign secret': await sign(new JwtService({ secret: 'z'.repeat(40) })),
       'refresh secret': await sign(new JwtService({ secret: process.env['JWT_REFRESH_SECRET']! })),
     };
@@ -82,6 +83,14 @@ describe('GET /v1/auth/me (e2e)', () => {
       expect(setCookies(res), name).toEqual([]);
     }
     await withToken(good).expect(200);
+  });
+
+  it('QA G4: a refresh_token cookie alone does not authenticate', async () => {
+    const { body } = await signUp('alice@acme.test');
+    const res = await request(server).post('/v1/auth/login').send({ email: 'alice@acme.test', password: PW }).expect(200);
+    const refresh = setCookies(res).find((c) => c.startsWith('refresh_token='))!.split(';')[0]!;
+    expect(body.user.id).toBeDefined();
+    await request(server).get('/v1/auth/me').set('Cookie', refresh).expect(401);
   });
 
   it('AC3.4 a deleted user gets 401 even with a still-valid token', async () => {
