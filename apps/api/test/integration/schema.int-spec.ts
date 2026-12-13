@@ -240,4 +240,134 @@ describe('schema (S1)', () => {
       expect(await prisma.membership.count()).toBe(1);
     });
   });
+
+  // CRM-005: auth tables are user-scoped (no workspace_id), see ADR 0003.
+  describe('sessions and refresh_tokens (CRM-005)', () => {
+    const inHour = () => new Date(Date.now() + 3_600_000);
+    const hash = (c: string) => c.repeat(64);
+
+    async function user(email: string) {
+      return prisma.user.create({ data: { email } });
+    }
+    async function session(userId: string) {
+      return prisma.session.create({ data: { userId, expiresAt: inHour() } });
+    }
+
+    it('creates a session with generated id, createdAt and null revokedAt', async () => {
+      const u = await user('u@x.test');
+      const s = await session(u.id);
+      expect(s.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(s.createdAt).toBeInstanceOf(Date);
+      expect(s.revokedAt).toBeNull();
+      expect(s.userId).toBe(u.id);
+    });
+
+    it('creates a refresh token with generated id, createdAt and null usedAt', async () => {
+      const s = await session((await user('u@x.test')).id);
+      const t = await prisma.refreshToken.create({ data: { sessionId: s.id, tokenHash: hash('a') } });
+      expect(t.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(t.createdAt).toBeInstanceOf(Date);
+      expect(t.usedAt).toBeNull();
+    });
+
+    it('requires expires_at, user_id and session_id (not-null)', async () => {
+      const u = await user('u@x.test');
+      const s = await session(u.id);
+      const attempts = [
+        () => prisma.$executeRaw`INSERT INTO sessions (user_id) VALUES (${u.id}::uuid)`,
+        () => prisma.$executeRaw`INSERT INTO sessions (expires_at) VALUES (now())`,
+        () => prisma.$executeRaw`INSERT INTO refresh_tokens (session_id) VALUES (${s.id}::uuid)`,
+        () => prisma.$executeRaw`INSERT INTO refresh_tokens (token_hash) VALUES (${hash('b')})`,
+      ];
+      for (const attempt of attempts) {
+        expect(sqlState(await caught(attempt))).toBe('23502');
+      }
+      expect(await prisma.session.count()).toBe(1);
+      expect(await prisma.refreshToken.count()).toBe(0);
+    });
+
+    it('rejects a session of a missing user (FK)', async () => {
+      const err = await caught(() => prisma.session.create({ data: { userId: MISSING_ID, expiresAt: inHour() } }));
+      expect(prismaCode(err)).toBe('P2003');
+      expect(await prisma.session.count()).toBe(0);
+    });
+
+    it('rejects a refresh token of a missing session (FK)', async () => {
+      const err = await caught(() =>
+        prisma.refreshToken.create({ data: { sessionId: MISSING_ID, tokenHash: hash('a') } }),
+      );
+      expect(prismaCode(err)).toBe('P2003');
+      expect(await prisma.refreshToken.count()).toBe(0);
+    });
+
+    it('rejects a duplicate token_hash (unique, P2002), also across sessions', async () => {
+      const u = await user('u@x.test');
+      const [s1, s2] = [await session(u.id), await session(u.id)];
+      await prisma.refreshToken.create({ data: { sessionId: s1.id, tokenHash: hash('a') } });
+      const same = await caught(() => prisma.refreshToken.create({ data: { sessionId: s1.id, tokenHash: hash('a') } }));
+      expect(prismaCode(same)).toBe('P2002');
+      const other = await caught(() => prisma.refreshToken.create({ data: { sessionId: s2.id, tokenHash: hash('a') } }));
+      expect(prismaCode(other)).toBe('P2002');
+      expect(await prisma.refreshToken.count()).toBe(1);
+      // different hashes may coexist in one session (rotation keeps the used ones)
+      await prisma.refreshToken.create({ data: { sessionId: s1.id, tokenHash: hash('b') } });
+      expect(await prisma.refreshToken.count({ where: { sessionId: s1.id } })).toBe(2);
+    });
+
+    it('rejects a token_hash longer than 64 characters', async () => {
+      const s = await session((await user('u@x.test')).id);
+      const err = await caught(() => prisma.refreshToken.create({ data: { sessionId: s.id, tokenHash: 'a'.repeat(65) } }));
+      expect(prismaCode(err)).toBe('P2000');
+    });
+
+    it('deleting a user cascades to their sessions and refresh tokens only', async () => {
+      const [u, keep] = [await user('u@x.test'), await user('k@x.test')];
+      const [s1, s2, ks] = [await session(u.id), await session(u.id), await session(keep.id)];
+      await prisma.refreshToken.createMany({
+        data: [
+          { sessionId: s1.id, tokenHash: hash('a') },
+          { sessionId: s1.id, tokenHash: hash('b') },
+          { sessionId: s2.id, tokenHash: hash('c') },
+          { sessionId: ks.id, tokenHash: hash('d') },
+        ],
+      });
+      await prisma.user.delete({ where: { id: u.id } });
+      expect(await prisma.session.count({ where: { userId: u.id } })).toBe(0);
+      expect(await prisma.refreshToken.count({ where: { sessionId: { in: [s1.id, s2.id] } } })).toBe(0);
+      expect(await prisma.session.count({ where: { userId: keep.id } })).toBe(1);
+      expect(await prisma.refreshToken.findMany({ select: { tokenHash: true } })).toEqual([{ tokenHash: hash('d') }]);
+      expect(await prisma.user.count()).toBe(1);
+    });
+
+    it('deleting a session cascades to its refresh tokens and keeps the user', async () => {
+      const u = await user('u@x.test');
+      const [s1, s2] = [await session(u.id), await session(u.id)];
+      await prisma.refreshToken.createMany({
+        data: [
+          { sessionId: s1.id, tokenHash: hash('a') },
+          { sessionId: s2.id, tokenHash: hash('b') },
+        ],
+      });
+      await prisma.session.delete({ where: { id: s1.id } });
+      expect(await prisma.refreshToken.count({ where: { sessionId: s1.id } })).toBe(0);
+      expect(await prisma.refreshToken.count({ where: { sessionId: s2.id } })).toBe(1);
+      expect(await prisma.user.count()).toBe(1);
+    });
+
+    it('resetDatabase empties sessions and refresh_tokens', async () => {
+      const s = await session((await user('u@x.test')).id);
+      await prisma.refreshToken.create({ data: { sessionId: s.id, tokenHash: hash('a') } });
+      await resetDatabase(prisma);
+      expect(await prisma.session.count()).toBe(0);
+      expect(await prisma.refreshToken.count()).toBe(0);
+    });
+
+    it('stores revokedAt and usedAt in place', async () => {
+      const s = await session((await user('u@x.test')).id);
+      const t = await prisma.refreshToken.create({ data: { sessionId: s.id, tokenHash: hash('a') } });
+      const now = new Date();
+      expect((await prisma.session.update({ where: { id: s.id }, data: { revokedAt: now } })).revokedAt).toEqual(now);
+      expect((await prisma.refreshToken.update({ where: { id: t.id }, data: { usedAt: now } })).usedAt).toEqual(now);
+    });
+  });
 });

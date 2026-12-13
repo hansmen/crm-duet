@@ -27,7 +27,14 @@ describe('migrations (S2)', () => {
     const tables = await rows(prisma.$queryRaw<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`);
-    expect(tables.map((t) => t.table_name)).toEqual(['_prisma_migrations', 'memberships', 'users', 'workspaces']);
+    expect(tables.map((t) => t.table_name)).toEqual([
+      '_prisma_migrations',
+      'memberships',
+      'refresh_tokens',
+      'sessions',
+      'users',
+      'workspaces',
+    ]);
 
     const roles = await rows(prisma.$queryRaw<{ label: string }[]>`
       SELECT e.enumlabel AS label FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
@@ -45,6 +52,9 @@ describe('migrations (S2)', () => {
     expect(byName['users_email_key']).toMatch(/UNIQUE INDEX .* \(email\)/);
     expect(byName['memberships_workspace_id_user_id_key']).toMatch(/UNIQUE INDEX .* \(workspace_id, user_id\)/);
     expect(byName['memberships_user_id_idx']).toMatch(/INDEX .* \(user_id\)/);
+    expect(byName['sessions_user_id_idx']).toMatch(/INDEX .* \(user_id\)/);
+    expect(byName['refresh_tokens_session_id_idx']).toMatch(/INDEX .* \(session_id\)/);
+    expect(byName['refresh_tokens_token_hash_key']).toMatch(/UNIQUE INDEX .* \(token_hash\)/);
 
     const fks = await rows(prisma.$queryRaw<{ constraint_name: string; delete_rule: string }[]>`
       SELECT constraint_name, delete_rule FROM information_schema.referential_constraints
@@ -52,6 +62,8 @@ describe('migrations (S2)', () => {
     expect(fks).toEqual([
       { constraint_name: 'memberships_user_id_fkey', delete_rule: 'CASCADE' },
       { constraint_name: 'memberships_workspace_id_fkey', delete_rule: 'CASCADE' },
+      { constraint_name: 'refresh_tokens_session_id_fkey', delete_rule: 'CASCADE' },
+      { constraint_name: 'sessions_user_id_fkey', delete_rule: 'CASCADE' },
     ]);
   });
 

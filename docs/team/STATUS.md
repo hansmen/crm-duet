@@ -130,3 +130,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 09:58 | [CRM-005] [@orchestrator] [IN-PROGRESS] Користувач обрав варіант A (JWT access + опаковий refresh з ротацією) → next: @solution-architect (ADR accepted + design.md)
 2026-12-13 09:59 | [CRM-005] [@solution-architect] [IN-PROGRESS] ADR 0003 → accepted (варіант A); пишу design.md для зрізу register/login/me → next: —
 2026-12-13 10:05 | [CRM-005] [@solution-architect] [DONE] ADR 0003 accepted (A); design.md: sessions+refresh_tokens уже в CRM-005, register одним вкладеним create, CSRF, argon2id, мапінг AC→тести → next: @database-engineer
+2026-12-13 10:06 | [CRM-005] [@database-engineer] [IN-PROGRESS] Крок 1: моделі Session/RefreshToken, міграція add_auth_sessions, resetDatabase, int-тести → next: —
+2026-12-13 10:07 | [CRM-005] [@database-engineer] [DONE] Крок 1: Session/RefreshToken, міграція add_auth_sessions, resetDatabase, int-тести FK/каскад/unique; db:drift чистий → next: @backend-developer

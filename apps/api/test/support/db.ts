@@ -17,7 +17,7 @@ export async function resetDatabase(prisma: PrismaService): Promise<void> {
   if (!name.endsWith('_test')) {
     throw new Error('Refusing to truncate: connected database is not a *_test database');
   }
-  await prisma.$executeRaw`TRUNCATE TABLE memberships, users, workspaces CASCADE`;
+  await prisma.$executeRaw`TRUNCATE TABLE refresh_tokens, sessions, memberships, users, workspaces CASCADE`;
 }
 
 /** SQLSTATE of a failed raw query (Prisma P2010 through the pg driver adapter), e.g. '23505'. */

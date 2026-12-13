@@ -99,3 +99,19 @@
 - Пропозиція в бекло́г: tech-тікет «adapter-pg: знищувати клієнт транзакції після query_timeout»; прибирання прострочених сесій після CRM-023.
 
 **Наступний крок:** @database-engineer — крок 1 плану (моделі Session/RefreshToken, міграція add_auth_sessions, resetDatabase, int-тести FK/каскаду); далі @backend-developer — кроки 2–11.
+
+## [CRM-005] [@database-engineer] [DONE] — 2026-12-13
+
+**Що зроблено (крок 1 плану design.md §6):**
+- `apps/api/prisma/schema.prisma`: моделі `Session`, `RefreshToken` за §3.1, `User.sessions`.
+- Міграція `apps/api/prisma/migrations/20261213100629_add_auth_sessions/migration.sql` (створена через `pnpm db:migrate:dev --name add_auth_sessions` на dev-БД crm): лише CREATE TABLE/INDEX + 2 FK ON DELETE CASCADE, без DROP; `users` не змінено.
+- `test/support/db.ts`: `resetDatabase()` → `TRUNCATE TABLE refresh_tokens, sessions, memberships, users, workspaces CASCADE`.
+- `test/integration/schema.int-spec.ts`: новий блок «sessions and refresh_tokens» (11 тестів: defaults, not-null, FK обох таблиць, UNIQUE token_hash у т.ч. між сесіями, varchar(64), каскад user→sessions→refresh_tokens без зачіпання чужих, каскад session→tokens, resetDatabase, revokedAt/usedAt).
+- `test/integration/migrations.int-spec.ts`: очікуваний список таблиць, FK та індекси доповнено.
+- Не чіпав: POOL_OPTIONS / errorFormat (крок 2, backend), сид (без змін за дизайном).
+
+**Перевірки:** `db:test:migrate` застосовано; `db:drift` — No difference detected; build, typecheck, lint, test, test:e2e — зелені.
+
+**Ризики:** немає. Міграція не мерджена в main — можна редагувати до PR.
+
+**Наступний крок:** @backend-developer — кроки 2–11.
