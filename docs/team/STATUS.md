@@ -189,3 +189,6 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 20:41 | [CRM-032] [@solution-architect] [DONE] design.md (Brief+AC, контракт members, матриця прав, інваріант ≥1 owner через advisory lock + CTE, lock ліміту owned при підвищенні; спайки S1–S5) + ADR 0005 пагінація; міграції немає; Q1–Q3 не блокують → next: @backend-developer
 2026-12-13 20:41 | [CRM-032] [@backend-developer] [IN-PROGRESS] Реалізація design.md §8 (members: list/PATCH/DELETE, locks, CTE) → next: —
 2026-12-13 20:52 | [CRM-032] [@backend-developer] [DONE] Реалізовано members (list/PATCH/DELETE/me, locks+CTE, UuidOrNotFoundPipe, пагінація ADR 0005); AC1.1–AC5.3 і T1–T10 покрито тестами; build/typecheck/lint/test/test:e2e/db:drift зелені → next: @qa-engineer
+2026-12-13 20:53 | [CRM-032] [@security-reviewer] [IN-PROGRESS] Security review PR #9 (members: list/PATCH role/DELETE, advisory locks + CTE)
+2026-12-13 20:53 | [CRM-032] [@code-reviewer] [IN-PROGRESS] Code review PR #9 (члени воркспейсу)
+2026-12-13 20:56 | [CRM-032] [@security-reviewer] [APPROVED] Security review PR #9: ескалація/TOCTOU/гонки/ліміт owned/IDOR/enumeration/SQL/пагінація — blocker/major/minor немає, 5 nit; audit --prod чистий; рев'ю опубліковано → next: @orchestrator

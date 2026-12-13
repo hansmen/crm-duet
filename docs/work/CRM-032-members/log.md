@@ -75,3 +75,28 @@
 - Каскадне видалення користувача-єдиного owner-а (майбутнє) і індекс пагінації (CRM-033) — як у design §9.
 
 **Наступний крок:** @qa-engineer — перевірити AC1.1–AC5.3 і T1–T10 за design §6–7; далі security + code review.
+
+## [CRM-032] [@security-reviewer] [APPROVED] — 2026-12-13 20:56
+
+**Що зроблено:**
+- Security review diff `origin/main...HEAD` (members: list/PATCH role/DELETE/me, advisory lock-и + CTE, UuidOrNotFoundPipe, пагінація ADR 0005).
+- Ескалація привілеїв закрита подвійно (guard `@MinRole('owner')` + `c.role = 'owner'` у CTE під lock-ом); `me` дає owner-у лише самопониження (409, якщо останній); admin не чіпає owner/admin.
+- Матриця SQL vs `member-rules.ts` узгоджена; drift fail-safe (500 без зміни даних).
+- TOCTOU: caller/target перечитуються після lock-а; інваріант ≥ 1 owner і ліміт owned серіалізовані в єдиному порядку lock-ів; minor #5 CRM-006 закрито.
+- IDOR/enumeration/PII/raw SQL/пагінація/видалений член — без знахідок.
+- Опубліковано рев'ю на PR #9: https://github.com/hansmen/crm-duet/pull/9#pullrequestreview-6322149895
+
+**Артефакти:**
+- `docs/work/CRM-032-members/security-review.md` — звіт і вердикт APPROVED
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm test` | ✅ pass (448/448) |
+| `pnpm audit --prod` | ✅ No known vulnerabilities |
+| `pnpm test:e2e` | ⏭ not run (QA паралельно використовує crm_test і :3100) |
+
+**Відкриті питання / ризики:**
+- 5 nit: lock owned до перевірки членства цілі; list без lock-а (мс-вікно); каскадне видалення єдиного owner-а (майбутнє); CRM-033 — членство лише після прийняття запрошення; throttling мутацій (CRM-035).
+
+**Наступний крок:** @orchestrator — врахувати вердикт разом із code review і QA, далі злиття.
