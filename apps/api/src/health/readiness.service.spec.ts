@@ -59,4 +59,80 @@ describe('ReadinessService', () => {
     await expect(service.check()).resolves.toEqual({ status: 'ok' });
     expect(query).toHaveBeenCalledTimes(2);
   });
+
+  describe('in-flight deduplication (CRM-015)', () => {
+    function deferred(): { promise: Promise<unknown>; resolve: () => void; reject: (e: Error) => void } {
+      let resolve!: () => void;
+      let reject!: (e: Error) => void;
+      const promise = new Promise<unknown>((res, rej) => {
+        resolve = () => res([]);
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    it('runs one query for several parallel calls', async () => {
+      const d = deferred();
+      const query = vi.fn(() => d.promise);
+      const service = serviceWith(query);
+      const calls = [service.check(), service.check(), service.check()];
+      d.resolve();
+      await expect(Promise.all(calls)).resolves.toEqual(Array(3).fill({ status: 'ok' }));
+      expect(query).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts a new query after the previous one has settled', async () => {
+      const query = vi.fn(() => Promise.resolve([]));
+      const service = serviceWith(query);
+      await service.check();
+      await service.check();
+      expect(query).toHaveBeenCalledTimes(2);
+    });
+
+    it('starts a new query after a failed one has settled', async () => {
+      const query = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue([]);
+      const service = serviceWith(query);
+      await expect(service.check()).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(service.check()).resolves.toEqual({ status: 'ok' });
+      expect(query).toHaveBeenCalledTimes(2);
+    });
+
+    it('times out with 503 and does not multiply queries while the hung one is in flight', async () => {
+      vi.useFakeTimers();
+      const d = deferred();
+      const query = vi.fn(() => d.promise);
+      const service = serviceWith(query);
+
+      const first = service.check().catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS);
+      expect(await first).toBeInstanceOf(ServiceUnavailableException);
+
+      const second = service.check().catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS);
+      expect(await second).toBeInstanceOf(ServiceUnavailableException);
+      expect(query).toHaveBeenCalledTimes(1);
+
+      d.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(service.check()).resolves.toEqual({ status: 'ok' });
+      expect(query).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives every caller its own timeout while sharing the query', async () => {
+      vi.useFakeTimers();
+      const d = deferred();
+      const query = vi.fn(() => d.promise);
+      const service = serviceWith(query);
+
+      const first = service.check().catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS - 500);
+      const late = service.check().catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(await first).toBeInstanceOf(ServiceUnavailableException);
+      // The late caller has waited only 500 ms and is still pending.
+      d.resolve();
+      expect(await late).toEqual({ status: 'ok' });
+      expect(query).toHaveBeenCalledTimes(1);
+    });
+  });
 });

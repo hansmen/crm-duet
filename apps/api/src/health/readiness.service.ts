@@ -8,13 +8,27 @@ class ReadinessTimeoutError extends Error {}
 
 /**
  * Readiness: "can this instance serve traffic?" (needs the database).
- * Every call runs a trivial query; nothing is cached, so recovery is seen immediately.
+ * A trivial query is run per call, but concurrent calls share one in-flight query: after a timeout the
+ * query may still hang and hold a pool connection, so repeated probes must not multiply it. The shared
+ * promise is dropped as soon as it settles; nothing else is cached, so recovery is seen immediately.
  */
 @Injectable()
 export class ReadinessService {
   private readonly logger = new Logger(ReadinessService.name);
 
+  private inFlight: Promise<unknown> | undefined;
+
   constructor(private readonly prisma: PrismaService) {}
+
+  private probe(): Promise<unknown> {
+    if (!this.inFlight) {
+      const current: Promise<unknown> = (async () => this.prisma.$queryRaw`SELECT 1`)().finally(() => {
+        if (this.inFlight === current) this.inFlight = undefined;
+      });
+      this.inFlight = current;
+    }
+    return this.inFlight;
+  }
 
   async check(): Promise<{ status: 'ok' }> {
     let timer: NodeJS.Timeout | undefined;
@@ -22,7 +36,7 @@ export class ReadinessService {
       timer = setTimeout(() => reject(new ReadinessTimeoutError()), READINESS_TIMEOUT_MS);
     });
     try {
-      await Promise.race([this.prisma.$queryRaw`SELECT 1`, timeout]);
+      await Promise.race([this.probe(), timeout]);
       return { status: 'ok' };
     } catch (err) {
       // Driver details go to the server log only, never to the client (AC4.3).
