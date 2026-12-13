@@ -115,3 +115,40 @@
 **Ризики:** немає. Міграція не мерджена в main — можна редагувати до PR.
 
 **Наступний крок:** @backend-developer — кроки 2–11.
+
+## [CRM-005] [@backend-developer] [DONE] — 2026-12-13
+
+**Що зроблено (кроки 2–11 design.md §6):**
+- Крок 2: `env.schema.ts` — `JWT_*_TTL` як обмежені тривалості (→ секунди; `prefault` 15m/30d), `superRefine` (access < refresh, секрети різні, без ехо значень), `CORS_ORIGIN` — список валідних origin; `prisma.service.ts` — `idle_in_transaction_session_timeout: 20_000`, `errorFormat: 'minimal'`.
+- Крок 3: `pnpm --filter @crm/api add -E @nestjs/jwt@12.0.5 @node-rs/argon2@2.2.2` (exact; lockfile оновлено, платформні optional-пакети argon2 є, «Ignored build scripts» лише `@scarf/scarf`, `esbuild` — не наші).
+- Кроки 4–8: `src/auth/` — `password-hasher.ts`, `token.service.ts`, `auth-cookies.ts`, `access-token.guard.ts`, `public.decorator.ts`, `current-auth.decorator.ts`, `auth.schemas.ts`, `auth.service.ts`, `auth.controller.ts`, `auth.module.ts` (+ 7 `*.spec.ts`); `AuthModule` у `app.module.ts`; `@Public()` на `HealthController`.
+- Крок 9: `setup-app.ts` — `enableCsrfProtection({ trustedOrigins })`; виправлено Swagger-схему безпеки: `addCookieAuth('access_token', undefined, 'access_token')` (за замовчуванням схема називалась `cookie`, а `@ApiCookieAuth('access_token')` посилався б на неіснуючу).
+- Крок 10: e2e `test/auth-{register,login,me,security}.e2e-spec.ts`, int `test/integration/auth-register.int-spec.ts`, хелпер `test/support/app.ts` (createTestApp, captureLogs).
+- Крок 11: README — розділ «Authentication»; `.env.example` без змін.
+
+**Мапінг AC → тест:** AC1.1–1.10, 1.12–1.23 → `auth-register.e2e` (+ `auth.schemas.spec`, `password-hasher.spec`); AC1.11 і атомарність AC1.23 на рівні сервісу → `auth-register.int-spec`; AC2.1–2.10 → `auth-login.e2e` (AC2.6 також `auth.service.spec`, `password-hasher.spec`); AC3.1–3.9 → `auth-me.e2e` (+ `token.service.spec`, `access-token.guard.spec`); AC4.1–4.4, CSRF, guard публічні маршрути, OpenAPI → `auth-security.e2e`; Env/Pool → `env.schema.spec`, `prisma.service.spec`. AC2.5 vs AC2.7: порожній пароль на login → 400 (AC2.7), решта → 401, тест це фіксує.
+
+**Відхилення від дизайну / нюанси (мінімальні):**
+1. Версії залежностей — exact (`-E`, за вказівкою оркестратора), а не `^` з §6/§7.
+2. `PasswordHasher` реєструється в `AuthModule` через `useFactory: () => new PasswordHasher()`: конструктор має необов'язковий параметр опцій (для дешевих параметрів у тестах), який Nest DI не резолвить.
+3. `RegisterBody/LoginBody`: `.prefault({} as never)` — без касту не компілюється (`{}` не є валідним output-типом). `codePoints` — `Array.from(s).length` замість `[...s].length` (lint `no-misused-spread`).
+4. `AuthService.register/login` повертають `{ result, tokens }`; cookie ставить контролер через `setAuthCookies(res, tokens, NODE_ENV)`. `clearAuthCookies` також приймає `nodeEnv` (для CRM-023).
+5. Swagger: `prefault/transform/pipe` без `standardSchemaConverter` генерується коректно (тест на /docs-json перевіряє поля email/password і `workspaces`) — окремий конвертер не знадобився.
+6. `errorFormat: 'minimal'` прибирає з помилок фрагмент коду виклику (перевірено unit-тестом), але для validation-помилок Prisma лишає блок аргументів; помилки БД (тригер AC1.23) аргументів і так не містили, тож e2e AC1.22 проходить і без `minimal` — це захист «у глибину», а не те, що ловить тест AC1.22.
+7. TDD: для тривіальних модулів (token.service, auth-cookies, guard, schemas, service) spec і реалізація написані в одному кроці, першого «червоного» прогону окремо не фіксував (червоний прогін був для env/pool і кроків e2e-ізоляції не потребував). Всі спеки перевірено на мутаціях лише вибірково (errorFormat).
+
+**Перевірки (з кореня, 2026-12-13):**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | pass; `node dist/main.js` стартує, `POST /v1/auth/login` → 401 Invalid credentials |
+| `pnpm typecheck` | pass |
+| `pnpm lint` | pass, 0 warnings |
+| `pnpm test` | pass, 12 файлів / 186 тестів |
+| `pnpm test:e2e` | pass, 10 файлів / 141 тест (разом з int) |
+| `pnpm db:drift` | No difference detected |
+
+**Змінені файли:** `README.md`, `apps/api/package.json`, `pnpm-lock.yaml`, `apps/api/src/{app.module.ts,setup-app.ts}`, `apps/api/src/config/env.schema{,.spec}.ts`, `apps/api/src/prisma/prisma.service{,.spec}.ts`, `apps/api/src/health/health.controller.ts`, нові `apps/api/src/auth/*`, `apps/api/test/auth-*.e2e-spec.ts`, `apps/api/test/integration/auth-register.int-spec.ts`, `apps/api/test/support/app.ts`, `docs/team/STATUS.md`. Нічого не закомічено і не запушено; гілка не перемикалась.
+
+**Ризики / для QA:** (а) час e2e зріс (~23 с проти ~14 с) через production-параметри argon2; (б) тест AC4.4 — статична перевірка `src/auth/*.ts` на відсутність `user.update/upsert`; (в) e2e-тести AC1.23 створюють тригери в тестовій БД і прибирають у `afterEach`; (г) refresh-cookie видається, але не використовується до CRM-023.
+
+**Наступний крок:** @qa-engineer.

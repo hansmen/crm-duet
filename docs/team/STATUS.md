@@ -132,3 +132,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 10:05 | [CRM-005] [@solution-architect] [DONE] ADR 0003 accepted (A); design.md: sessions+refresh_tokens уже в CRM-005, register одним вкладеним create, CSRF, argon2id, мапінг AC→тести → next: @database-engineer
 2026-12-13 10:06 | [CRM-005] [@database-engineer] [IN-PROGRESS] Крок 1: моделі Session/RefreshToken, міграція add_auth_sessions, resetDatabase, int-тести → next: —
 2026-12-13 10:07 | [CRM-005] [@database-engineer] [DONE] Крок 1: Session/RefreshToken, міграція add_auth_sessions, resetDatabase, int-тести FK/каскад/unique; db:drift чистий → next: @backend-developer
+2026-12-13 10:08 | [CRM-005] [@backend-developer] [IN-PROGRESS] кроки 2-11: конфіг, хешер, токени, guard, модуль auth, тести
+2026-12-13 10:15 | [CRM-005] [@backend-developer] [DONE] Кроки 2-11: auth (register/login/me), guard, CSRF, env/pool, тести; build/typecheck/lint/test/test:e2e/db:drift зелені → next: @qa-engineer

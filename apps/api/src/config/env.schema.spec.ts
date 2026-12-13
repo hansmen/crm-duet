@@ -69,4 +69,64 @@ describe('validateEnv', () => {
     expect(postgresUrl.safeParse('postgresql://h/db_test').success).toBe(true);
     expect(postgresUrl.safeParse('mysql://h/db_test').success).toBe(false);
   });
+
+  describe('JWT TTLs (CRM-005)', () => {
+    it('parses durations to seconds', () => {
+      const env = validateEnv({ ...valid, JWT_ACCESS_TTL: '15m', JWT_REFRESH_TTL: '30d' });
+      expect(env.JWT_ACCESS_TTL).toBe(900);
+      expect(env.JWT_REFRESH_TTL).toBe(2_592_000);
+    });
+
+    it('defaults to 15m and 30d', () => {
+      const env = validateEnv(valid);
+      expect(env.JWT_ACCESS_TTL).toBe(900);
+      expect(env.JWT_REFRESH_TTL).toBe(2_592_000);
+    });
+
+    it('accepts plain seconds, hours', () => {
+      expect(validateEnv({ ...valid, JWT_ACCESS_TTL: '900' }).JWT_ACCESS_TTL).toBe(900);
+      expect(validateEnv({ ...valid, JWT_ACCESS_TTL: '1h' }).JWT_ACCESS_TTL).toBe(3600);
+    });
+
+    it.each(['abc', '0m', '2h', '', '-5m', '1.5h', '59s'])('rejects access TTL %j', (ttl) => {
+      expect(() => validateEnv({ ...valid, JWT_ACCESS_TTL: ttl })).toThrow(/JWT_ACCESS_TTL/);
+    });
+
+    it.each(['30m', '91d', 'forever'])('rejects refresh TTL %j', (ttl) => {
+      expect(() => validateEnv({ ...valid, JWT_REFRESH_TTL: ttl })).toThrow(/JWT_REFRESH_TTL/);
+    });
+
+    it('rejects access TTL not shorter than refresh TTL', () => {
+      expect(() => validateEnv({ ...valid, JWT_ACCESS_TTL: '1h', JWT_REFRESH_TTL: '1h' })).toThrow(
+        /JWT_ACCESS_TTL/,
+      );
+    });
+
+    it('rejects identical access and refresh secrets without echoing them', () => {
+      const secret = 'same-secret-'.repeat(4);
+      let message = '';
+      try {
+        validateEnv({ ...valid, JWT_ACCESS_SECRET: secret, JWT_REFRESH_SECRET: secret });
+      } catch (err) {
+        message = (err as Error).message;
+      }
+      expect(message).toMatch(/JWT_REFRESH_SECRET/);
+      expect(message).not.toContain(secret);
+    });
+  });
+
+  describe('CORS_ORIGIN (CRM-005)', () => {
+    it('accepts a comma-separated list of origins', () => {
+      expect(() =>
+        validateEnv({ ...valid, CORS_ORIGIN: 'http://localhost:5173, https://app.example.com' }),
+      ).not.toThrow();
+    });
+
+    it.each(['localhost:5173', 'http://localhost:5173/', 'http://a.test/path', 'http://a.test,', '*'])(
+      'rejects %j',
+      (origin) => {
+        expect(() => validateEnv({ ...valid, CORS_ORIGIN: origin })).toThrow(/CORS_ORIGIN/);
+      },
+    );
+  });
 });

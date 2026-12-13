@@ -1,5 +1,6 @@
 import { Controller, Get, VERSION_NEUTRAL } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
+import { Public } from '../auth/public.decorator.js';
 import { ReadinessService } from './readiness.service.js';
 
 /**
@@ -7,6 +8,7 @@ import { ReadinessService } from './readiness.service.js';
  * otherwise an orchestrator would restart a healthy process during a DB outage.
  * /ready is readiness: "can this instance serve traffic?" (checks the database).
  */
+@Public()
 @ApiTags('health')
 @Controller({ version: VERSION_NEUTRAL })
 export class HealthController {

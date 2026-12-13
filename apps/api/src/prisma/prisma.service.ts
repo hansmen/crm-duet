@@ -19,6 +19,9 @@ export const POOL_OPTIONS = {
   // TCP keep-alive probes detect dead peers on idle pooled connections.
   keepAlive: true,
   keepAliveInitialDelayMillis: 10_000,
+  // Server-side: PostgreSQL ends a session that sits "idle in transaction" this long (a client that died
+  // mid-transaction), releasing its locks; above query_timeout so it never preempts a slow-but-live query.
+  idle_in_transaction_session_timeout: 20_000,
 } as const;
 
 /**
@@ -33,6 +36,8 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
         connectionString: config.get('DATABASE_URL', { infer: true }),
         ...POOL_OPTIONS,
       }),
+      // Error messages without the code frame, so query arguments (e.g. password hashes) never reach the logs.
+      errorFormat: 'minimal',
     });
   }
 

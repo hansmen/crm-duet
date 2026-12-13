@@ -165,6 +165,25 @@ Set `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` to your connection strings 
 - `GET /health`: liveness only; always `200 {"status":"ok"}` while the process runs, even if the database is down.
 - `GET /ready`: runs `SELECT 1` with a 2-second timeout on every request. `200 {"status":"ok"}` when the database answers; `503` with the standard error body (`"message": "Database is not reachable"`) otherwise. Connection details are never returned to the client, only logged. Use it as the readiness probe in deployments.
 
+## Authentication
+
+Sign-in uses two `HttpOnly` cookies (ADR 0003), set by `POST /v1/auth/register` and `POST /v1/auth/login`:
+
+| Cookie | Content | Path | SameSite | Lifetime |
+| --- | --- | --- | --- | --- |
+| `access_token` | HS256 JWT (`sub`, `sid`) | `/` | `Lax` | `JWT_ACCESS_TTL` (15 min) |
+| `refresh_token` | random token (only its HMAC is stored) | `/v1/auth` | `Strict` | `JWT_REFRESH_TTL` (30 days) |
+
+- `GET /v1/auth/me` returns the signed-in user and their workspaces. Every route except `/health`, `/ready`,
+  `/docs`, `/v1/auth/register` and `/v1/auth/login` requires the `access_token` cookie.
+- `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` accept `s`, `m`, `h`, `d` durations (`15m`, `30d`); the two secrets must differ.
+- `Secure` is added to both cookies when `NODE_ENV=production`, so production must be served over HTTPS.
+- State-changing requests from an untrusted browser origin are rejected with 403 (`CORS_ORIGIN` is the allow-list).
+- Swagger UI (`/docs`): call `POST /v1/auth/login` there; the browser stores the cookie for the same origin, so
+  "Try it out" on `GET /v1/auth/me` is then authenticated. Seeded accounts have no password and cannot sign in:
+  register a new one.
+- Refresh rotation, logout and rate limiting arrive in CRM-023; until then the refresh cookie is issued but unused.
+
 ## Development checks
 
 Run all five checks at once with `pnpm check` (the database must be reachable and `TEST_DATABASE_URL` set) (or `scripts\check.cmd` on Windows), or individually from the repository root.

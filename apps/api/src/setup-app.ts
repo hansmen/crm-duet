@@ -15,10 +15,11 @@ export function setupApp(app: INestApplication): void {
 
   app.use(helmet());
   app.use(cookieParser());
-  app.enableCors({
-    origin: config.get('CORS_ORIGIN', { infer: true }).split(',').map((o: string) => o.trim()),
-    credentials: true,
-  });
+  const origins = config.get('CORS_ORIGIN', { infer: true }).split(',').map((o: string) => o.trim());
+  app.enableCors({ origin: origins, credentials: true });
+  // Login/register set cookies, so a cross-site POST must be rejected (403, common error format).
+  // Requests without an Origin header (curl, supertest) and from a trusted origin pass.
+  app.enableCsrfProtection({ trustedOrigins: origins });
 
   // Routes become /v1/...; /health and /ready are version-neutral.
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
@@ -31,7 +32,7 @@ export function setupApp(app: INestApplication): void {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('CRM API')
     .setVersion('1')
-    .addCookieAuth('access_token')
+    .addCookieAuth('access_token', undefined, 'access_token')
     .build();
   SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, swaggerConfig));
 }
