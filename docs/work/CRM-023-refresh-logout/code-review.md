@@ -75,3 +75,37 @@ Blocker/major — **немає**. Коректність гонок (парал�
 
 APPROVED з minor-зауваженнями (#1–#5); їх можна закрити в цьому PR одним fixup-комітом або винести в тех-борг.
 Жодне не блокує злиття.
+
+---
+
+## Re-review — 2026-12-13 19:55 (`git diff 948ffe4..HEAD`, коміт `2a62a22`)
+
+| # | Було | Статус | Як закрито |
+| --- | --- | --- | --- |
+| 1 | minor: `createTestApp({ env })` лишає змінну в `process.env`; JSDoc обіцяв більше | ✅ закрито | старі значення запам'ятовуються, `app.close` обгорнуто й відновлює/видаляє ключі; JSDoc явно каже, що діє лише на значення, які читаються після compile (`TRUST_PROXY`, `CORS_ORIGIN`), а не на JWT і Prisma |
+| 2 | minor: флейк int AC-C1 через збіг мілісекунди | ✅ закрито | після кожного `create` виставляється `createdAt` = 2020-01-01 00:00:`i`. На 11-му `create` усі попередні мають різні часи, старіші за новий, тож витіснення детерміноване |
+| 3 | minor: блок за email давав лише `Retry-After-email` | ✅ закрито (краще, ніж пропонував) | `AuthThrottlerGuard extends ThrottlerGuard` перевизначає `throwThrottlingException` (сигнатура збігається з 6.8.0 d.ts) і ставить стандартний `Retry-After` для будь-якого 429; email-throttler має `setHeaders: false` (security #3: лічильник спроб на адресу не розкривається). E2E: `retry-after` є, заголовків `*-email` немає (IP-блок, email-блок, звичайний login). README оновлено |
+| 4 | minor: OpenAPI-тест без refresh/logout/429 | ✅ закрито | новий `it` в `auth-security.e2e-spec.ts`: схема `refresh_token`, 204/401/403/429 + security для refresh, 204/403/429 без 401 для logout, 429 на register/login, без 429 на `me` |
+| 5 | minor: PROJECT_STATUS застарів щодо PR #6 | ✅ закрито | «merged (CRM-005, PR #6)», CRM-005 → `[x]` |
+
+**Security #1/#3 (перевірено з погляду коду):**
+- `Email = z.string().max(320).transform(normalizeEmail).pipe(z.email().max(254))`: сирий рядок обмежено до trim. `emailTracker` спершу нормалізує, потім перевіряє `<= 254`, тож ключ збігається з адресою, яку приймає `LoginBody` (unit-тест порівнює саме з `LoginBody.parse`). Обійти ключ через пробіли більше не можна: `≤320` → той самий ключ, `>320` → 400. Покрито unit- і e2e-тестами.
+- Компроміс «email-ліміт = lockout, поки атакувальник шле ~1 запит/хв» чесно описано в ADR 0003 Amendment, design R3/§4.4 і README, follow-up — CRM-031 (є в BACKLOG).
+
+**Нові дрібниці (nit, не блокують):**
+- N1 `README.md:199`: абзац rate limits тепер один дуже довгий рядок (решта README перенесена приблизно на 120 символів).
+- N2 `design.md` §4.4: опис декоратора досі `UseGuards(ThrottlerGuard)`, а тепер це `AuthThrottlerGuard`.
+- Nit #6–#9 першого рев'ю лишились (таблиця cookie, дублювання `expiresAt`, порядок імпортів, порожній рядок) — їх можна не виправляти.
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass, 0 попереджень |
+| `pnpm test` | ✅ 14 файлів, 250 тестів |
+| `pnpm test:e2e` | ⏭ not run — за інструкцією (його зараз ганяє @security-reviewer) |
+
+### Вердикт re-review: approve
+
+Усі мої minor #1–#5 закрито, нових blocker/major/minor немає.
