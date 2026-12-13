@@ -260,3 +260,20 @@
 - Merge-умова лишається: без публічного деплою до злиття CRM-023.
 
 **Наступний крок:** @orchestrator — злиття PR #6 після approve від code-reviewer і зеленого CI.
+
+## [CRM-005] [@code-reviewer] [APPROVED] — 2026-12-13 10:23 (re-review)
+
+**Що зроблено:** перевірено раунд виправлень `dc5dbe5..4ff1955`. M1 (хелпери тригерів, прибирання в `resetDatabase`), M3 (Swagger 413/500), N6, N7 виправлено; M2 → CRM-030; security #3 (обов'язкові exp/iat) і #5 (`@Public` на методах), QA G4 — коректні й покриті тестами. Секцію «Re-review» дописано в `code-review.md`; COMMENT-рев'ю в PR #6.
+
+**Перевірки (на 4ff1955):**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass, 0 warnings |
+| `pnpm test` | ✅ pass, 187/187 |
+| `pnpm test:e2e` | ✅ pass, 10 файлів / 142 тести |
+
+**Відкриті питання / ризики:** 2 нові nit (порожній assert у тесті QA G4; R10 у design.md застарів). CI на 4ff1955 — in progress.
+
+**Наступний крок:** @orchestrator — злиття після зеленого CI.

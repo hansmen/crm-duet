@@ -74,3 +74,30 @@
 
 Блокерів і major немає. M1–M3 бажано закрити до злиття або окремим follow-up (M2 — tech-тікет, оцінка security-reviewer),
 nit — на розсуд автора. Умова злиття — зелений CI (`test:e2e` рев'юер локально не запускав, див. вище).
+
+---
+
+## Re-review — 2026-12-13 10:23 (`dc5dbe5..4ff1955`)
+
+**Перевірки рев'юера на `4ff1955`:** `pnpm build` ✅, `pnpm typecheck` ✅, `pnpm lint` ✅ (0 warnings), `pnpm test` ✅ (12 / 187),
+`pnpm test:e2e` ✅ (10 файлів / 142 тести, разом з int). CI на `4ff1955` — in progress на момент рев'ю.
+
+| # | Статус | Коментар |
+| --- | --- | --- |
+| M1 | ✅ виправлено | `test/support/db.ts`: `installFailureTrigger(prisma, table)` / `dropFailureTriggers(prisma)` — один набір імен (`crm_test_fail_<table>`, `crm_test_fail()`), тип `FailureTable` обмежує таблиці (інтерполяція в DDL безпечна). `resetDatabase()` ідемпотентно прибирає тригери **перед** `TRUNCATE`, тож лишки від вбитого прогону більше не ламають наступний. `CREATE OR REPLACE TRIGGER` потребує PG ≥ 14 — у compose і CI `postgres:17-alpine`, ок. Дублікати SQL з e2e/int прибрано |
+| M2 | ↪ follow-up | Винесено в `CRM-030` (BACKLOG): у фільтрі логувати лише name/code для помилок Prisma. Прийнято |
+| M3 | ✅ виправлено | `@ApiPayloadTooLargeResponse` на register/login, `@ApiInternalServerErrorResponse` на register; e2e `/docs-json` перевіряє `413`/`500` |
+| N6 | ✅ виправлено | `design.md` §6/§7 — exact pin |
+| N7 | ✅ виправлено | `CurrentAuth` при відсутньому `req.auth` кидає 401 (fail closed) |
+| N1–N5 | — | Не змінювались; nit, не блокують |
+| security #3 | ✅ | `AccessPayload` вимагає `exp`/`iat` (`int`). Unit-тест на токен без `exp` і без `iat` з правильним секретом + e2e-кейс «no exp (correct secret)» у AC3.3. Коректно: `jsonwebtoken` без `exp` токен приймає |
+| security #5 | ✅ | `@Public()` перенесено з класу `HealthController` на методи `health`/`ready` — новий метод у контролері вже не стане публічним випадково; e2e `/health`, `/ready` зелені |
+| QA G4 | ✅ | e2e: лише `refresh_token` cookie → `me` 401 |
+
+**Нові дрібниці (nit, не блокують):**
+- R1 nit — `apps/api/test/auth-me.e2e-spec.ts` (тест «QA G4»): `expect(body.user.id).toBeDefined()` нічого не перевіряє, `body` можна не деструктурувати.
+- R2 nit — `design.md` §8 R10 досі каже «`db:drift` у CI іде до тестів» як мітигацію; тепер мітигація — прибирання в `resetDatabase()`. Варто оновити рядок.
+
+## Вердикт після re-review: APPROVED
+
+Усі minor закриті (M2 — свідомо в CRM-030), нових blocker/major/minor немає. Злиття — після зеленого CI на `4ff1955`.

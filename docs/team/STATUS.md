@@ -143,3 +143,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 10:20 | [CRM-005] [@backend-developer] [IN-PROGRESS] раунд виправлень PR #6 (security #3/#5, code M1/M3/nits, QA G4)
 2026-12-13 10:22 | [CRM-005] [@backend-developer] [DONE] Раунд виправлень PR #6 (security #3/#5, code M1/M3/nits, QA G4); усі 6 перевірок зелені → next: @orchestrator
 2026-12-13 10:22 | [CRM-005] [@security-reviewer] [APPROVED] Re-review 4ff1955: #3 (exp/iat) і #5 (@Public на методах) виправлено, #1/#4 → CRM-023, #2/#6 → CRM-029; блокерів немає → next: @orchestrator
+2026-12-13 10:23 | [CRM-005] [@code-reviewer] [APPROVED] Re-review PR #6 (dc5dbe5..4ff1955): M1, M3, N6, N7 виправлено, M2 → CRM-030; security #3/#5 і QA G4 ок; 5/5 перевірок зелені локально (e2e 142/142) → next: @orchestrator
+2026-12-13 10:25 | [CRM-005] [@tech-writer] [IN-PROGRESS] Синхронізація PROJECT_STATUS.md і перевірка README Authentication з кодом після PR #6 → next: @tech-writer
