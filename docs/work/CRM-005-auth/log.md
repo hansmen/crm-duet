@@ -277,3 +277,29 @@
 **Відкриті питання / ризики:** 2 нові nit (порожній assert у тесті QA G4; R10 у design.md застарів). CI на 4ff1955 — in progress.
 
 **Наступний крок:** @orchestrator — злиття після зеленого CI.
+
+## [CRM-005] [@tech-writer] [DONE] — 2026-12-13 10:26
+
+**Що зроблено:**
+- `PROJECT_STATUS.md` (EN): оновлено «Last updated», «Current milestone» (M5 в роботі; exit check M4 закрито через register), «Completed» (CRM-005 пункти), «Verification» (результати останнього раунду на `4ff1955` з логів, без власного запуску), «Current limitations» (rate limit, відкликання access-JWT, refresh-cookie не використовується, 409 на register, NODE_ENV за замовчуванням, CRM-030), «Next steps» (синхронізовано з топом BACKLOG).
+- `README.md`, розділ «Authentication»: звірено з `apps/api/src/auth`, `auth-cookies.ts`, `env.schema.ts`, `setup-app.ts`, `health.controller.ts`. Єдина фактична розбіжність — `/docs-json` теж публічний (e2e «/docs-json публічні»); додано. Атрибути cookie, TTL, Secure, CSRF, перелік публічних маршрутів і CRM-023 збігаються з кодом.
+- `BACKLOG.md` не змінювався.
+
+**Артефакти:**
+- `PROJECT_STATUS.md` — оновлено
+- `README.md` — розділ Authentication, один рядок
+- `docs/team/STATUS.md` — рядки IN-PROGRESS і DONE
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build / typecheck / lint / test / test:e2e` | ⏭ not run (tech-writer, лише документація); результати взято з log.md `backend-developer` і `code-reviewer` на `4ff1955` |
+| перевірка README/PROJECT_STATUS проти коду (grep/read `apps/api/src/auth`, config, setup-app) | ✅ зроблено вручну |
+
+**Відкриті питання / ризики:**
+- У BACKLOG CRM-005 ще має статус `in-progress`; за ORCHESTRATION §7 переводить у `review` оркестратор.
+- CI на `4ff1955` ще в процесі; «Verification» це зазначає.
+- Рядок IN-PROGRESS у STATUS.md помилково має `→ next: @tech-writer` (мій рядок; журнал append-only, не виправлено).
+- Розділ «Current status» у README не згадує auth (поза скоупом цього завдання).
+
+**Наступний крок:** @orchestrator — позначити CRM-005 як `review` у BACKLOG, дочекатися зеленого CI на `4ff1955` і злити PR #6.

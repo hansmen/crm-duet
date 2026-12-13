@@ -175,7 +175,7 @@ Sign-in uses two `HttpOnly` cookies (ADR 0003), set by `POST /v1/auth/register` 
 | `refresh_token` | random token (only its HMAC is stored) | `/v1/auth` | `Strict` | `JWT_REFRESH_TTL` (30 days) |
 
 - `GET /v1/auth/me` returns the signed-in user and their workspaces. Every route except `/health`, `/ready`,
-  `/docs`, `/v1/auth/register` and `/v1/auth/login` requires the `access_token` cookie.
+  `/docs`, `/docs-json`, `/v1/auth/register` and `/v1/auth/login` requires the `access_token` cookie.
 - `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` accept `s`, `m`, `h`, `d` durations (`15m`, `30d`); the two secrets must differ.
 - `Secure` is added to both cookies when `NODE_ENV=production`, so production must be served over HTTPS.
 - State-changing requests from an untrusted browser origin are rejected with 403 (`CORS_ORIGIN` is the allow-list).
