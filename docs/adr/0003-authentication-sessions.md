@@ -203,3 +203,29 @@ Alternatives as rejected by the project owner; Option C is rejected on technical
 - Rate limits are per instance until Redis storage is introduced; documented as a known limitation.
 - Registration that reveals an existing email (409, see the CRM-005 brief) remains a known limitation until email
   confirmation (CRM-025).
+
+## Amendment (CRM-023, 2026-12-13)
+
+Decided by the solution architect within the options this ADR already allows; details in
+`docs/work/CRM-023-refresh-logout/design.md`.
+
+- **The guard checks `sid` against `sessions` on every protected request** (the path this ADR names for immediate
+  revocation). A session is valid only if it exists, belongs to `sub`, is not revoked and has not expired. Cost: one
+  primary-key read (about 0.5 ms through Prisma on localhost, spike 2026-12-13); CRM-006 reads `memberships` per request
+  anyway. Logout, reuse detection and session eviction now take effect immediately, and a token forged with a leaked
+  secret cannot name an arbitrary session. This replaces the consequence "revocation is refresh denied immediately,
+  access token expires within `JWT_ACCESS_TTL`".
+- **No grace window for concurrent refresh:** the second use of a refresh token, including a parallel one, is reuse and
+  revokes the session (as stated above; only hashes are stored, so the successor cannot be re-sent). Rotation uses
+  single statements (conditional `UPDATE … WHERE used_at IS NULL`, plain `INSERT`), no interactive transactions.
+- **At most 10 active sessions per user;** a new login revokes the oldest active ones beyond the limit.
+- **Rate limits** (`@nestjs/throttler` 6.8.0, in-memory, per route): login 10/min per IP and 10/15 min per normalized
+  email; register 10/hour per IP; refresh and logout 30/min per IP. The client IP comes from Express `trust proxy`,
+  configured by `TRUST_PROXY` (number of trusted proxy hops, default `0`; `true` is not supported because
+  `X-Forwarded-For` is client-controlled).
+- **Known trade-off of the per-email limit:** every login request counts, successful ones too, and the 15-minute block
+  is not extended. Anyone who keeps sending requests for an address (about one per minute) can therefore keep that
+  address blocked for new sign-ins; existing sessions keep working. Accepted for now; follow-up CRM-031 (key by email
+  plus IP, device cookie or CAPTCHA, shared Redis store). The email key is the address that actually signs in: the
+  tracker normalizes (trim, lower case) before checking length, and the schema bounds the raw string at 320
+  characters.

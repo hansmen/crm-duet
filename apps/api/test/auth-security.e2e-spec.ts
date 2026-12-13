@@ -118,6 +118,25 @@ describe('auth security (e2e)', () => {
     expect(JSON.stringify(okSchema)).toMatch(/workspaces/);
   });
 
+  it('CRM-023 documents refresh, logout, the refresh_token scheme and 429 in OpenAPI', async () => {
+    const res = await request(server).get('/docs-json').expect(200);
+    const paths = res.body.paths;
+    expect(res.body.components.securitySchemes.refresh_token).toMatchObject({ type: 'apiKey', in: 'cookie', name: 'refresh_token' });
+
+    const refresh = paths['/v1/auth/refresh'].post;
+    expect(Object.keys(refresh.responses)).toEqual(expect.arrayContaining(['204', '401', '403', '429']));
+    expect(refresh.security).toEqual([{ refresh_token: [] }]);
+
+    const logout = paths['/v1/auth/logout'].post;
+    expect(Object.keys(logout.responses)).toEqual(expect.arrayContaining(['204', '403', '429']));
+    expect(logout.responses).not.toHaveProperty('401');
+    expect(logout.security).toEqual(expect.arrayContaining([{ refresh_token: [] }, { access_token: [] }]));
+
+    expect(paths['/v1/auth/register'].post.responses).toHaveProperty('429');
+    expect(paths['/v1/auth/login'].post.responses).toHaveProperty('429');
+    expect(paths['/v1/auth/me'].get.responses).not.toHaveProperty('429');
+  });
+
   it('AC4.4 the code never updates passwordHash of an existing user', async () => {
     const { readdirSync, readFileSync } = await import('node:fs');
     const dir = new URL('../src/auth/', import.meta.url);

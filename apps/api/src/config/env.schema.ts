@@ -71,6 +71,13 @@ export const envSchema = z
     // Durations are parsed to seconds ("15m" -> 900).
     JWT_ACCESS_TTL: duration(60, 3600).prefault('15m'),
     JWT_REFRESH_TTL: duration(3600, 90 * 86_400).prefault('30d'),
+    // Number of trusted reverse-proxy hops for req.ip (Express `trust proxy`). 0 = ignore X-Forwarded-For.
+    // `true` is not supported: X-Forwarded-For is client-controlled.
+    TRUST_PROXY: z
+      .string()
+      .regex(/^[0-5]$/, 'must be an integer from 0 to 5 (number of trusted proxy hops)')
+      .transform(Number)
+      .prefault('0'),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_ACCESS_TTL >= env.JWT_REFRESH_TTL) {

@@ -13,6 +13,9 @@ export interface AuthContext {
 // exp and iat are mandatory: jsonwebtoken accepts a token without exp, which would never expire (security #3).
 const AccessPayload = z.object({ sub: z.uuid(), sid: z.uuid(), exp: z.number().int(), iat: z.number().int() });
 
+/** Shape of a refresh token: `randomBytes(32).toString('base64url')`. Checked before any database lookup. */
+export const REFRESH_TOKEN_FORMAT = /^[A-Za-z0-9_-]{43}$/;
+
 @Injectable()
 export class TokenService {
   constructor(

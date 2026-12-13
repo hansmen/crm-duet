@@ -45,10 +45,27 @@ describe('auth cookies', () => {
     for (const call of cookie.mock.calls) expect(call[2]).not.toHaveProperty('domain');
   });
 
-  it('clearAuthCookies clears both with the same path attributes', () => {
+  it.each([
+    ['production', true],
+    ['development', false],
+    ['test', false],
+  ] as const)('AC-L1 clearAuthCookies (NODE_ENV=%s) uses the same attributes as issuing, Secure=%s', (nodeEnv, secure) => {
     const { res, clearCookie } = fakeRes();
-    clearAuthCookies(res, 'production');
-    expect(clearCookie).toHaveBeenCalledWith('access_token', expect.objectContaining({ path: '/', httpOnly: true }));
-    expect(clearCookie).toHaveBeenCalledWith('refresh_token', expect.objectContaining({ path: '/v1/auth', httpOnly: true }));
+    clearAuthCookies(res, nodeEnv);
+    expect(clearCookie).toHaveBeenCalledTimes(2);
+    expect(clearCookie).toHaveBeenCalledWith('access_token', { httpOnly: true, secure, sameSite: 'lax', path: '/' });
+    expect(clearCookie).toHaveBeenCalledWith('refresh_token', {
+      httpOnly: true,
+      secure,
+      sameSite: 'strict',
+      path: '/v1/auth',
+    });
+  });
+
+  it('AC-R1 the refresh cookie Max-Age is the remaining session lifetime, the access cookie keeps the access TTL', () => {
+    const { res, cookie } = fakeRes();
+    setAuthCookies(res, { ...tokens, refreshTtlSeconds: 3600 }, 'development');
+    expect(cookie).toHaveBeenCalledWith('access_token', 'jwt', expect.objectContaining({ maxAge: 900_000 }));
+    expect(cookie).toHaveBeenCalledWith('refresh_token', 'rt', expect.objectContaining({ maxAge: 3_600_000 }));
   });
 });

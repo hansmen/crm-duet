@@ -146,3 +146,19 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 10:23 | [CRM-005] [@code-reviewer] [APPROVED] Re-review PR #6 (dc5dbe5..4ff1955): M1, M3, N6, N7 виправлено, M2 → CRM-030; security #3/#5 і QA G4 ок; 5/5 перевірок зелені локально (e2e 142/142) → next: @orchestrator
 2026-12-13 10:25 | [CRM-005] [@tech-writer] [IN-PROGRESS] Синхронізація PROJECT_STATUS.md і перевірка README Authentication з кодом після PR #6 → next: @tech-writer
 2026-12-13 10:26 | [CRM-005] [@tech-writer] [DONE] PROJECT_STATUS.md оновлено за логами на 4ff1955; README Authentication звірено з кодом (додано /docs-json); BACKLOG не чіпав → next: @orchestrator
+2026-12-13 10:27 | [CRM-005] [@orchestrator] [MERGED] PR #6 → main 8de4c6e; CI green; QA PASS; security + code review APPROVED
+2026-12-13 10:27 | [CRM-023] [@orchestrator] [IN-PROGRESS] size: M (+security: auth) — architect (design з brief/AC) → backend → QA ∥ security ∥ code review
+2026-12-13 10:28 | [CRM-023] [@solution-architect] [IN-PROGRESS] Дизайн refresh/logout/rate limit/session check (design.md з Brief+AC, size M)
+2026-12-13 10:34 | [CRM-023] [@solution-architect] [DONE] design.md (brief+AC R/L/S/C/T, без міграції, guard звіряє sid, без grace window, throttler 6.8.0, TRUST_PROXY) + amendment ADR 0003 → next: @backend-developer
+2026-12-13 10:34 | [CRM-023] [@backend-developer] [IN-PROGRESS] Старт реалізації refresh/logout/session check/rate limit за design.md §7 (кроки 1-8) → next: @qa-engineer
+2026-12-13 19:47 | [CRM-023] [@backend-developer] [DONE] refresh/logout/session check/ліміт сесій/rate limit реалізовано за design.md; build, typecheck, lint, test (246), test:e2e (182), db:drift зелені → next: @qa-engineer
+2026-12-13 19:48 | [CRM-023] [@code-reviewer] [IN-PROGRESS] Code review PR #7 (refresh/logout/session check/rate limit)
+2026-12-13 19:48 | [CRM-023] [@security-reviewer] [IN-PROGRESS] Security-рев'ю PR #7 (refresh-ротація, logout, sid-guard, rate limit)
+2026-12-13 19:48 | [CRM-023] [@qa-engineer] [IN-PROGRESS] Матриця AC, 6 перевірок, evidence, qa-report
+2026-12-13 19:50 | [CRM-023] [@qa-engineer] [APPROVED] QA pass: усі AC-R/L/S/C/T і exit check M5 покриті тестами, 6/6 перевірок зелені, evidence опубліковано (гілка evidence, CRM-023/), дефектів немає → next: @security-reviewer ∥ @code-reviewer
+2026-12-13 19:51 | [CRM-023] [@code-reviewer] [APPROVED] PR #7: blocker/major немає, 5 minor + 4 nit (test env leak, флейк int AC-C1, Retry-After-email, OpenAPI-тест, PROJECT_STATUS); build/typecheck/lint/test зелені → next: @orchestrator
+2026-12-13 19:51 | [CRM-023] [@security-reviewer] [CHANGES-REQUESTED] PR #7: 1 major (обхід per-email ліміту login через пробіли >320 символів), 2 minor (безстроковий лок-аут жертви; X-RateLimit-*-email як оракул активності), 2 nit; ротація/reuse/logout/guard/CSRF/TRUST_PROXY ок; audit чистий → next: @backend-developer
+2026-12-13 19:52 | [CRM-023] [@backend-developer] [IN-PROGRESS] Правки за security/code review PR #7 (emailTracker, setHeaders, doc, тести) → next: @qa-engineer
+2026-12-13 19:54 | [CRM-023] [@backend-developer] [DONE] Правки за security (#1 major emailTracker/схема, #3 setHeaders+Retry-After) і code review (minor #1-#5); build/typecheck/lint/test 250/e2e 187/db:drift зелені → next: @security-reviewer
+2026-12-13 19:55 | [CRM-023] [@code-reviewer] [APPROVED] Re-review 2a62a22: minor #1-#5 закрито, security #1/#3 і AuthThrottlerGuard коректні; build/typecheck/lint/test (250) зелені, нових зауважень вище nit немає → next: @orchestrator
+2026-12-13 19:56 | [CRM-023] [@security-reviewer] [APPROVED] Re-review PR #7 (6692779): #1 major закрито (normalize→length + max(320)), #3 закрито (без *-email заголовків), #2 задокументовано (CRM-031), AuthThrottlerGuard ок; test 250, e2e 187, typecheck/lint/audit зелені → next: @orchestrator

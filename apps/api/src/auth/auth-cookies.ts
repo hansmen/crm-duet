@@ -11,7 +11,7 @@ export interface AuthTokens {
   refreshToken: string;
   /** Seconds (JWT_ACCESS_TTL). */
   accessTtlSeconds: number;
-  /** Seconds (JWT_REFRESH_TTL). */
+  /** Seconds: JWT_REFRESH_TTL at login, the remaining session lifetime after a refresh. */
   refreshTtlSeconds: number;
 }
 
@@ -34,7 +34,10 @@ export function setAuthCookies(res: Response, tokens: AuthTokens, nodeEnv: Env['
   });
 }
 
-/** Used by logout in CRM-023. */
+/**
+ * Expires both cookies (logout, and every failed refresh). Attributes match setAuthCookies, otherwise
+ * the browser would keep the original cookie.
+ */
 export function clearAuthCookies(res: Response, nodeEnv: Env['NODE_ENV']): void {
   const secure = nodeEnv === 'production';
   res.clearCookie(ACCESS_COOKIE, { httpOnly: true, secure, sameSite: 'lax', path: '/' });
