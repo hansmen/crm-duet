@@ -211,3 +211,6 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 02:11 | [CRM-007] [@database-engineer] [DONE] Модель Company + міграція add_companies (ICU-колація name, citext industry, 3 індекси, FK cascade), resetDatabase, I2; db:drift порожній, 5/5 перевірок зелені → next: @backend-developer
 2026-12-14 02:12 | [CRM-007] [@backend-developer] [IN-PROGRESS] Кроки 2-10: common/text, escape-like, soft-delete, схеми, сервіс, контролер, тести (unit/int/e2e), README → next: @qa-engineer
 2026-12-14 02:20 | [CRM-007] [@backend-developer] [DONE] Кроки 2-10: companies (text/escape-like/soft-delete, схеми, сервіс, контролер, README, unit/e2e T1-T10/int-гонки); build/typecheck/lint/test/test:e2e/db:drift зелені → next: @qa-engineer
+2026-12-14 02:21 | [CRM-007] [@security-reviewer] [IN-PROGRESS] Security review PR #11 (companies CRUD, soft delete ADR 0006, пошук/сортування, website)
+2026-12-14 02:21 | [CRM-007] [@qa-engineer] [IN-PROGRESS] QA компаній: матриця AC, 5 перевірок, evidence
+2026-12-14 02:21 | [CRM-007] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #11 (компанії, еталон бізнес-ресурсу)
