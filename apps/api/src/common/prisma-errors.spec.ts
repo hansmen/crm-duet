@@ -12,6 +12,15 @@ describe('isUniqueViolation', () => {
     expect(isUniqueViolation(p2002(INDEX), INDEX)).toBe(true);
   });
 
+  it('is true for P2010 (raw statement) raised by the named index, false for another index (CRM-037 P13)', () => {
+    const p2010 = (index: unknown) =>
+      known('P2010', { driverAdapterError: { cause: { originalCode: '23505', constraint: { index } } } });
+    expect(isUniqueViolation(p2010(INDEX), INDEX)).toBe(true);
+    expect(isUniqueViolation(p2010('other_key'), INDEX)).toBe(false);
+    expect(isUniqueViolation(known('P2010', { code: '42P01' }), INDEX)).toBe(false);
+    expect(isUniqueViolation(known('P2010'), INDEX)).toBe(false);
+  });
+
   it('is false for P2002 raised by another index', () => {
     expect(isUniqueViolation(p2002('other_key'), INDEX)).toBe(false);
   });

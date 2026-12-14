@@ -187,3 +187,13 @@ export const MALFORMED_IDS: readonly string[] = [
 export async function snapshotContacts(prisma: PrismaService, workspaceId: string): Promise<unknown> {
   return prisma.contact.findMany({ where: { workspaceId }, orderBy: { id: 'asc' } });
 }
+
+/** All pipelines of a workspace, deleted ones included (all columns, `updated_at` too, ordered) for "did not change" checks. */
+export async function snapshotPipelines(prisma: PrismaService, workspaceId: string): Promise<unknown> {
+  return prisma.pipeline.findMany({ where: { workspaceId }, orderBy: { id: 'asc' } });
+}
+
+/** All stages of a workspace, deleted ones included (all columns, `updated_at` and `position` too, ordered). */
+export async function snapshotStages(prisma: PrismaService, workspaceId: string): Promise<unknown> {
+  return prisma.stage.findMany({ where: { workspaceId }, orderBy: { id: 'asc' } });
+}

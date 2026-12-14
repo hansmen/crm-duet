@@ -2,6 +2,7 @@ import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/co
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { defaultPipelineNestedCreate } from '../pipelines/default-pipeline.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthTokens } from './auth-cookies.js';
 import type { AuthResult, LoginBody, RegisterBody } from './auth.schemas.js';
@@ -45,12 +46,17 @@ export class AuthService {
 
     let user: AuthUser & { sessions: { id: string }[] };
     try {
-      // One nested write: user + membership + workspace + session + refresh token, atomic (BR1).
+      // One nested write: user + membership + workspace + default pipeline with stages (ADR 0009) + session + refresh token, atomic (BR1).
       user = await this.prisma.user.create({
         data: {
           email: body.email,
           passwordHash,
-          memberships: { create: { role: 'owner', workspace: { create: { name: 'Personal workspace' } } } },
+          memberships: {
+            create: {
+              role: 'owner',
+              workspace: { create: { name: 'Personal workspace', pipelines: { create: defaultPipelineNestedCreate() } } },
+            },
+          },
           sessions: {
             create: {
               expiresAt: new Date(Date.now() + refreshTtl * 1000),

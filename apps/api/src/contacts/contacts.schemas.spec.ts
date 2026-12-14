@@ -1,4 +1,5 @@
-import { ContactList, ContactView, CreateContactBody, ListContactsQuery, UpdateContactBody, UuidField } from './contacts.schemas.js';
+import { ContactList, ContactView, CreateContactBody, ListContactsQuery, UpdateContactBody } from './contacts.schemas.js';
+import { UuidField } from '../common/uuid.js';
 
 const fields = (r: { error?: { issues: { path: PropertyKey[] }[] } }) =>
   new Set(r.error?.issues.map((i) => String(i.path[0])));

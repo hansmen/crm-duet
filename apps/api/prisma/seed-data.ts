@@ -1,5 +1,6 @@
 import { normalizeEmail } from '../src/common/normalize-email.js';
 import type { MembershipRole, PrismaClient } from '../src/generated/prisma/client.js';
+import { insertDefaultPipelines } from '../src/pipelines/default-pipeline.js';
 
 // Deterministic seed (BR11): fixed primary keys, so tests and manual checks can refer to these records.
 // The .test TLD is reserved (RFC 2606). No passwords: passwordHash is always null (BR10).
@@ -102,5 +103,7 @@ export async function runSeed(prisma: PrismaClient): Promise<void> {
         update: { role },
       });
     }
+    // Default "Sales" pipeline for seed workspaces that have none (ADR 0009); idempotent, same SQL shape as the backfill.
+    await insertDefaultPipelines(tx, SEED_WORKSPACES.map((w) => w.id));
   });
 }

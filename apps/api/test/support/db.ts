@@ -19,6 +19,8 @@ export async function resetDatabase(prisma: PrismaService): Promise<void> {
   }
   // A killed run may have left a failure trigger behind; it would break unrelated tests.
   await dropFailureTriggers(prisma);
+  await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS crm_test_stage_fault ON stages');
+  await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS crm_test_stage_fault()');
   await prisma.$executeRaw`TRUNCATE TABLE refresh_tokens, sessions, stages, pipelines, contacts, companies, memberships, users, workspaces CASCADE`;
 }
 

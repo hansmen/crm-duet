@@ -520,4 +520,43 @@ describe('workspaces (e2e)', () => {
       expect(one.patch.responses).toEqual(expect.objectContaining({ 200: expect.anything(), 400: expect.anything(), 403: expect.anything(), 404: expect.anything() }));
     });
   });
+  describe('default pipeline (CRM-037, ADR 0009)', () => {
+    const SALES = [
+      ['Lead', 'open', 0], ['Qualified', 'open', 1], ['Proposal', 'open', 2], ['Negotiation', 'open', 3], ['Won', 'won', 4], ['Lost', 'lost', 5],
+    ];
+    const pipelines = (creds: Credentials, ws: string) =>
+      request(server).get(`/v1/workspaces/${ws}/pipelines`).set('Cookie', as(creds));
+    const stagesOf = (p: { stages: { name: string; type: string; position: number }[] }) => p.stages.map((s) => [s.name, s.type, s.position]);
+
+    it('AC10.1 AC10.7 a created workspace has exactly one "Sales" with the six stages; the response is unchanged', async () => {
+      const user = await register(server, email('a'));
+      const res = await create(user, { name: 'Acme' }).expect(201);
+      expect(Object.keys(res.body).sort()).toEqual(KEYS);
+      const got = (await pipelines(user, res.body.id).expect(200)).body;
+      expect(got.items).toHaveLength(1);
+      expect(got.items[0]).toMatchObject({ name: 'Sales', deletedAt: null });
+      expect(stagesOf(got.items[0])).toEqual(SALES);
+      // the pipeline limit counts it: nine more fit
+      for (let i = 0; i < 9; i++) {
+        await request(server).post(`/v1/workspaces/${res.body.id}/pipelines`).set('Cookie', as(user)).send({ name: `P${i}` }).expect(201);
+      }
+      await request(server).post(`/v1/workspaces/${res.body.id}/pipelines`).set('Cookie', as(user)).send({ name: 'P9' }).expect(409);
+    });
+
+    it('AC10.2 the personal workspace of a registered user has the same "Sales"', async () => {
+      const user = await register(server, email('b'));
+      const ws = (await me(server, user.access).expect(200)).body.workspaces[0].id;
+      const got = (await pipelines(user, ws).expect(200)).body;
+      expect(got.items.map((p: { name: string }) => p.name)).toEqual(['Sales']);
+      expect(stagesOf(got.items[0])).toEqual(SALES);
+    });
+
+    it('AC10.4 a refused create (limit) leaves no workspace, pipeline or stage behind', async () => {
+      const user = await register(server, email('c'));
+      await own(user.userId, 19); // + the personal one = 20 owned
+      const before = [await prisma.workspace.count(), await prisma.pipeline.count(), await prisma.stage.count()];
+      await create(user, { name: 'Over the limit' }).expect(409);
+      expect([await prisma.workspace.count(), await prisma.pipeline.count(), await prisma.stage.count()]).toEqual(before);
+    });
+  });
 });

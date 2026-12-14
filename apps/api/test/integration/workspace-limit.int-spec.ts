@@ -99,4 +99,22 @@ describe('WorkspacesService.create against PostgreSQL (CRM-006)', () => {
     expect(view.name).toBe("'; DROP TABLE workspaces;--");
     expect(await prisma.workspace.count()).toBe(1);
   });
+  it('AC10.4 AC10.5 AC12.16 ten parallel creates at the limit of 3: exactly 3 workspaces, each with ONE Sales of six stages, no orphans', async () => {
+    const limited = new WorkspacesService(prisma, new ConfigService<Env, true>({ MAX_OWNED_WORKSPACES: 3 }));
+    const userId = await newUser();
+    const pipelinesBefore = await prisma.pipeline.count();
+    const results = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => limited.create(userId, `race-${i}`)));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(3);
+    for (const r of results) if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(ConflictException);
+    expect(pipelinesBefore).toBe(0);
+    expect(await prisma.workspace.count()).toBe(3);
+    const perWorkspace = await prisma.$queryRaw<{ pipelines: number; stages: number; names: string }[]>`
+      SELECT (SELECT count(*) FROM pipelines p WHERE p.workspace_id = w.id)::int AS pipelines,
+             (SELECT count(*) FROM stages s WHERE s.workspace_id = w.id AND s.deleted_at IS NULL)::int AS stages,
+             (SELECT string_agg(p.name::text, ',') FROM pipelines p WHERE p.workspace_id = w.id) AS names
+      FROM workspaces w`;
+    expect(perWorkspace).toEqual(Array.from({ length: 3 }, () => ({ pipelines: 1, stages: 6, names: 'Sales' })));
+    expect(await prisma.pipeline.count()).toBe(3);
+    expect(await prisma.stage.count()).toBe(18);
+  });
 });

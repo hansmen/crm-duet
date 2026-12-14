@@ -76,3 +76,28 @@
 - Для backfill-тесту int-spec виконує блок через `$executeRawUnsafe` (один оператор, без параметрів).
 
 **Наступний крок:** @backend-developer, крок 3 (`default-pipeline.ts`, `WorkspacesService.create`, `AuthService.register`, seed).
+
+## [CRM-037] [@backend-developer] [DONE] — 2026-12-14 (кроки 3–13)
+
+**Що зроблено (design §8, кроки 3–13):**
+- Крок 3: `src/pipelines/default-pipeline.ts` (`DEFAULT_PIPELINE`, `stageArrays`, `defaultPipelineNestedCreate`, `insertDefaultPipelines`) + U6 (VALUES між маркерами в `migration.sql` = шаблон). `WorkspacesService.create`: CTE розширено `p`/`s` (`unnest … WITH ORDINALITY`), один оператор після `ownedWorkspacesLock`. `AuthService.register`: вкладений `pipelines.create`. Seed: `insertDefaultPipelines` у тій самій транзакції. Тести: U7, U8, I4 (fault injection: `POST /pipelines`, `POST /workspaces`, реєстрація; AC10.13 для 5 шляхів), I5 (+гонка 10 створень при ліміті 3: рівно по одному Sales з 6 стадіями), I6 (seed, ідемпотентність, видалений дефолт не воскресає), e2e (AC10.1/10.2/10.4/10.7).
+- Крок 4: `advisory-locks.ts` (+`workspacePipelines` 6037, `pipelineStages` 6137, порядок у коментарі), `isUniqueViolation` приймає P2002 і P2010 (+U1), `UuidField` перенесено в `common/uuid.ts`.
+- Кроки 5–6: `pipelines.constants.ts`, `pipelines.schemas.ts` (+U2), `pipeline-statements.ts` (6 чистих `Prisma.sql`-будівників: createPipeline, restorePipeline, createStage, deleteStage, restoreStage, reorderStages; усі значення — параметри) + U5.
+- Кроки 7–9: `PipelinesService`, `StagesService`, `pipelines.views.ts` (селекти/мапери), `PipelinesController` + `StagesController` (`PUT order` перед `:stageId`), `PipelinesModule`, `AppModule`, Swagger (409 де треба, опис 400 для reorder). Усі записи конфігурації — batch `$transaction([lock, statement], ReadCommitted)`; жодних інтерактивних транзакцій. U3/U4 під `guardedPrisma` + `expectScopedCalls` (включно зі шляхами помилок і relation-фільтром `pipeline: { is: scoped }`).
+- Кроки 10–12: `test/pipelines.e2e-spec.ts` (33), `test/stages.e2e-spec.ts` (~43), `test/pipelines-isolation.e2e-spec.ts` (21, T1–T10, T5 стадія чужого пайплайна/воркспейсу, колишній член, multi), `test/integration/pipelines-concurrency.int-spec.ts` (17 сценаріїв AC12.1–12.15, 10–30 повторів, SQL-інваріанти I1–I6 після кожного раунду; перевірено мутацією: без lock-а падає 12 з 17), `test/integration/default-pipeline.int-spec.ts` (4). Підтримка: `test/support/{pipelines,fault-injection}.ts`, `snapshotPipelines/Stages` у `tenancy.ts`, `resetDatabase` знімає fault-тригер.
+- Крок 13: README «Pipelines and stages».
+
+**Перевірки (з кореня):** `build` OK; `typecheck` OK; `lint` OK; `test` 39 файлів, **1041** (було 904, +137); `test:e2e` 35 файлів, **758** passed + 1 todo (було 634, +124); `db:drift` — No difference detected. Нових залежностей немає; схему/міграції/`generated`/`dist` не змінював; гілку не перемикав, не комітив.
+
+**Відхилення від design/spec (для рев'ю):**
+1. **AC1.11 (масив як тіло `POST /pipelines`)**: 400 є, але повідомлення загальне Zod («expected object, received array»), не «name…» — так само, як у contacts (CRM-036). Тест перевіряє `/object/`.
+2. **Рядок результату `insertDefaultPipelines`** повертає кількість рядків фінального INSERT (6 стадій), а не 7 — тест відповідає цьому.
+3. `PIPELINE_SELECT`/`STAGE_SELECT` та мапери винесено в `pipelines.views.ts` (щоб `StagesService` не імпортував `PipelinesService`); `pipelines.constants.ts` містить ще й тексти 409.
+4. Відповіді create/restore/reorder будуються з рядків того ж оператора (як у design); `GET`-и стадій — Prisma `findMany` без `json`. Таймстемпи з `row_to_json` нормалізуються `new Date().toISOString()`.
+5. Тест 'AC11.19' (OpenAPI) лежить у `pipelines.e2e-spec.ts` (рівно 12 операцій зі статусами 2xx/400/401/403/404/409/413 за застосовністю); E4 `workspace-routes.e2e-spec` перебирає нові маршрути автоматично і зелений без змін.
+6. `UuidField` перенесено з `contacts.schemas.ts` у `common/uuid.ts`; тест контактів імпортує звідти (поведінка не змінилась).
+7. У юніт-спеках U3/U4 `$queryRaw` дозволений через `allow` сторожа й журналюється як окремий запис; перевірка `workspace_id`/параметрів raw SQL — U5.
+
+**Ризики/примітки для QA і рев'ю:** raw SQL у `pipeline-statements.ts` — обов'язковий пункт рев'ю (R3); лог при fault-injection тестах містить очікувані `AllExceptionsFilter` ERROR; перевірки на `postgres:17-alpine` (CI) не виконувались — лише локальний PG 16. Щільність позицій тримають оператори, не БД (I1 перевіряє `invariantViolations` після кожного e2e/int-сценарію).
+**NEEDS-INPUT:** немає.
+**Наступний крок:** @qa-engineer (матриця AC↔тести — design §6; рекомендовані прогалини для QA: AC9.x/AC12.x на межах, повторний прогін гонок ≥ 30).

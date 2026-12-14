@@ -1,0 +1,164 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { workspacePipelinesLock } from '../common/advisory-locks.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import { scoped } from '../common/soft-delete.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { hasRole } from '../workspaces/min-role.decorator.js';
+import type { WorkspaceContext } from '../workspaces/workspace-context.js';
+import { DEFAULT_PIPELINE, stageArrays } from './default-pipeline.js';
+import {
+  createPipelineSql,
+  restorePipelineSql,
+  type CreatePipelineResult,
+  type RestorePipelineResult,
+} from './pipeline-statements.js';
+import {
+  PIPELINE_LIMIT_MESSAGE,
+  PIPELINE_NAME_MESSAGE,
+  PIPELINE_NAME_UNIQUE,
+} from './pipelines.constants.js';
+import type {
+  CreatePipelineBody,
+  ListPipelinesQuery,
+  PipelineList,
+  PipelineView,
+  StageView,
+  UpdatePipelineBody,
+} from './pipelines.schemas.js';
+import { PIPELINE_SELECT, STAGE_SELECT, toPipelineView, toStageView } from './pipelines.views.js';
+
+type PipelineRecord = Prisma.PipelineGetPayload<{ select: typeof PIPELINE_SELECT }>;
+
+const pipelineNotFound = () => new NotFoundException('Pipeline not found');
+
+/**
+ * Pipelines of a workspace (CRM-037, soft delete per ADR 0006, ordered child collection per ADR 0008). Reads and the
+ * simple writes are Prisma calls built from `scoped(workspaceId, state)`; the writes that must respect the limit of
+ * 10 active pipelines and the active name (create, rename, restore) are a batch `[workspacePipelinesLock, statement]`
+ * at READ COMMITTED: the statement takes its snapshot AFTER the lock (CRM-006 spike S1), so concurrent writers
+ * serialize. No interactive transaction. Refusals (404/409/400) come from the facts row of the same statement.
+ */
+@Injectable()
+export class PipelinesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(ctx: WorkspaceContext, q: ListPipelinesQuery): Promise<PipelineList> {
+    // The trash needs admin+; checked here (after Zod, so a 400 comes first) because it depends on a query value.
+    if (q.deleted === 'only' && !hasRole(ctx.role, 'admin')) throw new ForbiddenException('Insufficient role');
+    const deleted = q.deleted === 'only';
+    const rows = await this.prisma.pipeline.findMany({
+      where: scoped(ctx.workspaceId, deleted ? 'deleted' : 'active'),
+      orderBy: deleted ? [{ deletedAt: 'desc' }, { id: 'asc' }] : [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: PIPELINE_SELECT,
+    });
+    return { items: await this.withStages(ctx, rows) };
+  }
+
+  async get(ctx: WorkspaceContext, id: string): Promise<PipelineView> {
+    const row = await this.prisma.pipeline.findFirst({ where: { ...scoped(ctx.workspaceId), id }, select: PIPELINE_SELECT });
+    if (!row) throw pipelineNotFound();
+    return (await this.withStages(ctx, [row]))[0]!;
+  }
+
+  async create(ctx: WorkspaceContext, b: CreatePipelineBody): Promise<PipelineView> {
+    const stages = stageArrays(b.stages ?? DEFAULT_PIPELINE.stages);
+    const [, rows] = await this.writeWithNameConflict(
+      this.prisma.$transaction(
+        [
+          workspacePipelinesLock(this.prisma, ctx.workspaceId),
+          this.prisma.$queryRaw<CreatePipelineResult[]>(createPipelineSql(ctx.workspaceId, b.name, stages, new Date())),
+        ],
+        // Explicit: in REPEATABLE READ/SERIALIZABLE the snapshot would be taken by the first statement, before the lock.
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      ),
+    );
+    const f = rows[0]!;
+    // BR12: the limit is reported before the name.
+    if (!f.underLimit) throw new ConflictException(PIPELINE_LIMIT_MESSAGE);
+    if (!f.nameFree) throw new ConflictException(PIPELINE_NAME_MESSAGE);
+    if (!f.stagesDistinct) throw new BadRequestException(['stages: must not contain duplicate names']);
+    return toPipelineView(f.pipeline!, (f.stages ?? []).map(toStageView));
+  }
+
+  async rename(ctx: WorkspaceContext, id: string, b: UpdatePipelineBody): Promise<PipelineView> {
+    const [, rows] = await this.writeWithNameConflict(
+      this.prisma.$transaction(
+        [
+          workspacePipelinesLock(this.prisma, ctx.workspaceId),
+          this.prisma.pipeline.updateManyAndReturn({
+            where: { ...scoped(ctx.workspaceId), id },
+            data: { name: b.name },
+            select: PIPELINE_SELECT,
+          }),
+        ],
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      ),
+    );
+    if (rows.length !== 1) throw pipelineNotFound();
+    return (await this.withStages(ctx, rows))[0]!;
+  }
+
+  /**
+   * Soft delete. The stages are not touched (BR10), so after a restore their positions are still dense. No lock:
+   * fewer active pipelines or a freed name cannot break the limit or the uniqueness.
+   */
+  async remove(ctx: WorkspaceContext, id: string): Promise<void> {
+    const { count } = await this.prisma.pipeline.updateMany({
+      where: { ...scoped(ctx.workspaceId), id },
+      data: { deletedAt: new Date() },
+    });
+    if (count !== 1) throw pipelineNotFound();
+  }
+
+  async restore(ctx: WorkspaceContext, id: string): Promise<PipelineView> {
+    const [, rows] = await this.writeWithNameConflict(
+      this.prisma.$transaction(
+        [
+          workspacePipelinesLock(this.prisma, ctx.workspaceId),
+          this.prisma.$queryRaw<RestorePipelineResult[]>(restorePipelineSql(ctx.workspaceId, id, new Date())),
+        ],
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      ),
+    );
+    const f = rows[0]!;
+    if (!f.found) throw pipelineNotFound();
+    if (!f.underLimit) throw new ConflictException(PIPELINE_LIMIT_MESSAGE);
+    if (!f.nameFree) throw new ConflictException(PIPELINE_NAME_MESSAGE);
+    return toPipelineView(f.pipeline!, (f.stages ?? []).map(toStageView));
+  }
+
+  /**
+   * 409 for the active-name unique index only (a safety net: the gates and the lock keep it from firing; P2002 from a
+   * model write, P2010 from a raw statement); every other error is a bug: rethrow.
+   */
+  private async writeWithNameConflict<T>(write: Promise<T>): Promise<T> {
+    try {
+      return await write;
+    } catch (err) {
+      if (isUniqueViolation(err, PIPELINE_NAME_UNIQUE)) throw new ConflictException(PIPELINE_NAME_MESSAGE);
+      throw err;
+    }
+  }
+
+  /**
+   * Views with the ACTIVE stages by position, for any number of pipelines with ONE scoped query (none for no rows).
+   * Also for the trash: a deleted pipeline shows the stages it keeps (BR15).
+   */
+  private async withStages(ctx: WorkspaceContext, rows: PipelineRecord[]): Promise<PipelineView[]> {
+    const stages = new Map<string, StageView[]>();
+    if (rows.length > 0) {
+      const found = await this.prisma.stage.findMany({
+        where: { ...scoped(ctx.workspaceId), pipelineId: { in: rows.map((r) => r.id) } },
+        orderBy: [{ pipelineId: 'asc' }, { position: 'asc' }],
+        select: STAGE_SELECT,
+      });
+      for (const s of found) {
+        const list = stages.get(s.pipelineId) ?? [];
+        list.push(toStageView(s));
+        stages.set(s.pipelineId, list);
+      }
+    }
+    return rows.map((r) => toPipelineView(r, stages.get(r.id) ?? []));
+  }
+}

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { defaultPipelineNestedCreate } from '../pipelines/default-pipeline.js';
 import { AuthService } from './auth.service.js';
 import type { PasswordHasher } from './password-hasher.js';
 import type { SessionService } from './session.service.js';
@@ -55,7 +56,11 @@ describe('AuthService.register', () => {
     const args = prisma.user.create.mock.calls[0]![0];
     expect(args.data.email).toBe('alice@acme.test');
     expect(args.data.passwordHash).toBe('$argon2id$hash');
-    expect(args.data.memberships.create).toEqual({ role: 'owner', workspace: { create: { name: 'Personal workspace' } } });
+    // AC10.2 / ADR 0009: the default pipeline is part of the same nested write
+    expect(args.data.memberships.create).toEqual({
+      role: 'owner',
+      workspace: { create: { name: 'Personal workspace', pipelines: { create: defaultPipelineNestedCreate() } } },
+    });
     expect(args.data.sessions.create.refreshTokens.create).toEqual({ tokenHash: 'h'.repeat(64) });
     expect(args.data.sessions.create.expiresAt).toBeInstanceOf(Date);
     expect(result).toEqual({

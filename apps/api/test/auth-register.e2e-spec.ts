@@ -64,6 +64,19 @@ describe('POST /v1/auth/register (e2e)', () => {
     expect(res.body.user.createdAt).toBe(user.createdAt.toISOString());
   });
 
+  it('AC10.2 the personal workspace gets the default pipeline "Sales" with six stages, nothing else', async () => {
+    const res = await register({ email: 'alice@acme.test', password: PW }).expect(201);
+    const pipelines = await prisma.pipeline.findMany({ where: { workspaceId: res.body.workspaces[0].id }, include: { stages: { orderBy: { position: 'asc' } } } });
+    expect(pipelines.map((p) => p.name)).toEqual(['Sales']);
+    expect(pipelines[0]!.deletedAt).toBeNull();
+    expect(pipelines[0]!.stages.map((st) => [st.name, st.type, st.position, st.workspaceId])).toEqual(
+      ['Lead:open', 'Qualified:open', 'Proposal:open', 'Negotiation:open', 'Won:won', 'Lost:lost'].map((v, i) => [...v.split(':'), i, res.body.workspaces[0].id]),
+    );
+    expect(await prisma.pipeline.count()).toBe(1);
+    expect(await prisma.stage.count()).toBe(6);
+    expect(Object.keys(res.body).sort()).toEqual(['user', 'workspaces']);
+  });
+
   it('AC1.3 sets both HttpOnly cookies and signs the user in', async () => {
     const agent = request.agent(server);
     const res = await agent.post('/v1/auth/register').send({ email: 'alice@acme.test', password: PW }).expect(201);

@@ -3,21 +3,12 @@ import { Email } from '../common/email.js';
 import { normalizeEmail } from '../common/normalize-email.js';
 import { PaginationQuery, pageOf } from '../common/pagination.js';
 import { plainText, queryText } from '../common/text.js';
-import { isUuidShaped } from '../common/uuid.js';
+import { UuidField } from '../common/uuid.js';
 
 export const PersonName = plainText({ max: 100 }); // BR1: firstName, lastName
 export const JobTitle = plainText({ max: 100 }); // BR5
 export const Phone = plainText({ max: 50 }); // BR4
 export const Notes = plainText({ max: 5000, multiline: true }); // BR6
-
-/**
- * Same rule as `UuidOrNotFoundPipe` (any version, any case; z.uuid() would reject RFC-invalid variants that the path
- * accepts), canonical lower case. A body/query field that is not a UUID is a 400 (D6, BR8).
- */
-export const UuidField = z
-  .string()
-  .refine(isUuidShaped, 'must be a UUID')
-  .transform((s) => s.toLowerCase());
 
 /** Absent = no change (PATCH) or null (create); `null` = clear. */
 const optional = <T extends z.ZodType>(t: T) => t.nullable().optional();

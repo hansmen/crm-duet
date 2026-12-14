@@ -272,6 +272,47 @@ Contacts (CRM-036) live under `/v1/workspaces/:workspaceId/contacts` (ADR 0004);
   and absent from lists, `?deleted=only` is the trash for admin or owner, restoring an active contact is `404`.
 - An invalid UUID in `:contactId` is `404 Contact not found` (never `400`).
 
+## Pipelines and stages
+
+Pipelines and their stages (CRM-037) live under `/v1/workspaces/:workspaceId/pipelines` (ADR 0004); every route needs workspace membership. They are the configuration deals (CRM-040) will refer to. There are no deals yet.
+
+| Route | Role | Notes |
+| --- | --- | --- |
+| `GET /pipelines` | member (`?deleted=only` admin+) | `200 { items }`, each pipeline with its **active** stages by position; ordered by creation (`createdAt, id`); no pagination (at most 10 active) |
+| `POST /pipelines` | admin+ | body `{ name, stages?: [{ name, type? }] }` (1..20 stages with distinct names); without `stages` the default six are created; `201`; `409` for the limit or a taken name |
+| `GET /pipelines/:pipelineId` | member | `200`; a deleted pipeline is `404` |
+| `PATCH /pipelines/:pipelineId` | admin+ | body `{ name }` (stages are changed on their own routes); `409` for a taken name |
+| `DELETE /pipelines/:pipelineId` | admin+ | soft delete, `204`; the stages are kept untouched |
+| `POST /pipelines/:pipelineId/restore` | admin+ | `200` with the pipeline and its stages; the body is ignored; `409` if the limit is reached or the name is taken |
+| `GET /pipelines/:pipelineId/stages` | member (`?deleted=only` admin+) | `200 { items }` by position; no pagination (at most 20 active) |
+| `POST /pipelines/:pipelineId/stages` | admin+ | body `{ name, type?, position? }`; inserts at `position` (the following stages shift by one; at or past the end, or absent, appends); `201` with the stage |
+| `PUT /pipelines/:pipelineId/stages/order` | admin+ | body `{ stageIds }`; `200 { items }` in the new order |
+| `PATCH /pipelines/:pipelineId/stages/:stageId` | admin+ | body `{ name?, type? }`, at least one; the position is never changed here |
+| `DELETE /pipelines/:pipelineId/stages/:stageId` | admin+ | soft delete, `204`; the following stages move up; `409` for the last active stage |
+| `POST /pipelines/:pipelineId/stages/:stageId/restore` | admin+ | `200`; the stage returns at the END of the pipeline; `409` if the limit is reached or the name is taken |
+
+- **Default pipeline (ADR 0009):** every workspace starts with one pipeline, **Sales**, with the stages `Lead`, `Qualified`,
+  `Proposal`, `Negotiation` (type `open`), `Won` (`won`) and `Lost` (`lost`). It is created in the same atomic write as the
+  workspace (`POST /workspaces` and registration), existing workspaces got it from the migration, and the seed gives it to the
+  demo workspaces. It is an ordinary pipeline: it can be renamed, edited or deleted, and nothing recreates it. The template is
+  `apps/api/src/pipelines/default-pipeline.ts` (the migration carries a literal copy; a unit test proves they are equal).
+- **Names** are plain text, 1..100 code points, case-insensitive (also for Cyrillic) and unique among the **active** pipelines of
+  a workspace and among the **active** stages of a pipeline; a deleted one frees its name. A stage `type` is `open`, `won`
+  or `lost` (default `open`) and can be changed freely.
+- **Limits:** at most **10 active pipelines** per workspace and **20 active stages** per pipeline; deleted ones are not counted.
+  When a limit and a name both fail, the limit message wins.
+- **Positions (ADR 0008):** the active stages of a pipeline always have the positions `0..n-1` without gaps or duplicates.
+  Create with `position`, delete and restore keep that in one database statement; a deleted stage has `position: null`.
+  `PUT .../order` takes **exactly** the ids of the active stages, each once, and answers `400` otherwise (`stageIds: must list every
+  active stage of the pipeline exactly once; reload the stages and retry`): a missing, extra, deleted, foreign or unknown id all give
+  the same `400` (it is also the answer to a stale list after another admin added or removed a stage - reload and retry).
+- **Concurrency:** every write of the stages of one pipeline (and create, rename and restore of pipelines of one workspace) runs
+  under a PostgreSQL advisory lock as `[lock, one gated statement]` in a batch transaction at READ COMMITTED, so parallel
+  requests give consistent positions, limits and names; a unique constraint is only the safety net.
+- **Soft delete (ADR 0006):** deleting a pipeline hides it and its stages (`404` on every route below it); restoring it brings
+  back the same stages at the same positions. `?deleted=only` is the trash for admin or owner. An invalid UUID in a path is
+  `404 Pipeline not found` / `404 Stage not found` (never `400`); a stage of another pipeline or workspace is a `404` too.
+
 ## Development checks
 
 Run all five checks at once with `pnpm check` (the database must be reachable and `TEST_DATABASE_URL` set) (or `scripts\check.cmd` on Windows), or individually from the repository root.
