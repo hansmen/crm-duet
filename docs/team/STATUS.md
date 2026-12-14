@@ -216,3 +216,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 02:21 | [CRM-007] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #11 (компанії, еталон бізнес-ресурсу)
 2026-12-14 02:23 | [CRM-007] [@security-reviewer] [APPROVED] Security review PR #11: blocker 0, major 0, minor 2 (website з \ в authority, нема квоти/rate limit), nit 4; audit чистий, unit 601/601 → next: @code-reviewer
 2026-12-14 02:24 | [CRM-007] [@code-reviewer] [APPROVED] Рев'ю PR #11: 0 blocker/major, 3 minor (escape ZWNJ/ZWJ у text.ts, асерт гонки AC3.13, винести recording fake до CRM-036), 4 nit; build/typecheck/lint/test зелені → next: @orchestrator
+2026-12-14 02:25 | [CRM-007] [@qa-engineer] [APPROVED] QA pass: матриця AC повна, +7 тестів (companies-qa), 5/5+drift зелені, evidence у гілці evidence/CRM-007 → next: @orchestrator

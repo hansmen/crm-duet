@@ -188,3 +188,23 @@
 - Merge лише після зеленого CI (R2).
 
 **Наступний крок:** @orchestrator — дочекатися зеленого CI, QA та security-review; minor 1–2 можна виправити в цьому PR (за бажанням), minor 3 — першим кроком CRM-036.
+
+## [CRM-007] [@qa-engineer] [APPROVED] — 2026-12-14 02:40
+
+**Що зроблено:** матриця AC→тест, перевірка асертів (soft-delete невидимість, однаковий 404, ролі, `%`/`_`, кирилиця, ICU, PATCH null, гонки); знайдено 4 прогалини — додано `apps/api/test/companies-qa.e2e-spec.ts` (7 тестів); evidence на живому API; вердикт pass, дефектів blocker/major немає.
+
+**Артефакти:** `docs/work/CRM-007-contacts-companies/qa-report.md`; `apps/api/test/companies-qa.e2e-spec.ts` (не закомічено); evidence — гілка `evidence`, `CRM-007/`, коміт 96b81ec.
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ |
+| `pnpm typecheck` | ✅ |
+| `pnpm lint` | ✅ |
+| `pnpm test` | ✅ 645 |
+| `pnpm test:e2e` | ✅ 479 passed, 2 todo (з Q-файлом) |
+| `pnpm db:drift` | ✅ |
+
+**Відкриті питання / ризики:** R7 (400 раніше 404 для UUID-id) — оновити AC3.10/BR14 у спеці; `und-x-icu` на postgres:17-alpine лише в CI; T5 — у CRM-036.
+
+**Наступний крок:** @orchestrator — закомітити `companies-qa.e2e-spec.ts`; PR готовий до merge (security/code review вже approved).
