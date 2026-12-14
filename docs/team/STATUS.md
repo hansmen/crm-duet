@@ -205,3 +205,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 02:15 | [CRM-007] [@product-manager] [DONE] brief.md: L розбито на CRM-007 (компанії) і CRM-036 (контакти); BACKLOG: CRM-036..039 todo, наступний ID CRM-040; дефолти ролей і soft delete без блокерів → next: @business-analyst
 2026-12-14 02:30 | [CRM-007] [@business-analyst] [IN-PROGRESS] Spec компаній: stories, AC, BR, доменна модель, відкриті питання → next: @solution-architect
 2026-12-14 03:10 | [CRM-007] [@business-analyst] [DONE] spec.md: 7 stories, ~110 AC, BR1-BR21, T1-T10 для компаній, erDiagram; блокуючих питань для користувача немає → next: @solution-architect
+2026-12-14 02:00 | [CRM-007] [@solution-architect] [IN-PROGRESS] Дизайн компаній (CRUD, список, soft delete/restore/корзина) + ADR 0006 soft delete
