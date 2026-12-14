@@ -237,3 +237,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 09:51 | [CRM-036] [@security-reviewer] [IN-PROGRESS] security review PR #12 (contacts + S0 + migration add_contacts)
 2026-12-14 09:51 | [CRM-036] [@qa-engineer] [IN-PROGRESS] QA contacts: матриця AC→тест, прогалини в contacts-qa.e2e-spec.ts, 5 перевірок, evidence
 2026-12-14 09:52 | [CRM-036] [@security-reviewer] [APPROVED] security review PR #12 (518bf7b): blocker 0, major 0, minor 1 (rate limit/квота + розгортання q, carry-over), nit 3; unit 773/typecheck/lint/audit зелені → next: @orchestrator
+2026-12-14 09:53 | [CRM-036] [@code-reviewer] [APPROVED] Code review 518bf7b: blocker/major немає; 2 minor (сторож-кейс update error path ковтає помилки guardedPrisma; expectScopedCalls не бачить relation select/include і вкладені фільтри), 7 nit; build/typecheck/lint/unit 856 зелені; review https://github.com/hansmen/crm-duet/pull/12#pullrequestreview-6328171259 → next: @orchestrator

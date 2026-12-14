@@ -73,3 +73,14 @@
 **Перевірки:** `vitest run src` 773 passed; `pnpm typecheck` exit 0; lint exit 0; `pnpm audit --prod` — 0 вразливостей. e2e/int/сервер не запускались (QA).
 **Ризики:** форма `meta` adapter-pg для 409 (R1) підтверджується лише int/e2e — при збої 500 замість 409, не витік.
 **Наступний крок:** @orchestrator
+
+## [CRM-036] [@code-reviewer] [APPROVED] — 2026-12-14
+**Що зроблено:** рев'ю diff `origin/main...518bf7b` (39 файлів): S0 (`prisma-fake`, source-hygiene, `\uXXXX`, companies на хелперах), міграція `add_contacts` проти `schema.prisma` і design §3, модуль контактів, `common/email.ts`, `common/prisma-errors.ts`, unit/e2e/isolation/int-тести, Swagger, README. Перевірено відповідність design/AC (з урахуванням відхилень бекенду; AC1.12 узгоджено з BR2), шари, повторне використання, конвенції (ESM `.js`, `vi.fn`).
+**Вердикт:** APPROVED — blocker/major немає; 2 minor, 7 nit.
+- minor 1: `contacts.service.spec.ts:51-54` — `.catch(() => undefined)` у сторож-кейсі шляху помилки компанії ковтає `Unexpected prisma.*` від `guardedPrisma` → замінити на `rejects.toEqual(NotFoundException('Company not found'))`.
+- minor 2: `prisma-fake.ts:80-101` — `expectScopedCalls` не бачить relation `select`/`include` і вкладені relation-фільтри (регрес, який design S5 відкинув) → заборонити `include`, вимагати плоский `select`, кейси в H1; до CRM-037.
+- nit: гонки AC3.23/AC8.9 не форсують вікно; набір методів `recordingDelegate` фіксується при створенні; зайве налаштування в таблиці сторожа; дубль `snapshotContacts` у companies-isolation; класовий `@ApiNotFoundResponse`; заголовки комітів `wip`/`feat`; source-hygiene лише `.ts`.
+**Артефакти:** `docs/work/CRM-036-contacts/code-review.md`; PR review (COMMENT) https://github.com/hansmen/crm-duet/pull/12#pullrequestreview-6328171259; `docs/team/STATUS.md`.
+**Перевірки:** `pnpm build`, `typecheck`, `lint` (0 warnings), `test` 856/856 — зелені. `test:e2e`/int не запускались (паралельно QA).
+**Ризики:** немає нових понад design R1–R12.
+**Наступний крок:** @orchestrator — minor 1 бажано виправити в цьому PR (1 рядок, re-review не потрібен), minor 2 — перед CRM-037.
