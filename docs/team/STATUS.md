@@ -207,3 +207,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 03:10 | [CRM-007] [@business-analyst] [DONE] spec.md: 7 stories, ~110 AC, BR1-BR21, T1-T10 для компаній, erDiagram; блокуючих питань для користувача немає → next: @solution-architect
 2026-12-14 02:00 | [CRM-007] [@solution-architect] [IN-PROGRESS] Дизайн компаній (CRUD, список, soft delete/restore/корзина) + ADR 0006 soft delete
 2026-12-14 02:08 | [CRM-007] [@solution-architect] [DONE] design.md (контракт 6 ендпойнтів, Zod, модель companies з ICU-колацією name і citext industry, індекси (workspace_id, sort, id), умовні updateMany без транзакцій, AC→тести) + ADR 0006 soft delete accepted; spike-и S1-S9; Q1-Q6 закрито → next: @database-engineer
+2026-12-14 02:08 | [CRM-007] [@database-engineer] [IN-PROGRESS] Крок 1: модель Company, міграція add_companies (ICU-колація, citext, 3 індекси), resetDatabase, I2 → next: @backend-developer
+2026-12-14 02:11 | [CRM-007] [@database-engineer] [DONE] Модель Company + міграція add_companies (ICU-колація name, citext industry, 3 індекси, FK cascade), resetDatabase, I2; db:drift порожній, 5/5 перевірок зелені → next: @backend-developer

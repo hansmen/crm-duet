@@ -44,6 +44,7 @@ model Workspace {
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships Membership[]
+  companies   Company[]
 
   @@map("workspaces")
 }
@@ -92,4 +93,29 @@ model RefreshToken {
 
   @@index([sessionId])
   @@map("refresh_tokens")
+}
+
+// Tenant table, soft-deletable (ADR 0006): every query filters by workspaceId and deletedAt (scoped()).
+// name is COLLATE "und-x-icu" in the database (added by hand in the migration; Prisma neither generates nor sees it),
+// so ORDER BY name and the name index sort by ICU rules. Do not drop it in a later migration.
+model Company {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  website     String?
+  // citext: case-insensitive equality for the industry filter.
+  industry    String?   @db.Citext
+  phone       String?
+  notes       String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // NULL = active.
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  // workspace_id leads every index; deleted_at is a filter, not an index column (ADR 0006).
+  @@index([workspaceId, createdAt, id])
+  @@index([workspaceId, updatedAt, id])
+  @@index([workspaceId, name, id])
+  @@map("companies")
 }

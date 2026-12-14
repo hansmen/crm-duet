@@ -71,3 +71,32 @@
 - Hard delete/purge/retention — рішення користувача, поза скоупом.
 
 **Наступний крок:** @database-engineer — модель `Company` + міграція `add_companies` з ручною `COLLATE "und-x-icu"` (design §3, план крок 1), I2 у `schema.int-spec.ts`, `db:drift`; далі @backend-developer — кроки 2–10.
+
+## [CRM-007] [@database-engineer] [DONE] — 2026-12-14 02:11
+
+**Що зроблено (крок 1 плану, design §3):**
+- Модель `Company` + `Workspace.companies`; таблиця `companies`, FK `workspace_id` → `workspaces` ON DELETE CASCADE, `industry` citext, три індекси `(workspace_id, created_at|updated_at|name, id)`.
+- Міграція `20261214020904_add_companies`: згенерована через `db:migrate:dev --create-only`, вручну дописано `"name" TEXT COLLATE "und-x-icu" NOT NULL` ДО першого застосування, далі `db:migrate:dev` застосував її на dev-БД `crm` без reset і без втрати даних. Жодних DROP/rename.
+- `und-x-icu` доступна (`pg_collation`, provider `i`) на локальному PG16; у CI-образі `postgres:17-alpine` не перевірялась (див. ризики).
+- `resetDatabase`: `companies` додано в TRUNCATE.
+- I2: `schema.int-spec.ts` (блок companies: колація, ICU-порядок сортування, citext, індекси, FK cascade, AC7.14, дефолти/not-null, resetDatabase), `migrations.int-spec.ts` (список таблиць і FK).
+
+**Артефакти:**
+- `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/20261214020904_add_companies/migration.sql`
+- `apps/api/test/support/db.ts`, `apps/api/test/integration/{schema,migrations}.int-spec.ts`
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm db:test:migrate` | ✅ |
+| `pnpm db:drift` | ✅ No difference detected |
+| `pnpm build` / `typecheck` / `lint` | ✅ |
+| `pnpm test` | ✅ 436 passed |
+| `pnpm test:e2e` | ✅ 398 passed, 1 todo |
+
+**Відкриті питання / ризики:**
+- R2: `und-x-icu` у `postgres:17-alpine` (CI) не перевірено локально (немає Docker); I2-тест колації впаде в CI, якщо ICU там немає — тоді до архітектора. Alpine-образ postgres офіційно збирається з ICU, але підтвердить лише CI.
+- Колація не видна `db:drift`; майбутні міграції не повинні її прибирати (коментар у schema.prisma).
+- Сид не змінювався (поза скоупом). Гілку не перемикав, не комітив.
+
+**Наступний крок:** @backend-developer — кроки 2–10 плану (common/text, escape-like, soft-delete, схеми, сервіс, контролер, тести).
