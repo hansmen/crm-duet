@@ -1,6 +1,6 @@
 # CRM-007 — Handoff
 
-[CRM-007] [@orchestrator] [MERGED] — PR #11 (milestone 7, slice 1 of 5: companies)
+[CRM-007] [@orchestrator] [MERGED] — PR #11, merge commit 090e85a (milestone 7, slice 1 of 5: companies)
 
 ## Що зроблено
 - Ресурс `companies` під `/v1/workspaces/:workspaceId/companies`: create, list, get, patch, delete (soft), restore; корзина `?deleted=only` (admin+).

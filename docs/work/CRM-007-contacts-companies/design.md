@@ -144,14 +144,20 @@ export const CreateCompanyBody = z.object({
 }).prefault({} as never);
 
 export const UPDATABLE = ['name', 'website', 'industry', 'phone', 'notes'] as const;
-export const UpdateCompanyBody = z.object({
-  name: CompanyName.optional(),                     // null → 400 (AC3.5)
-  website: optional(Website), industry: optional(Industry), phone: optional(Phone), notes: optional(Notes),
-}).prefault({} as never)
+export const UpdateCompanyBody = z
+  .object({
+    name: CompanyName.optional(), // null is a 400 (AC3.5)
+    website: optional(Website),
+    industry: optional(Industry),
+    phone: optional(Phone),
+    notes: optional(Notes),
+  })
+  .prefault({} as never)
   .refine((b) => UPDATABLE.some((k) => b[k] !== undefined), {
-    message: 'must contain at least one of: name, website, industry, phone, notes',
-    path: ['body'],                                 // → "body: must contain at least one of: …" (AC3.6)
+    message: `must contain at least one of: ${UPDATABLE.join(', ')}`,
+    path: ['body'], // the pipe prefixes the path: "body: must contain at least one of: ..." (AC3.6)
   });
+export type UpdateCompanyBody = z.infer<typeof UpdateCompanyBody>;
 
 export const ListCompaniesQuery = PaginationQuery.extend({
   q: queryText(100).meta({ description: 'Case-insensitive substring of the name; % _ \\ are literal' }),

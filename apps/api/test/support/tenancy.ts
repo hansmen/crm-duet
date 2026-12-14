@@ -182,3 +182,8 @@ export const MALFORMED_IDS: readonly string[] = [
   '../auth/me',
   '\u0000',
 ];
+
+/** All contacts of a workspace, deleted ones included (all columns, `updated_at` too, ordered) for "did not change" checks. */
+export async function snapshotContacts(prisma: PrismaService, workspaceId: string): Promise<unknown> {
+  return prisma.contact.findMany({ where: { workspaceId }, orderBy: { id: 'asc' } });
+}

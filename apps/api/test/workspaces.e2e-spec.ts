@@ -180,7 +180,7 @@ describe('workspaces (e2e)', () => {
       await create(user, { name: 'x'.repeat(100) }).expect(201);
       await create(user, { name: '😀'.repeat(100) }).expect(201);
       const after201 = await counts();
-      for (const name of ['', '   ', '  ', 'x'.repeat(101), '😀'.repeat(101)]) {
+      for (const name of ['', '   ', '\u00A0\u2003', 'x'.repeat(101), '😀'.repeat(101)]) {
         const res = await create(user, { name }).expect(400);
         expect((res.body.message as string[]).join('|')).toMatch(/^name/);
       }
@@ -228,7 +228,7 @@ describe('workspaces (e2e)', () => {
 
     it('BR1 emoji sequences and Persian text with ZWJ/ZWNJ are accepted on create and on rename', async () => {
       const { owner, ws } = await withRoles();
-      for (const name of ['👩‍💻', '👨‍👩‍👧', 'می‌خواهم']) {
+      for (const name of ['👩\u200D💻', '👨\u200D👩\u200D👧', 'می\u200Cخواهم']) {
         expect((await create(owner, { name }).expect(201)).body.name).toBe(name);
         expect((await rename(owner, ws.id, { name }).expect(200)).body.name).toBe(name);
         expect(await nameInDb(ws.id)).toBe(name);

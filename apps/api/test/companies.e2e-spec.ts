@@ -76,7 +76,7 @@ describe('companies (CRM-007)', () => {
     });
 
     it('AC1.5 name bounds in code points; invalid creates nothing', async () => {
-      for (const name of ['', '   ', '\t\n', '　', 'A'.repeat(201), '😀'.repeat(201)]) {
+      for (const name of ['', '   ', '\t\n', '\u3000', 'A'.repeat(201), '😀'.repeat(201)]) {
         const res = await api('memberA', 'post').send({ name }).expect(400);
         expect(messages(res)).toMatch(/name/);
       }
@@ -95,7 +95,7 @@ describe('companies (CRM-007)', () => {
     });
 
     it('AC1.7 control and invisible characters in the name', async () => {
-      for (const name of ['a\u0000b', 'a\nb', 'a\rb', 'a\tb', 'a​b', 'a‮b', 'a⁠b', 'a­b', 'a‎b', 'a⁦b']) {
+      for (const name of ['a\u0000b', 'a\nb', 'a\rb', 'a\tb', 'a\u200Bb', 'a\u202Eb', 'a\u2060b', 'a\u00ADb', 'a\u200Eb', 'a\u2066b']) {
         const res = await api('memberA', 'post').send({ name }).expect(400);
         expect(messages(res)).toMatch(/name/);
       }
@@ -103,7 +103,7 @@ describe('companies (CRM-007)', () => {
     });
 
     it('AC1.8 ZWJ and ZWNJ are allowed', async () => {
-      for (const name of ['👩‍💻 Studio', 'می‌خواهم']) {
+      for (const name of ['👩\u200D💻 Studio', 'می\u200Cخواهم']) {
         expect((await api('memberA', 'post').send({ name }).expect(201)).body.name).toBe(name);
       }
     });
@@ -152,7 +152,7 @@ describe('companies (CRM-007)', () => {
     it('AC1.13-1.15 industry / phone / notes limits and characters', async () => {
       for (const [field, max] of [['industry', 100], ['phone', 50], ['notes', 5000]] as const) {
         await api('memberA', 'post').send({ name: 'A', [field]: 'x'.repeat(max) }).expect(201);
-        for (const v of ['x'.repeat(max + 1), '', '   ', 'a\u0000b', 'a​b', 5]) {
+        for (const v of ['x'.repeat(max + 1), '', '   ', 'a\u0000b', 'a\u200Bb', 5]) {
           expect(messages(await api('memberA', 'post').send({ name: 'A', [field]: v }).expect(400)), `${field} ${String(v).slice(0, 8)}`).toMatch(new RegExp(field));
         }
       }

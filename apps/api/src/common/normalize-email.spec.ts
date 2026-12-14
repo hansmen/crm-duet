@@ -5,7 +5,7 @@ describe('normalizeEmail (BR2)', () => {
     [' Alice@ACME.test ', 'alice@acme.test'],
     ['ÉLODIE@Example.TEST', 'élodie@example.test'],
     ['john.doe+crm@acme.test', 'john.doe+crm@acme.test'],
-    ['\t\nBob@Acme.Test ', 'bob@acme.test'],
+    ['\t\nBob@Acme.Test\u00A0', 'bob@acme.test'],
   ])('AC1.6 normalizes %j to %j', (input, expected) => {
     expect(normalizeEmail(input)).toBe(expected);
   });

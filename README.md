@@ -243,6 +243,35 @@ Companies (CRM-007) live under `/v1/workspaces/:workspaceId/companies` (ADR 0004
 - An invalid UUID in `:companyId` is `404 Company not found` (never `400`). For a UUID-shaped id an invalid PATCH body is
   `400` before the existence check (design CRM-007, R7).
 
+## Contacts
+
+Contacts (CRM-036) live under `/v1/workspaces/:workspaceId/contacts` (ADR 0004); every route needs workspace membership.
+
+| Route | Role | Notes |
+| --- | --- | --- |
+| `GET /contacts` | member (`?deleted=only` admin+) | `?q=` case-insensitive substring of first name, last name, `first last` or email (`%`, `_`, `\` are literal), `?companyId=` contacts of that active company, `?email=` exact (trimmed, lower-cased), `?sort=firstName\|lastName\|email\|createdAt\|updatedAt` (default `createdAt`; empty `lastName`/`email` always last), `?order=asc\|desc` (default `desc`), `?limit=1..100` (20), `?offset=0..1000000`; response `{ items, total, limit, offset }` (ADR 0005) |
+| `POST /contacts` | member | body `{ firstName, lastName?, email?, phone?, jobTitle?, notes?, companyId? }`; `201` with the contact; `409` for a taken email |
+| `GET /contacts/:contactId` | member | `200`; a deleted contact is `404` |
+| `PATCH /contacts/:contactId` | member | partial update; an absent key keeps the value, `null` clears an optional field (`companyId: null` unlinks), at least one field is required; `409` for a taken email |
+| `DELETE /contacts/:contactId` | admin+ | soft delete, `204` |
+| `POST /contacts/:contactId/restore` | admin+ | `200` with the contact; the request body is ignored; `409` if its email is now taken |
+
+- A contact has `id`, `firstName` (1..100 code points), `lastName`, `jobTitle` (at most 100), `phone` (at most 50, any
+  format), `notes` (at most 5000, line breaks allowed), `email`, `companyId`, `company` (`{ id, name }`), `createdAt`,
+  `updatedAt` and `deletedAt`. All text is plain text; optional fields are `null` when empty.
+- **Email** is trimmed, lower-cased and validated like the registration email (the same `Email` schema). It is unique among
+  the **active** contacts of a workspace (case-insensitive; a deleted contact frees it, another workspace may reuse it,
+  any number of contacts may have none). The rule is a partial unique index, so a race gives exactly one winner and
+  `409 Contact with this email already exists` for the rest (create, PATCH and restore).
+- **Company link (ADR 0007):** `companyId` must be an **active** company of the same workspace, otherwise
+  `404 Company not found` (an unknown, foreign and deleted company look the same). A malformed `companyId` in a body or
+  query is `400`. A composite foreign key keeps `contact.workspace_id = company.workspace_id` in the database too.
+  `company` in a response is the active company; when the company is deleted the contact stays active, `companyId` is kept
+  and `company` is `null`; restoring the company shows it again. The `companyId` filter returns nothing for a deleted company.
+- **Soft delete (ADR 0006):** as for companies. `DELETE` sets `deletedAt`, a deleted contact is `404` on every normal route
+  and absent from lists, `?deleted=only` is the trash for admin or owner, restoring an active contact is `404`.
+- An invalid UUID in `:contactId` is `404 Contact not found` (never `400`).
+
 ## Development checks
 
 Run all five checks at once with `pnpm check` (the database must be reachable and `TEST_DATABASE_URL` set) (or `scripts\check.cmd` on Windows), or individually from the repository root.

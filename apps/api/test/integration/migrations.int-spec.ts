@@ -30,6 +30,7 @@ describe('migrations (S2)', () => {
     expect(tables.map((t) => t.table_name)).toEqual([
       '_prisma_migrations',
       'companies',
+      'contacts',
       'memberships',
       'refresh_tokens',
       'sessions',
@@ -62,6 +63,8 @@ describe('migrations (S2)', () => {
       WHERE constraint_schema = 'public' ORDER BY constraint_name`);
     expect(fks).toEqual([
       { constraint_name: 'companies_workspace_id_fkey', delete_rule: 'CASCADE' },
+      { constraint_name: 'contacts_workspace_id_company_id_fkey', delete_rule: 'NO ACTION' },
+      { constraint_name: 'contacts_workspace_id_fkey', delete_rule: 'CASCADE' },
       { constraint_name: 'memberships_user_id_fkey', delete_rule: 'CASCADE' },
       { constraint_name: 'memberships_workspace_id_fkey', delete_rule: 'CASCADE' },
       { constraint_name: 'refresh_tokens_session_id_fkey', delete_rule: 'CASCADE' },

@@ -25,7 +25,7 @@ const strip = (body: Record<string, unknown>) => {
 
 /**
  * The T1-T10 isolation checklist of ADR 0004 / skill `tenant-isolation` for companies (CRM-007).
- * T5 does not apply: companies have no relations yet (CRM-036 adds contact.companyId and its T5).
+ * T5 on the company side: a contact cannot reference a foreign company (the contact-side tests are in contacts-isolation).
  */
 describe('companies tenant isolation (ADR 0004, T1-T10)', () => {
   let app: INestApplication<App>;
@@ -137,7 +137,21 @@ describe('companies tenant isolation (ADR 0004, T1-T10)', () => {
   });
 
   describe('T5 reference to a foreign entity', () => {
-    it.todo('AC7.5 not applicable: companies have no relations yet; CRM-036 tests contact.companyId against a foreign company');
+    it('AC7.5 a contact of A cannot be attached to cB through the contacts API; cB and its contacts do not change', async () => {
+      const kB = await prisma.contact.create({ data: { workspaceId: fx.B.id, firstName: 'Linked', companyId: cB } });
+      const own = await prisma.contact.create({ data: { workspaceId: fx.A.id, firstName: 'Own' } });
+      try {
+        const beforeContacts = [await prisma.contact.findMany({ where: { workspaceId: fx.A.id }, orderBy: { id: 'asc' } }), await prisma.contact.findMany({ where: { workspaceId: fx.B.id }, orderBy: { id: 'asc' } })];
+        const beforeCompanies = await snapshots();
+        const post = await workspaceRequest(server, actors.ownerA, 'post', fx.A.id, '/contacts').send({ firstName: 'T5', companyId: cB }).expect(404);
+        const patch = await workspaceRequest(server, actors.ownerA, 'patch', fx.A.id, `/contacts/${own.id}`).send({ companyId: cB }).expect(404);
+        for (const res of [post, patch]) expect(strip(res.body)).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Company not found' });
+        expect([await prisma.contact.findMany({ where: { workspaceId: fx.A.id }, orderBy: { id: 'asc' } }), await prisma.contact.findMany({ where: { workspaceId: fx.B.id }, orderBy: { id: 'asc' } })]).toEqual(beforeContacts);
+        expect(await snapshots()).toEqual(beforeCompanies);
+      } finally {
+        await prisma.contact.deleteMany({ where: { id: { in: [kB.id, own.id] } } });
+      }
+    });
   });
 
   describe('T6 workspaceId / role / id / deletedAt in body, query or header are ignored', () => {
