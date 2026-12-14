@@ -43,3 +43,31 @@
 - T5 у цьому зрізі не застосовний (немає зв'язків) — перенесено в CRM-036.
 
 **Наступний крок:** @solution-architect — design.md (ендпойнти, Zod, міграція `companies`, індекси, колація).
+
+## [CRM-007] [@solution-architect] [DONE] — 2026-12-14 02:08
+
+**Що зроблено:**
+- design.md: модуль `src/companies`, контракт 6 ендпойнтів (`GET|POST /companies`, `GET|PATCH|DELETE /companies/:companyId`, `POST …/:companyId/restore`, `?deleted=exclude|only`), Zod-схеми, сервіс, модель/міграція `companies`, мапінг AC→тести (U1–U5, E1–E3, I1–I2), план із 11 кроків, ризики R1–R9.
+- ADR 0006 (accepted): soft delete = `deleted_at` + явний хелпер `scoped(workspaceId, 'active'|'deleted')` у кожному `where` + умовні одно-операторні записи (`updateManyAndReturn`/`updateMany`, 0 рядків → 404), без Prisma extension/RLS/interactive-транзакцій; сторожі: recording-fake unit, `test/support/soft-delete.ts` (`expectDeletedInvisible`), int-гонки.
+- Q1: `name` — `text COLLATE "und-x-icu"` (однаковий порядок dev/CI/prod), `q` — Prisma `contains` + власний `escapeLike` (Prisma НЕ екранує % _ \), `industry` — `citext` + `equals`; хвіст `id` у напрямку сортування. Q2: довідника галузей не треба. Q3: `notes` лишаються в списку. Q4: `common/text.ts` (`plainText`, `queryText`), WorkspaceName через нього. Q5: 403 для member на `deleted=only`. Q6: PR не ділимо.
+- Індекси `(workspace_id, created_at|updated_at|name, id)` замість `(workspace_id, deleted_at, …)` з brief: spike показав, що `deleted_at IS NULL` не дає впорядкованого скану.
+- Уточнення спеки: для UUID-подібного `companyId` 400 тіла PATCH іде раніше 404 компанії (пайпи до хендлера; узгоджено з шапкою спеки й CRM-032); AC3.10/BR14 читати так.
+- Spike-и S1–S9 на scratch-БД `crm_spike_007` (PG 16.15, Prisma 7.10.1), БД і scratch-файли видалено.
+
+**Артефакти:**
+- `docs/work/CRM-007-contacts-companies/design.md` — дизайн
+- `docs/adr/0006-soft-delete-pattern.md` — ADR soft delete (accepted)
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| spike-и S1–S9 (psql, prisma migrate diff, tsx + згенерований клієнт) | ✅ результати в design.md |
+| `pnpm build/typecheck/lint/test/test:e2e` | ⏭ not run (лише документація, продуктовий код не змінено) |
+
+**Відкриті питання / ризики:**
+- R2: наявність ICU-колації `und-x-icu` у `postgres:17-alpine` перевіряється на кроці DB у CI (очікується так).
+- R3: citext/ILIKE для кирилиці залежать від ctype БД — e2e з кириличними кейсами.
+- R7: відхід від AC3.10/BR14 щодо пріоритету 400/404 — BA/QA враховують.
+- Hard delete/purge/retention — рішення користувача, поза скоупом.
+
+**Наступний крок:** @database-engineer — модель `Company` + міграція `add_companies` з ручною `COLLATE "und-x-icu"` (design §3, план крок 1), I2 у `schema.int-spec.ts`, `db:drift`; далі @backend-developer — кроки 2–10.
