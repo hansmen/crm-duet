@@ -1,6 +1,6 @@
 # CRM-037 — Handoff
 
-[CRM-037] [@orchestrator] [MERGED] — PR #13 (milestone 7, slice 3: pipelines and stages; deals → CRM-040)
+[CRM-037] [@orchestrator] [MERGED] — PR #13, merge commit 08c29cf (milestone 7, slice 3: pipelines and stages; deals → CRM-040)
 
 ## Що зроблено
 - S0 (борг CRM-036): relation-aware сторож Prisma (`test/support/prisma-fake.ts` + парсер `schema.prisma`): relation `select`/`include`/`_count`/`orderBy`, вкладені фільтри й записи без `workspaceId` — провал; `allowRelations` з обґрунтуванням.
