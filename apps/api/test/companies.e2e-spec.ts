@@ -141,7 +141,7 @@ describe('companies (CRM-007)', () => {
     it('AC1.12 invalid websites: 400 naming website, nothing created', async () => {
       const invalid = ['', '   ', 'acme.test', 'www.acme.test', 'ftp://acme.test', 'javascript:alert(1)', 'data:text/html,x',
         'mailto:a@acme.test', '//acme.test', 'http:acme.test', 'https://', 'https://user:pass@acme.test', 'https://acme .test',
-        'https://acme.test/\u0000', 'https://acme.test/' + 'a'.repeat(2049), 123, ['x'], {}];
+        'https://acme.test/\u0000', 'https://evil.test\\@good.test', 'https://a.test/"><script>', 'https://acme.test/' + 'a'.repeat(2049), 123, ['x'], {}];
       for (const website of invalid) {
         const res = await api('memberA', 'post').send({ name: 'A', website }).expect(400);
         expect(messages(res), JSON.stringify(website)).toMatch(/website/);

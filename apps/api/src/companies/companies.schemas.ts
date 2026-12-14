@@ -18,6 +18,8 @@ function isHttpUrl(s: string): boolean {
   return u.hostname !== '' && u.username === '' && u.password === '';
 }
 
+// Characters that WHATWG `URL` silently rewrites or that browsers treat differently from servers (`\` becomes `/`, so
+// `https://evil.test\@good.test` has the host evil.test) are refused outright instead of being normalised.
 // BR3: the raw trimmed string is stored (not `u.href`), so the value is returned verbatim.
 export const Website = z
   .string()
@@ -26,6 +28,7 @@ export const Website = z
   .refine((s) => codePoints(s) >= 1, 'must not be empty')
   .refine((s) => codePoints(s) <= 2048, 'must be at most 2048 characters')
   .refine((s) => !/[\s\p{Cc}]/u.test(s) && !CF_EXCEPT_JOINERS.test(s), 'must not contain spaces or control characters')
+  .refine((s) => !/[\\"<>`{}|^]/.test(s), 'must not contain \\ " < > ` { } | ^')
   .refine(isHttpUrl, 'must be an http(s) URL with a host and without credentials');
 
 /** Absent = no change (PATCH) or null (create); `null` = clear. */
@@ -55,8 +58,8 @@ export const UpdateCompanyBody = z
   })
   .prefault({} as never)
   .refine((b) => UPDATABLE.some((k) => b[k] !== undefined), {
-    message: 'must contain at least one of: name, website, industry, phone, notes',
-    path: ['body'], // "body must contain at least one of: ..." (AC3.6)
+    message: `must contain at least one of: ${UPDATABLE.join(', ')}`,
+    path: ['body'], // the pipe prefixes the path: "body: must contain at least one of: ..." (AC3.6)
   });
 export type UpdateCompanyBody = z.infer<typeof UpdateCompanyBody>;
 

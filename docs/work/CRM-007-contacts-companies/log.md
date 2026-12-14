@@ -208,3 +208,9 @@
 **Відкриті питання / ризики:** R7 (400 раніше 404 для UUID-id) — оновити AC3.10/BR14 у спеці; `und-x-icu` на postgres:17-alpine лише в CI; T5 — у CRM-036.
 
 **Наступний крок:** @orchestrator — закомітити `companies-qa.e2e-spec.ts`; PR готовий до merge (security/code review вже approved).
+
+## [CRM-007] [@backend-developer] [DONE] — 2026-12-14 (раунд виправлень за рев'ю)
+Зроблено: security minor #1 (website відкидає `\ " < > ` { } | ^` на додачу до пробілів/Cc/Cf; кейси `https://evil.test\@good.test`, `https://a.test/"><script>` у unit та e2e); code-review minor 1 (літеральні U+200C/U+200D та інші невидимі символи в text.ts/text.spec.ts замінені на `\uXXXX`, `\p{Cf}` у файлах не лишилось); minor 2 (AC3.13: `name === P${i}` при успішному PATCH, інакше `Acme`); nit (коментар `body: must…`, повідомлення будується з `UPDATABLE`, design.md виправлено); QA #1 (spec.md AC3.6/AC3.10/BR14: для валідного UUID 400 тіла раніше за 404).
+Не робилось (за рішенням): спільні хелпери recordingDelegate/expectScopedCalls (CRM-036), квота (security minor #2).
+Перевірки: build, typecheck, lint зелені; test 653/653 (29 файлів); test:e2e 479 passed + 2 todo (26 файлів).
+Ризики: немає; рядок-повідомлення AC3.6 незмінний. Наступний крок: @code-reviewer.

@@ -149,7 +149,7 @@ export const UpdateCompanyBody = z.object({
 }).prefault({} as never)
   .refine((b) => UPDATABLE.some((k) => b[k] !== undefined), {
     message: 'must contain at least one of: name, website, industry, phone, notes',
-    path: ['body'],                                 // → "body must contain at least one of: …" (AC3.6)
+    path: ['body'],                                 // → "body: must contain at least one of: …" (AC3.6)
   });
 
 export const ListCompaniesQuery = PaginationQuery.extend({
@@ -186,7 +186,7 @@ GET /v1/workspaces/7d0c…/companies?deleted=only        (member)
 → 403 { "statusCode": 403, "error": "FORBIDDEN", "message": "Insufficient role", "path": "…", "timestamp": "…" }
 
 PATCH /v1/workspaces/7d0c…/companies/9b1e…   {}
-→ 400 { …, "message": ["body must contain at least one of: name, website, industry, phone, notes"] }
+→ 400 { …, "message": ["body: must contain at least one of: name, website, industry, phone, notes"] }
 
 DELETE /v1/workspaces/7d0c…/companies/9b1e…   → 204;  повторно → 404 "Company not found"
 POST   /v1/workspaces/7d0c…/companies/9b1e…/restore → 200 CompanyView (deletedAt: null)

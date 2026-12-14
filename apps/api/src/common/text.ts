@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { codePoints } from './code-points.js';
 
 /** Unicode Cf except ZWNJ (U+200C) and ZWJ (U+200D), which emoji sequences and Persian/Indic scripts need (security review #3 of CRM-006). */
-export const CF_EXCEPT_JOINERS = /(?![‌‍])\p{Cf}/u;
+export const CF_EXCEPT_JOINERS = /(?![\u200C\u200D])\p{Cf}/u;
 const CC = /\p{Cc}/u;
 const CC_EXCEPT_LINE_BREAKS = /(?![\t\n\r])\p{Cc}/u;
 

@@ -42,8 +42,7 @@ describe('CompaniesService races against PostgreSQL (CRM-007)', () => {
       expect(patch!.status === 'fulfilled' || (patch as PromiseRejectedResult).reason instanceof NotFoundException).toBe(true);
       const row = await prisma.company.findUniqueOrThrow({ where: { id } });
       expect(row.deletedAt).not.toBeNull();
-      expect(['Acme', `P${i}`]).toContain(row.name);
-      if (patch!.status === 'rejected') expect(row.name).toBe('Acme');
+      expect(row.name).toBe(patch!.status === 'fulfilled' ? `P${i}` : 'Acme');
     }
   });
 

@@ -117,6 +117,14 @@ describe('CreateCompanyBody', () => {
     'https://user@acme.test',
     'https://acme .test',
     'https://acme.test/\u0000',
+    'https://evil.test\\@good.test',
+    'https://good.test/\\x',
+    'https://a.test/"><script>',
+    'https://a.test/<b>',
+    'https://a.test/`x`',
+    'https://a.test/{x}',
+    'https://a.test/a|b',
+    'https://a.test/a^b',
     'https://acme.test/​',
     'https://acme.test/' + 'a'.repeat(2049),
     '😀'.repeat(2049),
@@ -205,7 +213,7 @@ describe('UpdateCompanyBody (BR14)', () => {
     },
   );
 
-  it('AC3.6 the empty body error is "body must contain at least one of: ..." on path `body`', () => {
+  it('AC3.6 the empty body error is "body: must contain at least one of: ..." on path `body`', () => {
     const r = update({});
     expect(r.error?.issues).toEqual([
       expect.objectContaining({

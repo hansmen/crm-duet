@@ -10,10 +10,10 @@ describe('plainText (BR1, BR4-BR6)', () => {
 
   it('trims the edges (Unicode whitespace included) and keeps inner whitespace', () => {
     expect(s.parse('  A  B \t')).toBe('A  B');
-    expect(s.parse('　﻿ X ')).toBe('X');
+    expect(s.parse('\u3000\uFEFF\u00A0X\u2003')).toBe('X');
   });
 
-  it.each(['', '   ', '\t\n', '　'])('rejects the empty value %j', (v) => {
+  it.each(['', '   ', '\t\n', '\u3000'])('rejects the empty value %j', (v) => {
     expect(messages(s.safeParse(v))).toEqual(['must not be empty']);
   });
 
@@ -43,7 +43,7 @@ describe('plainText (BR1, BR4-BR6)', () => {
     expect(multi.safeParse('a\u0007b').success).toBe(false);
   });
 
-  it.each(['Ac​me', 'Ac‎me', 'Ac‮me', 'Ac⁠me', 'Ac­me', 'Ac\u{E0041}me', 'Ac⁦me'])(
+  it.each(['Ac\u200Bme', 'Ac\u200Eme', 'Ac\u202Eme', 'Ac\u2060me', 'Ac\u00ADme', 'Ac\u{E0041}me', 'Ac\u2066me'])(
     'rejects Cf in %j',
     (v) => {
       expect(messages(s.safeParse(v))).toEqual(['must not contain invisible or bidirectional control characters']);
@@ -51,8 +51,8 @@ describe('plainText (BR1, BR4-BR6)', () => {
   );
 
   it('allows ZWJ and ZWNJ', () => {
-    expect(s.safeParse('👩‍💻 X').success).toBe(true);
-    expect(s.safeParse('می‌خ').success).toBe(true);
+    expect(s.safeParse('👩\u200D💻 X').success).toBe(true);
+    expect(s.safeParse('می\u200Cخ').success).toBe(true);
   });
 
   it('stores verbatim after trim (no normalization, no escaping)', () => {
@@ -93,9 +93,9 @@ describe('queryText (BR7, BR11)', () => {
 
 describe('CF_EXCEPT_JOINERS', () => {
   it('matches Cf but not ZWJ/ZWNJ', () => {
-    expect(CF_EXCEPT_JOINERS.test('​')).toBe(true);
-    expect(CF_EXCEPT_JOINERS.test('‌')).toBe(false);
-    expect(CF_EXCEPT_JOINERS.test('‍')).toBe(false);
+    expect(CF_EXCEPT_JOINERS.test('\u200B')).toBe(true);
+    expect(CF_EXCEPT_JOINERS.test('\u200C')).toBe(false);
+    expect(CF_EXCEPT_JOINERS.test('\u200D')).toBe(false);
     expect(CF_EXCEPT_JOINERS.test('abc')).toBe(false);
   });
 });
