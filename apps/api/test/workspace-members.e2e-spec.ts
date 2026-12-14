@@ -131,11 +131,10 @@ describe('workspace members (e2e, CRM-032)', () => {
         expect(await snapshotMemberships(prisma, fx.B.id)).toEqual(before);
       });
 
-      it('AC2.7 setting the current role is a 200 no-op', async () => {
+      it('AC2.7 setting the current role is a 200 no-op (on an extra user, not on a shared actor)', async () => {
         const target = await addMember(prisma, fx.A.id, 'admin');
         const res = await patch(actors.ownerA, fx.A.id, target.userId).send({ role: 'admin' }).expect(200);
         expect(res.body).toMatchObject({ userId: target.userId, role: 'admin' });
-        await patch(actors.ownerA, fx.A.id, 'me').send({ role: 'owner' }).expect(200);
       });
 
       it('AC2.8 admin and member get 403 on PATCH, also with an invalid body and on themselves; rows unchanged', async () => {
@@ -267,7 +266,10 @@ describe('workspace members (e2e, CRM-032)', () => {
       expect(Object.keys(update.responses)).toEqual(expect.arrayContaining(['200', '400', '401', '403', '404', '409']));
       expect(Object.keys(del.responses)).toEqual(expect.arrayContaining(['204', '401', '403', '404', '409']));
       expect(update.parameters.map((p: { name: string }) => p.name)).toEqual(expect.arrayContaining(['workspaceId', 'userId']));
-      expect(get.parameters.map((p: { name: string }) => p.name)).toEqual(expect.arrayContaining(['limit', 'offset']));
+      const param = (name: string) => get.parameters.find((p: { name: string }) => p.name === name);
+      expect(param('limit')).toMatchObject({ in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } });
+      expect(param('offset')).toMatchObject({ in: 'query', schema: { type: 'integer', minimum: 0, maximum: 1_000_000, default: 0 } });
+      expect(get.parameters.filter((p: { name: string }) => p.name === 'limit')).toHaveLength(1);
     });
 
     it('a request of a non-member stays a 404 Workspace not found (guard before the pipe)', async () => {

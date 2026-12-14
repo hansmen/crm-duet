@@ -130,11 +130,8 @@ describe('workspace members tenant isolation (ADR 0004, T1-T10)', () => {
     });
   });
 
-  describe('T5 create with a cross-workspace reference', () => {
-    it('n/a: there is no way to add a member through the API (CRM-033); "selector A + user of B" is covered by T2/T3', () => {
-      expect(true).toBe(true);
-    });
-  });
+  // T5 (create with a cross-workspace reference) does not apply: members cannot be added through the API yet.
+  it.todo('T5 adding a member by reference to another workspace (CRM-033, invitations)');
 
   describe('T6 workspaceId / role / userId in the body or query are ignored', () => {
     it('AC5.1 a PATCH with foreign ids in the body and query changes only the addressed member in A', async () => {

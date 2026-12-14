@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PaginationQuery } from '../common/pagination.js';
+import { PaginationQuery, pageOf } from '../common/pagination.js';
 
 export const MemberRole = z.enum(['owner', 'admin', 'member']);
 
@@ -19,10 +19,5 @@ export const MemberView = z.object({
 });
 export type MemberView = z.infer<typeof MemberView>;
 
-export const MemberList = z.object({
-  items: z.array(MemberView),
-  total: z.number().int(),
-  limit: z.number().int(),
-  offset: z.number().int(),
-});
+export const MemberList = pageOf(MemberView);
 export type MemberList = z.infer<typeof MemberList>;

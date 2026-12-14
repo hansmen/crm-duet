@@ -44,6 +44,7 @@ const ACTOR_NAMES: readonly ActorName[] = ['ownerA', 'adminA', 'memberA', 'owner
  * Cost: six registrations (argon2), roughly 0.3-0.5 s - use `beforeAll` for read-only tests.
  */
 export async function createTenantFixture(server: App, prisma: PrismaService): Promise<TenantFixture> {
+  const startedAt = new Date();
   const suffix = randomUUID();
   const actors = {} as Record<ActorName, Actor>;
   for (const name of ACTOR_NAMES) {
@@ -94,13 +95,17 @@ export async function createTenantFixture(server: App, prisma: PrismaService): P
       for (const id of extraIds) extraUsers.delete(id);
       await prisma.workspace.deleteMany({ where: { id: { in: [...workspaceIds] } } });
       await prisma.user.deleteMany({ where: { id: { in: [...actorIds, ...extraIds] } } });
+      // Workspaces a test made directly in the database for such users (e.g. "owns N workspaces") or emptied by
+      // removing the last membership are left without members now: remove those created since this fixture started.
+      await prisma.workspace.deleteMany({ where: { memberships: { none: {} }, createdAt: { gte: startedAt } } });
     },
   };
 }
 
 /**
  * Adds a bare user (no password, no session) to a workspace with the given role; returns `{ userId, email }`.
- * Mutating tests aim at such users instead of the shared actors. Removed by the fixture's `cleanup()`.
+ * Mutating tests aim at such users instead of the shared actors. Removed by the `cleanup()` of the fixture that owns
+ * `workspaceId` (together with member-less workspaces created since that fixture started).
  */
 export async function addMember(
   prisma: PrismaService,

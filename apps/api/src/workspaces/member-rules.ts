@@ -3,26 +3,23 @@ import type { MemberView } from './members.schemas.js';
 import type { WorkspaceRole } from './workspace-context.js';
 
 /**
- * Rules of member management (CRM-032 design 4.1-4.2). They exist in TWO places on purpose: the SQL conditions of
- * the mutating CTEs in `MembersService` decide atomically (under the advisory lock) WHETHER to change a row, and the
- * functions below turn the facts the same statement returns into the HTTP answer without a second query. When the
- * statement changed nothing for a reason these functions do not know, they throw a plain Error (500) instead of
- * answering wrongly: a drift between the two is loud, and the role matrix in the integration test catches it.
- * Keep both in sync with the SQL conditions in `members.service.ts`.
+ * Rules of member management (CRM-032 design 4.1-4.2, review M1). The rules and the PRIORITY of the reasons live in
+ * exactly one place: the `verdict` CASE of the mutating CTEs in `members.service.ts` (404 caller -> 404 target ->
+ * 403 rights -> 409 last owner -> 409 limit -> ok). That same column is the WHERE condition of the DELETE/UPDATE, so
+ * what the statement does and what the answer says cannot differ. The functions below only map a verdict to the HTTP
+ * answer, with an exhaustive `switch`: a new verdict does not compile until it is mapped.
  */
+export type RemoveVerdict = 'ok' | 'no_caller' | 'no_target' | 'forbidden' | 'last_owner';
+export type UpdateVerdict = RemoveVerdict | 'limit';
 
-/** Facts read by the DELETE statement before it changed anything (`null` = no such membership in this workspace). */
+/** What the DELETE statement returns: the verdict and the number of deleted rows (1 only for `ok`). */
 export interface RemoveFacts {
-  callerRole: WorkspaceRole | null;
-  targetRole: WorkspaceRole | null;
-  owners: number;
-  changed: number;
+  verdict: RemoveVerdict;
 }
 
-/** Facts of the UPDATE statement plus the updated row (all `null` when nothing changed). */
-export interface UpdateFacts extends RemoveFacts {
-  /** Workspaces the target user owns (all workspaces: user-level, for MAX_OWNED_WORKSPACES). */
-  owned: number;
+/** What the UPDATE statement returns: the verdict and, for `ok`, the updated row (otherwise all `null`). */
+export interface UpdateFacts {
+  verdict: UpdateVerdict;
   userId: string | null;
   email: string | null;
   role: WorkspaceRole | null;
@@ -31,37 +28,34 @@ export interface UpdateFacts extends RemoveFacts {
 
 const LAST_OWNER = 'A workspace must have at least one owner';
 
-/** Who may remove whom: oneself (leave) always; an owner anyone; an admin only a plain member. */
-export function canRemove(caller: WorkspaceRole, target: WorkspaceRole, self: boolean): boolean {
-  return self || caller === 'owner' || (caller === 'admin' && target === 'member');
+function failure(verdict: Exclude<UpdateVerdict, 'ok'>, limit: number): never {
+  switch (verdict) {
+    case 'no_caller':
+      throw new NotFoundException('Workspace not found'); // removed after the guard (AC4.5)
+    case 'no_target':
+      throw new NotFoundException('Member not found');
+    case 'forbidden':
+      throw new ForbiddenException('Insufficient role');
+    case 'last_owner':
+      throw new ConflictException(LAST_OWNER);
+    case 'limit':
+      throw new ConflictException(`The user already owns the maximum number of workspaces (${limit})`);
+    default:
+      throw new Error(`unknown member verdict: ${String(verdict satisfies never)}`);
+  }
 }
 
-/** Returns on success (`changed = 1`); otherwise throws the 404 / 403 / 409 the facts explain. */
-export function decideRemove(facts: RemoveFacts, self: boolean): void {
-  if (facts.changed === 1) return;
-  if (facts.callerRole === null) throw new NotFoundException('Workspace not found'); // removed after the guard (AC4.5)
-  if (facts.targetRole === null) throw new NotFoundException('Member not found');
-  if (!canRemove(facts.callerRole, facts.targetRole, self)) throw new ForbiddenException('Insufficient role');
-  if (facts.targetRole === 'owner' && facts.owners <= 1) throw new ConflictException(LAST_OWNER);
-  throw new Error('member rules drift: DELETE changed nothing for an unexplained reason');
+/** Returns on `ok`; otherwise throws the 404 / 403 / 409 of the verdict. */
+export function decideRemove(facts: RemoveFacts): void {
+  if (facts.verdict === 'ok') return;
+  failure(facts.verdict, 0);
 }
 
-/** Returns the updated member on success (`changed = 1`); otherwise throws the 404 / 403 / 409 the facts explain. */
-export function decideUpdate(facts: UpdateFacts, limit: number, role: WorkspaceRole): MemberView {
-  if (facts.changed === 1) {
-    return {
-      userId: facts.userId!,
-      email: facts.email!,
-      role: facts.role!,
-      joinedAt: facts.joinedAt!.toISOString(),
-    };
+/** Returns the updated member on `ok`; otherwise throws the 404 / 403 / 409 of the verdict. */
+export function decideUpdate(facts: UpdateFacts, limit: number): MemberView {
+  if (facts.verdict !== 'ok') return failure(facts.verdict, limit);
+  if (facts.userId === null || facts.email === null || facts.role === null || facts.joinedAt === null) {
+    throw new Error('UPDATE reported ok without returning the row'); // 500: cannot happen unless the SQL is broken
   }
-  if (facts.callerRole === null) throw new NotFoundException('Workspace not found');
-  if (facts.targetRole === null) throw new NotFoundException('Member not found');
-  if (facts.callerRole !== 'owner') throw new ForbiddenException('Insufficient role');
-  if (facts.targetRole === 'owner' && role !== 'owner' && facts.owners <= 1) throw new ConflictException(LAST_OWNER);
-  if (role === 'owner' && facts.targetRole !== 'owner' && facts.owned >= limit) {
-    throw new ConflictException(`The user already owns the maximum number of workspaces (${limit})`);
-  }
-  throw new Error('member rules drift: UPDATE changed nothing for an unexplained reason');
+  return { userId: facts.userId, email: facts.email, role: facts.role, joinedAt: facts.joinedAt.toISOString() };
 }

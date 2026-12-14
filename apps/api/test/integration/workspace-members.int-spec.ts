@@ -115,6 +115,18 @@ describe('MembersService against PostgreSQL (CRM-032)', () => {
     });
   });
 
+  describe('M2 rights come before the invariant: a non-owner touching the only owner is a 403, not a 409', () => {
+    it.each(['admin', 'member'] as const)('%s removing or demoting the only owner: 403, rows unchanged', async (callerRole) => {
+      const w = await makeWorkspace(['owner', callerRole]);
+      const [owner, caller] = w.users as [string, string];
+      const before = await snapshot(w.id);
+      expect(await outcome(() => members.remove(ctx(w.id, callerRole), caller, owner))).toBe(403);
+      // a stale ctx: the caller was an owner at the guard, is `callerRole` in the database
+      expect(await outcome(() => members.updateRole(ctx(w.id, 'owner'), caller, owner, 'member'))).toBe(403);
+      expect(await snapshot(w.id)).toEqual(before);
+    });
+  });
+
   describe('invariant: at least one owner', () => {
     it.each(['admin', 'member'] as const)('AC2.5 the only owner cannot demote self to %s: 409, row unchanged', async (newRole) => {
       const w = await makeWorkspace(['owner', 'member']);

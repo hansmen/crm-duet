@@ -152,3 +152,29 @@
 - Мутаційну перевірку lock-ів не повторював (заборонено змінювати src); покладаюсь на log розробника.
 
 **Наступний крок:** @security-reviewer ∥ @code-reviewer
+
+## [CRM-032] [@backend-developer] [DONE] — 2026-12-14 01:50 (раунд виправлень за code-review.md)
+
+**Що зроблено:**
+- M1: обидва CTE (`members.service.ts`) рахують одну колонку `verdict` (CASE: no_caller / no_target / forbidden / last_owner / limit / ok; порядок гілок = пріоритет відповідей), і вона ж — умова WHERE для DELETE/UPDATE. `member-rules.ts` лише мапить вердикт на виняток вичерпним `switch` з `never`; `canRemove`, drift-гілка і TS-порівняння self прибрані (self — тільки в SQL, як uuid). N3, N4, N7 закрито попутно (`resolveTarget`, перевірка рядка при `ok`).
+- M2: int-тест — admin/member видаляє єдиного owner → 403, і updateRole зі застарілим ctx → 403, рядки без змін. Порядок прав/інваріанта тепер живе лише в SQL, тож unit-тест мапінгу це не може виразити; його доводить int-тест.
+- M3: `pageOf(item)` у `common/pagination.ts`; `MemberList = pageOf(MemberView)`.
+- M4: `@ApiQuery` прибрано; описи в `PaginationQuery` (`.meta({ description })`); AC5.3 перевіряє integer/minimum/maximum/default для limit і offset і відсутність дублікатів параметра.
+- M5: `cleanup()` фікстури видаляє воркспейси без членів, створені після її старту; JSDoc `addMember` уточнено.
+- M6: скіл `tenant-isolation` — `addMember`, `snapshotMemberships`.
+- M7: AC2.7 не чіпає рядок спільного актора (no-op лише на extra-користувачі; `me → owner` лишився в int-тесті).
+- N1 (`it.todo` замість порожнього T5), N2 (`MEMBER_ID` пайп-константа). N5/N6 — не мої (design/PROJECT_STATUS при злитті).
+
+**Перевірки (з кореня):**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass |
+| `pnpm test` | ✅ 436 тестів |
+| `pnpm test:e2e` | ✅ 390 тестів + 1 todo |
+| `pnpm db:drift` | ✅ pass |
+
+**Відкриті питання / ризики:** немає нових. Не комічено.
+
+**Наступний крок:** @orchestrator — коміт/пуш раунду, CI, злиття PR #9.

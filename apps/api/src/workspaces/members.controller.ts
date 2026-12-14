@@ -9,7 +9,6 @@ import {
   ApiOperation,
   ApiParam,
   ApiPayloadTooLargeResponse,
-  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -23,6 +22,7 @@ import { MinRole } from './min-role.decorator.js';
 import type { WorkspaceContext } from './workspace-context.js';
 import { WorkspaceScoped } from './workspace-scoped.decorator.js';
 
+const MEMBER_ID = new UuidOrNotFoundPipe('Member not found', ['me']);
 const USER_ID_DOC = { name: 'userId', description: 'User id (uuid) of a member, or the literal "me" for the caller' };
 
 /**
@@ -42,8 +42,6 @@ export class MembersController {
 
   @Get()
   @ApiOperation({ summary: 'List the members of a workspace (any member), oldest membership first' })
-  @ApiQuery({ name: 'limit', required: false, description: 'Page size, 1-100 (default 20)' })
-  @ApiQuery({ name: 'offset', required: false, description: 'Rows to skip, 0-1000000 (default 0)' })
   @ApiOkResponse({ standardSchema: MemberList })
   @ApiBadRequestResponse({ description: 'Invalid limit or offset' })
   list(@CurrentWorkspace() ws: WorkspaceContext, @Query({ schema: ListMembersQuery }) query: ListMembersQuery) {
@@ -64,7 +62,7 @@ export class MembersController {
   update(
     @CurrentWorkspace() ws: WorkspaceContext,
     @CurrentAuth() auth: AuthContext,
-    @Param('userId', new UuidOrNotFoundPipe('Member not found', ['me'])) userId: string,
+    @Param('userId', MEMBER_ID) userId: string,
     @Body({ schema: UpdateMemberBody }) body: UpdateMemberBody,
   ): Promise<MemberView> {
     return this.members.updateRole(ws, auth.userId, userId, body.role);
@@ -82,7 +80,7 @@ export class MembersController {
   async remove(
     @CurrentWorkspace() ws: WorkspaceContext,
     @CurrentAuth() auth: AuthContext,
-    @Param('userId', new UuidOrNotFoundPipe('Member not found', ['me'])) userId: string,
+    @Param('userId', MEMBER_ID) userId: string,
   ): Promise<void> {
     await this.members.remove(ws, auth.userId, userId);
   }
