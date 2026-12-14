@@ -199,3 +199,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 01:52 | [CRM-032] [@code-reviewer] [APPROVED] Re-review PR #9 (63bb9c1..ecd6581): M1–M7 і N1–N4, N7 закрито; 3 нові nit; typecheck/lint/test(436)/build зелені, test:e2e — за security → next: @orchestrator
 2026-12-14 01:52 | [CRM-032] [@security-reviewer] [APPROVED] Re-review ecd6581 (єдиний SQL-вердикт): матриця прав, caller під lock-ом, порядок lock-ів, інваріант ≥1 owner і ліміт owned не послаблені; test 436 + test:e2e 390 зелені; новий nit #6 → next: @orchestrator
 2026-12-14 01:53 | [CRM-032] [@orchestrator] [DONE] Усі гейти пройдено (QA PASS, security + code re-review APPROVED); handoff.md → next: CI + merge PR #9
+2026-12-14 01:54 | [CRM-032] [@orchestrator] [MERGED] PR #9 → main 314a18a; CI green; QA PASS; security + code review APPROVED; milestone 6 закрито
+2026-12-14 01:54 | [CRM-007] [@orchestrator] [IN-PROGRESS] size: L — повний маршрут (milestone 7) → next: @product-manager
