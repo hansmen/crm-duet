@@ -100,3 +100,28 @@
 - 5 nit: lock owned до перевірки членства цілі; list без lock-а (мс-вікно); каскадне видалення єдиного owner-а (майбутнє); CRM-033 — членство лише після прийняття запрошення; throttling мутацій (CRM-035).
 
 **Наступний крок:** @orchestrator — врахувати вердикт разом із code review і QA, далі злиття.
+
+## [CRM-032] [@code-reviewer] [APPROVED] — 2026-12-13 20:57
+
+**Що зроблено:**
+- Рев'ю diff `origin/main...HEAD` (HEAD `81f59f5`) за design.md, ADR 0005, скілами code-review-checklist / tenant-isolation; оцінено відхилення бекенду (AC1.1 порядок, addMember за воркспейсом, @Param перед @Body) — прийнято.
+- Вердикт APPROVED: 0 blocker, 0 major, 7 minor, 7 nit. Ключові minor: M1 дублювання правил SQL/TS (пропозиція — колонка-вердикт у CTE + вичерпний switch), M2 немає кейсів «недостатньо прав × єдиний owner» (403, не 409), M3 бракує Zod-фабрики конверта pageOf (ADR 0005), M4 @ApiQuery дублює Zod-схему query, M5 cleanup фікстури лишає сирітські воркспейси, M6 скіл tenant-isolation без addMember/snapshotMemberships, M7 AC2.7 мутує ownerA у спільній фікстурі.
+- Гонкові тести ×10 без sleep — детерміновані (assertions не залежать від інтерлівінгу), стабільні для CI.
+- Рев'ю опубліковано: https://github.com/hansmen/crm-duet/pull/9#pullrequestreview-6322155543
+
+**Артефакти:**
+- `docs/work/CRM-032-members/code-review.md` — знахідки, відповіді на фокусні питання, перевірки
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass |
+| `pnpm test` | ✅ 448 тестів (24 файли) |
+| `nest build` | ✅ pass (без prisma generate — паралельний прогін QA) |
+| `pnpm test:e2e` | ⏭ not run — за вказівкою (QA використовує crm_test і :3100) |
+
+**Відкриті питання / ризики:**
+- M1/M2 бажано закрити до CRM-034 (нові правила ownership), M3/M4 — до або на початку CRM-007 (шаблон пагінації).
+
+**Наступний крок:** @orchestrator — злиття після QA і security review; minor M1–M7 — follow-up (окремий тікет або в CRM-007/CRM-034) на розсуд оркестратора.

@@ -192,3 +192,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 20:53 | [CRM-032] [@security-reviewer] [IN-PROGRESS] Security review PR #9 (members: list/PATCH role/DELETE, advisory locks + CTE)
 2026-12-13 20:53 | [CRM-032] [@code-reviewer] [IN-PROGRESS] Code review PR #9 (члени воркспейсу)
 2026-12-13 20:56 | [CRM-032] [@security-reviewer] [APPROVED] Security review PR #9: ескалація/TOCTOU/гонки/ліміт owned/IDOR/enumeration/SQL/пагінація — blocker/major/minor немає, 5 nit; audit --prod чистий; рев'ю опубліковано → next: @orchestrator
+2026-12-13 20:57 | [CRM-032] [@code-reviewer] [APPROVED] Code review PR #9: 0 blocker / 0 major / 7 minor / 7 nit (code-review.md; рев'ю опубліковано в PR) → next: @orchestrator
