@@ -118,3 +118,16 @@
 **Ризики:** висновки щодо гонок і T1–T10 базуються на коді та описі тестів, без запуску int/e2e.
 
 **Наступний крок:** @backend-developer — виправити major #1 (і бажано minor #2), потім повторне security review.
+
+## [CRM-037] [@code-reviewer] [APPROVED] — 2026-12-14
+
+**Що зроблено:** code review диффу `origin/main...HEAD` (head коду 3e0b358): S0 relation-сторож і парсер схеми, міграція add_pipelines_and_stages, `src/pipelines/*` (raw SQL усіх 6 будівників: CTE, гейти фактів, щільність позицій при insert-at/delete/restore/reorder), batch-транзакції й порядок lock-ів, зміни в workspaces/auth/common/seed, тести U/E/I (детермінованість гонок, прибирання fault-тригера), Swagger/README, конвенції.
+**Вердикт:** APPROVE — blocker 0, major 0, minor 3, nit 7.
+- m1 U5 (`pipeline-statements.spec.ts:37-47`) рахує фільтри `workspace_id` сумарно, а не по таблицях/CTE, тож пропущений фільтр маскується (підтверджено пробою).
+- m2 S0-сторож (`prisma-fake.ts:146`) пропускає `select: { _count: true }` (підтверджено), `orderBy` по relation не обходить.
+- m3 `stagesDistinct` (`pipeline-statements.ts:112`) рахується в колації БД, а не в `und-x-icu` (як записано в design, уточнення 1): якщо libc і ICU розійдуться, буде 500 замість 400 (ризик низький, у пробах розбіжностей не знайдено).
+- Nits: ліміти в Swagger захардкоджені; класовий 404 «pipeline not found» висить і на list/create; спека стадій не перевіряє, що lock іде першим; `seedDeletedStage` мертвий код із неправильним JSDoc; тавтологія в AC12.5; source-hygiene не сканує `prisma/*.ts`; обмеження парсера не описані в JSDoc.
+**Артефакти:** `docs/work/CRM-037-deals-pipelines/code-review.md`, PR review https://github.com/hansmen/crm-duet/pull/13#pullrequestreview-6329126685, `docs/team/STATUS.md`.
+**Перевірки:** build ✅, typecheck ✅, lint ✅ (0), test ✅ 39 файлів / 1041. e2e/integration і сервер не запускались (QA паралельно). Проби — тимчасовий spec (видалено) і read-only запити до dev-БД. Гілку не перемикав, не комітив; код не змінював.
+**Ризики:** знахідки m1/m2 стосуються сторожів тестів, а не продакшн-поведінки; SQL зараз коректний.
+**Наступний крок:** @orchestrator. Minor-и можна закрити одним комітом у цьому PR або перенести в борг CRM-040.
