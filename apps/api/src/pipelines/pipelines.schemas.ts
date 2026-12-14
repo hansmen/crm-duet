@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PaginationQuery, pageOf } from '../common/pagination.js';
 import { plainText } from '../common/text.js';
 import { UuidField } from '../common/uuid.js';
 import { MAX_ACTIVE_STAGES } from './pipelines.constants.js';
@@ -62,10 +63,11 @@ export const ReorderStagesBody = z
 export type ReorderStagesBody = z.infer<typeof ReorderStagesBody>;
 
 const Deleted = z.enum(['exclude', 'only']).default('exclude').meta({ description: '`only` = trash (admin or owner)' });
-// limit/offset/sort/q are not parameters of these lists (D5): unknown keys are stripped. An array is a 400 on `deleted`.
-export const ListPipelinesQuery = z.object({ deleted: Deleted });
+// Both lists are paginated (ADR 0005, D5): the trash is unbounded (deleted rows are not counted by the limits 10/20), the
+// active list is bounded, but one envelope and one query are simpler. sort/q are not parameters: unknown keys are stripped.
+export const ListPipelinesQuery = PaginationQuery.extend({ deleted: Deleted });
 export type ListPipelinesQuery = z.infer<typeof ListPipelinesQuery>;
-export const ListStagesQuery = z.object({ deleted: Deleted });
+export const ListStagesQuery = PaginationQuery.extend({ deleted: Deleted });
 export type ListStagesQuery = z.infer<typeof ListStagesQuery>;
 
 export const StageView = z.object({
@@ -90,7 +92,10 @@ export const PipelineView = z.object({
 });
 export type PipelineView = z.infer<typeof PipelineView>;
 
-export const PipelineList = z.object({ items: z.array(PipelineView) });
+export const PipelineList = pageOf(PipelineView);
 export type PipelineList = z.infer<typeof PipelineList>;
-export const StageList = z.object({ items: z.array(StageView) });
+export const StageList = pageOf(StageView);
 export type StageList = z.infer<typeof StageList>;
+/** Response of `PUT order`: all the active stages of the pipeline (at most 20), not a page. */
+export const ReorderedStages = z.object({ items: z.array(StageView) });
+export type ReorderedStages = z.infer<typeof ReorderedStages>;

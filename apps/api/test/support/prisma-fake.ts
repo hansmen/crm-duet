@@ -101,7 +101,7 @@ function isScopedWhere(w: Walk, target: string, where: unknown): boolean {
 const isAllowed = (w: Walk, model: string, field: string): boolean =>
   w.allowed.has(`${model.charAt(0).toLowerCase()}${model.slice(1)}.${field}`);
 
-const relationError = (w: Walk, field: string, where: 'where' | 'select' | 'include' | 'data'): Error =>
+const relationError = (w: Walk, field: string, where: 'where' | 'select' | 'include' | 'data' | 'orderBy'): Error =>
   new Error(`${w.at}: relation "${field}" in ${where} is not scoped`);
 
 /** `where` on any depth of AND/OR/NOT; every relation filter must be scoped itself and is walked in turn. */
@@ -144,7 +144,12 @@ function walkSelection(w: Walk, model: string, args: Record<string, any>): void 
     for (const [field, value] of Object.entries(sel)) {
       if (value === false || value === undefined) continue;
       if (field === '_count') {
+        // `_count: true` (or `select: true`) counts EVERY relation of the model with no `where`: each one must be allowed.
+        const all = value === true || (isObject(value) && value.select === true);
         const counted = isObject(value) && isObject(value.select) ? value.select : {};
+        if (all) {
+          for (const name of relations.keys()) if (!isAllowed(w, model, name)) throw relationError(w, name, kind);
+        }
         for (const [name, v] of Object.entries(counted)) {
           if (v !== false && relations.has(name)) checkSelected(w, model, name, v, kind);
         }
@@ -154,6 +159,24 @@ function walkSelection(w: Walk, model: string, args: Record<string, any>): void 
     }
   }
   walkWhere(w, model, args.where);
+  walkOrderBy(w, model, args.orderBy);
+}
+
+/**
+ * `orderBy` cannot carry a `where`: sorting by a field of a relation (or by `{ rel: { _count } }`) reads the related rows
+ * unscoped, so every relation key in it needs `allowRelations`; scalar keys are fine.
+ */
+function walkOrderBy(w: Walk, model: string, orderBy: unknown): void {
+  const relations = w.models.get(model)!.relations;
+  for (const entry of Array.isArray(orderBy) ? orderBy : [orderBy]) {
+    if (!isObject(entry)) continue;
+    for (const [key, value] of Object.entries(entry)) {
+      const rel = relations.get(key);
+      if (!rel || value === undefined) continue;
+      if (!isAllowed(w, model, key)) throw relationError(w, key, 'orderBy');
+      walkOrderBy(w, rel.target, value);
+    }
+  }
 }
 
 /** `data` of create/update: a nested relation write of any form is forbidden unless allowed (ADR 0007: scalar FK instead). */
@@ -178,6 +201,8 @@ function walkData(w: Walk, model: string, data: unknown): void {
  * AND/OR/NOT and every relation filter) and `data` using relation metadata from `prisma/schema.prisma`:
  *   - a relation in `select`/`include` passes only as a to-many with its own scoped `where`;
  *   - a relation filter in `where` must itself carry `workspaceId` (and `deletedAt` null/not-null for soft-delete models);
+ *   - `_count: true` counts every relation without a `where`: each relation of the model must be allowed;
+ *   - a relation in `orderBy` (a field of the related row, or its `_count`) reads unscoped rows: it needs `allowRelations`;
  *   - a nested relation write in `data` (connect, create, ...) is forbidden (the reference is a scalar FK, ADR 0007).
  * `allowRelations` lifts the rule for one `<model>.<field>` (e.g. `contact.company`) and needs a non-empty reason.
  */

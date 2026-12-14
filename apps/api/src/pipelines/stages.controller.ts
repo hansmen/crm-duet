@@ -21,11 +21,13 @@ import { WorkspaceScoped } from '../workspaces/workspace-scoped.decorator.js';
 import {
   CreateStageBody,
   ListStagesQuery,
+  ReorderedStages,
   ReorderStagesBody,
   StageList,
   StageView,
   UpdateStageBody,
 } from './pipelines.schemas.js';
+import { MAX_ACTIVE_STAGES } from './pipelines.constants.js';
 import { StagesService } from './stages.service.js';
 
 const PIPELINE_ID = new UuidOrNotFoundPipe('Pipeline not found');
@@ -35,7 +37,7 @@ const STAGE_ID_DOC = { name: 'stageId', format: 'uuid', description: 'Stage id (
 const CSRF = 'cross-origin request rejected (CSRF protection)';
 const ROLE_OR_CSRF = `Insufficient role (admin or owner), or ${CSRF}`;
 const STAGE_NOT_FOUND = 'Workspace not found (not a member), pipeline not found (not an active pipeline of the workspace), or stage not found';
-const LIMIT_OR_NAME = 'At most 20 active stages per pipeline, or another active stage of the pipeline has this name (case-insensitive)';
+const LIMIT_OR_NAME = `At most ${MAX_ACTIVE_STAGES} active stages per pipeline, or another active stage of the pipeline has this name (case-insensitive)`;
 
 /**
  * Stages of a pipeline (CRM-037, ADR 0008): an ordered collection with dense positions 0..n-1. Writes need admin or
@@ -53,10 +55,10 @@ export class StagesController {
 
   @Get()
   @ApiOperation({
-    summary: 'List the stages of an active pipeline by position (no pagination: at most 20 active); `deleted=only` is the trash (admin or owner)',
+    summary: `List the stages of an active pipeline by position (at most ${MAX_ACTIVE_STAGES} active, so the default page holds them all); \`deleted=only\` is the paginated trash, newest first (admin or owner)`,
   })
   @ApiOkResponse({ standardSchema: StageList })
-  @ApiBadRequestResponse({ description: 'Invalid query parameter' })
+  @ApiBadRequestResponse({ description: 'Invalid query parameter (`limit` 1-100, `offset` 0-1000000, `deleted`)' })
   @ApiForbiddenResponse({ description: 'Insufficient role (`deleted=only` needs admin or owner)' })
   list(
     @CurrentWorkspace() ws: WorkspaceContext,
@@ -91,7 +93,7 @@ export class StagesController {
     summary:
       'Reorder the stages (admin or owner): `stageIds` must list every active stage exactly once; positions become 0..n-1 in that order',
   })
-  @ApiOkResponse({ standardSchema: StageList })
+  @ApiOkResponse({ standardSchema: ReorderedStages })
   @ApiBadRequestResponse({
     description:
       'Invalid body, or `stageIds` is not exactly the set of active stages (stale list: reload the stages and retry)',

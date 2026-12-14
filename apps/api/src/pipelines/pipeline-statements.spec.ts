@@ -26,6 +26,78 @@ const built: [string, Prisma.Sql, unknown[]][] = [
 ];
 const text = (sql: Prisma.Sql) => sql.strings.join('?');
 
+/** Text of a balanced `( ... )` that starts after `open` (index of the char after the opening paren), and the index after `)`. */
+function balanced(t: string, open: number): { body: string; end: number } {
+  let depth = 1;
+  for (let i = open; i < t.length; i++) {
+    if (t[i] === '(') depth++;
+    else if (t[i] === ')' && --depth === 0) return { body: t.slice(open, i), end: i + 1 };
+  }
+  return { body: t.slice(open), end: t.length };
+}
+
+/** Removes every parenthesized group (innermost first): what is left is the text of the level itself. */
+function topLevel(t: string): string {
+  let prev: string;
+  let cur = t;
+  do {
+    prev = cur;
+    cur = cur.replace(/\([^()]*\)/g, ' ');
+  } while (cur !== prev);
+  return cur;
+}
+
+/** The top-level CTEs of `WITH a AS (...), b AS (...) <final select>` as `[name, body]`; the final select is `final`. */
+function fragments(t: string): [string, string][] {
+  const out: [string, string][] = [];
+  let rest = '';
+  for (let i = 0; i < t.length; ) {
+    const m = /^(\w+) AS \(/.exec(t.slice(i));
+    if (m && (i === 0 || /[\s,]/.test(t[i - 1]!))) {
+      const { body, end } = balanced(t, i + m[0].length);
+      out.push([m[1]!, body]);
+      i = end;
+    } else if (t[i] === '(') {
+      const { end } = balanced(t, i + 1);
+      rest += t.slice(i, end);
+      i = end;
+    } else rest += t[i++];
+  }
+  return [...out, ['final', rest]];
+}
+
+interface TableUse {
+  where: string;
+  kind: 'FROM' | 'JOIN' | 'UPDATE' | 'INSERT INTO';
+  table: 'pipelines' | 'stages';
+  /** The text of the statement part that starts at the use, up to the end of its own parenthesis, without nested groups. */
+  top: string;
+}
+
+/** Every `FROM|JOIN|UPDATE|INSERT INTO pipelines|stages` in every CTE and subquery, each with its OWN text. */
+function tableUses(t: string): TableUse[] {
+  const uses: TableUse[] = [];
+  const visit = (where: string, body: string): void => {
+    for (const m of body.matchAll(/\b(FROM|JOIN|UPDATE|INSERT INTO)\s+(pipelines|stages)\b/g)) {
+      const from = m.index! + m[0].length;
+      // up to the paren that closes the group the use sits in (depth goes below zero)
+      let depth = 0;
+      let end = body.length;
+      for (let i = from; i < body.length; i++) {
+        if (body[i] === '(') depth++;
+        else if (body[i] === ')' && --depth < 0) {
+          end = i;
+          break;
+        }
+      }
+      uses.push({ where, kind: m[1] as TableUse['kind'], table: m[2] as TableUse['table'], top: topLevel(body.slice(from, end)) });
+    }
+  };
+  for (const [name, body] of fragments(t)) visit(name, body);
+  // nested subqueries live inside the fragment bodies, which `visit` scanned whole: their own `top` is cut at their own paren
+  return uses;
+}
+
 describe.each(built)('%s (AC11.21, R3)', (_name, sql, expectedValues) => {
   it('binds every value as a parameter: no value appears in the SQL text', () => {
     const t = text(sql);
@@ -34,21 +106,25 @@ describe.each(built)('%s (AC11.21, R3)', (_name, sql, expectedValues) => {
     for (const v of expectedValues) expect(sql.values).toContainEqual(v);
   });
 
-  it('filters every table it reads or writes by workspace_id', () => {
-    const t = text(sql);
-    for (const table of ['pipelines', 'stages'] as const) {
-      // every FROM/UPDATE/INSERT INTO of a table is followed by a workspace_id condition or value in the same statement part
-      const uses = [...t.matchAll(new RegExp(`(?:FROM|UPDATE|JOIN)\\s+${table}\\b`, 'g'))].length;
-      if (uses === 0) continue;
-      const filters = [...t.matchAll(new RegExp(`${table}?\\.?workspace_id\\s*=\\s*\\?::uuid|workspace_id = \\?::uuid`, 'g'))].length;
-      expect(filters, `${table} reads/writes vs workspace_id filters`).toBeGreaterThanOrEqual(uses);
+  it('filters EVERY use of pipelines/stages (each CTE, subquery, UPDATE and INSERT) by workspace_id, one by one', () => {
+    const uses = tableUses(text(sql));
+    expect(uses.length, 'the statement uses pipelines/stages').toBeGreaterThan(0);
+    for (const u of uses) {
+      if (u.kind === 'INSERT INTO') {
+        // the inserted rows carry the workspace: the first selected value is `?::uuid` (= ws; checked below)
+        expect(u.top, `${u.where}: ${u.kind} ${u.table}`).toMatch(/SELECT\s+\?::uuid\s*,/);
+      } else {
+        expect(u.top, `${u.where}: ${u.kind} ${u.table} has no workspace_id = ?::uuid`).toMatch(/\bworkspace_id\s*=\s*\?::uuid/);
+      }
     }
-    expect(sql.values.filter((v) => v === WS).length).toBeGreaterThanOrEqual(1);
+    expect(sql.values.filter((v) => v === WS).length).toBeGreaterThanOrEqual(uses.length);
   });
 
-  it('names the soft-delete state of every read of a table (deleted_at IS [NOT] NULL)', () => {
-    const t = text(sql);
-    expect(t).toMatch(/deleted_at IS (NOT )?NULL/);
+  it('names the soft-delete state (deleted_at IS [NOT] NULL) in every read or update of a table, one by one', () => {
+    for (const u of tableUses(text(sql))) {
+      if (u.kind === 'INSERT INTO') continue; // a new row is active
+      expect(u.top, `${u.where}: ${u.kind} ${u.table} names no deleted_at state`).toMatch(/\bdeleted_at IS (NOT )?NULL/);
+    }
   });
 
   it('is one statement without a semicolon', () => {
@@ -63,6 +139,8 @@ describe('statements: shape and gates', () => {
     expect(t).toMatch(/WHERE "underLimit" AND "nameFree" AND "stagesDistinct"/);
     expect(t).toMatch(/unnest\(\?::text\[\], \?::stage_type\[\]\) WITH ORDINALITY/);
     expect(t).toMatch(/i\.ord - 1/);
+    // the distinct-names fact compares in the collation of the unique index (ICU), not the database default (code review m3)
+    expect(t).toMatch(/count\(DISTINCT name::citext COLLATE "und-x-icu"\) FROM input/);
     expect(sql.values).toContain(10);
     expect(sql.values).toContainEqual(STAGES.names);
     expect(sql.values).toContainEqual(STAGES.types);

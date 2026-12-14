@@ -123,7 +123,7 @@ describe('pipelines and stages races against PostgreSQL (CRM-037, ADR 0008)', ()
   });
 
   it('AC12.5 reorder vs create: (a) reorder 200 then the new stage, or (b) create first and reorder 400; never 500, never a hole', async () => {
-    const outcomes = new Set<string>();
+    // Both interleavings are valid and neither is guaranteed in a run, so only what holds in EVERY round is asserted.
     for (let round = 0; round < ROUNDS * 2; round++) {
       const p = await fresh(4);
       const ids = await activeIds(p.id);
@@ -131,17 +131,14 @@ describe('pipelines and stages races against PostgreSQL (CRM-037, ADR 0008)', ()
       const [o, c] = await settle([order(p.id, wanted), createStage(p.id, 'Added')]);
       expect(c!.status).toBe('fulfilled');
       if (o!.status === 'fulfilled') {
-        outcomes.add('reorder-first');
         expect((await activeIds(p.id)).slice(0, 4)).toEqual(wanted);
       } else {
-        outcomes.add('create-first');
         expect((o as PromiseRejectedResult).reason).toBeInstanceOf(BadRequestException);
         expect(messageOf((o as PromiseRejectedResult).reason)).toMatch(/^stageIds/);
       }
       expect(await prisma.stage.count({ where: { pipelineId: p.id, name: 'Added' } })).toBe(1);
       await expectInvariants();
     }
-    expect(outcomes.size).toBeGreaterThan(0);
   });
 
   it('AC12.6 two parallel reorders: both 200, the final order is EXACTLY one of the two lists', async () => {

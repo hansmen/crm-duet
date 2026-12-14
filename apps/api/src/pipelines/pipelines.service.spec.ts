@@ -33,7 +33,7 @@ const p2002 = (index: string, code = 'P2002') =>
  * (workspace_id and every value as a parameter).
  */
 function setup() {
-  const pipeline: Record<string, unknown> = { findMany: [row], findFirst: row, updateManyAndReturn: [row], updateMany: { count: 1 } };
+  const pipeline: Record<string, unknown> = { findMany: [row], count: 1, findFirst: row, updateManyAndReturn: [row], updateMany: { count: 1 } };
   const stage: Record<string, unknown> = { findMany: [stageRow] };
   const raw = { queryRaw: vi.fn().mockResolvedValue([FACTS_OK]) };
   const transaction = vi.fn(async (ops: Promise<unknown>[], _options?: unknown) => Promise.all(ops));
@@ -81,7 +81,8 @@ describe('PipelinesService tenant guard (ADR 0006/0007/0008, AC11.21)', () => {
     expect(reads[0]!.args.orderBy).toEqual([{ pipelineId: 'asc' }, { position: 'asc' }]);
     const empty = setup();
     empty.pipeline.findMany = [];
-    await expect(empty.service.list(member, query())).resolves.toEqual({ items: [] });
+    empty.pipeline.count = 0;
+    await expect(empty.service.list(member, query())).resolves.toEqual({ items: [], total: 0, limit: 20, offset: 0 });
     expect(empty.calls.filter((c) => c.model === 'stage')).toHaveLength(0);
     expectScopedCalls(reads, WS, 'stage read');
   });
@@ -99,11 +100,26 @@ describe('PipelinesService reads', () => {
     const h = setup();
     await expect(h.service.list(member, query({ deleted: 'only' }))).rejects.toBeInstanceOf(ForbiddenException);
     expect(h.calls).toHaveLength(0);
-    await h.service.list(member, query());
-    expect(h.calls[0]!.args).toMatchObject({ where: { workspaceId: WS, deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+    await expect(h.service.list(member, query())).resolves.toMatchObject({ total: 1, limit: 20, offset: 0 });
+    expect(h.calls[0]!.args).toMatchObject({ where: { workspaceId: WS, deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], skip: 0, take: 20 });
     const t = setup();
     await t.service.list(admin, query({ deleted: 'only' }));
-    expect(t.calls[0]!.args).toMatchObject({ where: { workspaceId: WS, deletedAt: { not: null } }, orderBy: [{ deletedAt: 'desc' }, { id: 'asc' }] });
+    expect(t.calls[0]!.args).toMatchObject({ where: { workspaceId: WS, deletedAt: { not: null } }, orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }] });
+  });
+
+  it('list: limit/offset reach skip/take, total comes from a count with the SAME scoped where, the envelope echoes them', async () => {
+    const h = setup();
+    h.pipeline.count = 137;
+    await expect(h.service.list(admin, query({ deleted: 'only', limit: '100', offset: '40' }))).resolves.toMatchObject({
+      total: 137,
+      limit: 100,
+      offset: 40,
+    });
+    const find = h.calls.find((c) => c.method === 'findMany')!;
+    const count = h.calls.find((c) => c.method === 'count')!;
+    expect(find.args).toMatchObject({ skip: 40, take: 100 });
+    expect(count.args).toEqual({ where: find.args.where });
+    expectScopedCalls([find, count], WS, 'trash page');
   });
 
   it('get: a view with the stages; null is a 404 Pipeline not found', async () => {

@@ -91,7 +91,10 @@ Spike results (PostgreSQL 16.15, Prisma 7.10.1):
 
 ## Consequences
 
-- CRM-037 adds the key spaces `workspacePipelines` (6037) and `pipelineStages` (6137).
+- CRM-037 adds the key spaces `workspacePipelines` (6037) and `pipelineStages` (6137). The `workspacePipelines` key is
+  `hashtext(workspaceId)`; the `pipelineStages` key is `hashtext(workspaceId || ':' || pipelineId)`: the pipeline id comes
+  from the URL before ownership is checked, and the workspace in the key keeps a member of another workspace who knows a
+  foreign pipeline id from queueing behind (or holding up) that pipeline's writers (security review of CRM-037, #2).
 - CRM-040 (deals) takes the `pipelineStages` key in **shared** mode (`pg_advisory_xact_lock_shared`) for deal writes
   that target a stage, so that stage/pipeline deletion (exclusive) and its "no active deals" fact are atomic with
   respect to them; the delete statements only gain one fact.

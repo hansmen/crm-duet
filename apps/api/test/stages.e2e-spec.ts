@@ -125,10 +125,11 @@ describe('stages (CRM-037)', () => {
         expect(res.body).toMatchObject({ statusCode: 409, message: 'Stage name already exists' });
       }
       expect(await list()).toEqual(before);
-      const other = await pipelineWith(['Won']);
-      await create({ name: 'Won' }, other.id).catch(() => undefined);
+      const other = await pipelineWith(['Lead']);
+      const free = await api('adminA', 'post', '', other.id).send({ name: 'WON' }).expect(201);
+      expect(free.body).toMatchObject({ name: 'WON', position: 1, pipelineId: other.id, deletedAt: null });
       await api('adminA', 'delete', `/${(await byName('Lost')).id}`).expect(204);
-      await create({ name: 'Lost' });
+      expect(await create({ name: 'Lost' })).toMatchObject({ name: 'Lost', position: 5, deletedAt: null });
     });
 
     it('AC6.10 AC6.11 at 20 active stages: 409 limit (before the name), nothing moves; 19 + 1 deleted is fine', async () => {
@@ -179,12 +180,16 @@ describe('stages (CRM-037)', () => {
     prisma.stage.create({ data: { workspaceId: W, pipelineId, name, position: null, deletedAt: new Date() } });
 
   describe('S7 list and patch', () => {
-    it('AC7.1 AC7.10 the list: by position, any role, query parameters ignored; PUT/GET order shape', async () => {
+    it('AC7.1 AC7.10 the list: by position, any role, the pagination envelope; sort is ignored', async () => {
       for (const actor of ['memberA', 'adminA', 'ownerA'] as const) {
-        const res = await api(actor, 'get', '?limit=1&offset=2&sort=name').expect(200);
-        expect(Object.keys(res.body)).toEqual(['items']);
+        const res = await api(actor, 'get', '?sort=name').expect(200);
+        expect(Object.keys(res.body)).toEqual(['items', 'total', 'limit', 'offset']);
+        expect(res.body).toMatchObject({ total: 6, limit: 20, offset: 0 }); // the default page holds all (at most 20 active)
         expect(res.body.items.map((s: Stage) => [s.name, s.position])).toEqual(dense(NAMES));
         expect(Object.keys(res.body.items[0]).sort()).toEqual(STAGE_KEYS);
+        const page = await api(actor, 'get', '?limit=2&offset=3').expect(200);
+        expect(page.body).toMatchObject({ total: 6, limit: 2, offset: 3 });
+        expect(page.body.items.map((s: Stage) => [s.name, s.position])).toEqual(dense(NAMES).slice(3, 5));
       }
       await api('outsider', 'get').expect(404);
       await api(null, 'get').expect(401);
@@ -367,6 +372,36 @@ describe('stages (CRM-037)', () => {
       expect(trash[0]!.deletedAt).not.toBeNull();
     });
 
+    it('AC9.2a the trash is paginated (ADR 0005): limit 1..100, offset, total, a total order deletedAt desc / id desc', async () => {
+      const at = new Date('2026-03-01T00:00:00.000Z');
+      const older = new Date('2026-02-01T00:00:00.000Z');
+      // 101 deleted stages of P: 100 share one deletedAt (the tie is broken by id desc), one is older; deleted names may repeat
+      await prisma.stage.createMany({
+        data: Array.from({ length: 101 }, (_, i) => ({ workspaceId: W, pipelineId: P, name: 'Old', position: null, deletedAt: i === 100 ? older : at })),
+      });
+      const tied = (await prisma.stage.findMany({ where: { pipelineId: P, deletedAt: at }, select: { id: true } })).map((s) => s.id).sort().reverse();
+      const trash = (q: string) => api('adminA', 'get', `?deleted=only${q}`);
+      const full = (await trash('&limit=100').expect(200)).body;
+      expect(full).toMatchObject({ total: 101, limit: 100, offset: 0 });
+      expect(full.items.map((s: Stage) => s.id)).toEqual(tied);
+      const rest = (await trash('&limit=100&offset=100').expect(200)).body;
+      expect(rest).toMatchObject({ total: 101, limit: 100, offset: 100 });
+      expect(rest.items.map((s: Stage) => s.deletedAt)).toEqual([older.toISOString()]);
+      expect((await trash('&limit=2&offset=98').expect(200)).body.items.map((s: Stage) => s.id)).toEqual(tied.slice(98, 100));
+      expect((await trash('&offset=1000000').expect(200)).body).toMatchObject({ items: [], total: 101, offset: 1_000_000 });
+      expect((await trash('').expect(200)).body).toMatchObject({ total: 101, limit: 20 });
+      expect(await names()).toEqual(dense(NAMES)); // the active list is not affected
+      for (const q of ['&limit=0', '&limit=101', '&limit=1.5', '&limit=abc', '&offset=-1', '&offset=1000001', '&limit=1&limit=2']) {
+        expect(messages(await trash(q).expect(400)), q).toMatch(/limit|offset/);
+      }
+      await api('adminA', 'get', '?limit=101').expect(400); // the active list has the same bounds
+      await api('memberA', 'get', '?deleted=only&limit=5').expect(403);
+      // another pipeline's trash is separate; a foreign workspace or an unknown pipeline is a 404
+      const other = await pipelineWith(['A']);
+      expect((await api('adminA', 'get', '?deleted=only', other.id).expect(200)).body).toMatchObject({ items: [], total: 0 });
+      pipelineNotFound(await api('adminA', 'get', '?deleted=only', randomUUID()));
+    });
+
     it('AC9.3 the last active stage cannot be deleted (deleted ones do not count)', async () => {
       const p = await pipelineWith(['Only']);
       await seedDeleted(p.id, 'Old');
@@ -457,7 +492,7 @@ describe('stages (CRM-037)', () => {
       const q = await byName('Qualified');
       await api('adminA', 'delete', `/${q.id}`).expect(204);
       await expectDeletedInvisible({
-        server, actor: actors.adminA, workspaceId: W, resource: `/pipelines/${P}/stages`, id: q.id, notFound: 'Stage not found', patchBody: { name: 'x' }, paginated: false, getById: false,
+        server, actor: actors.adminA, workspaceId: W, resource: `/pipelines/${P}/stages`, id: q.id, notFound: 'Stage not found', patchBody: { name: 'x' }, getById: false,
       });
       expect(await names()).toEqual(dense(['Lead', 'Proposal', 'Negotiation', 'Won', 'Lost']));
     });

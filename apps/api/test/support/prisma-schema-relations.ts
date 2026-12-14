@@ -22,6 +22,12 @@ const FIELD_LINE = /^\s+(\w+)\s+(\w+)(\[\])?\??(?=\s|$)/;
  * Parses `model X { ... }` blocks of a Prisma schema into model metadata (CRM-037 Q9). A field is a relation when
  * its type is the name of another model; enums and scalars are not. No dependency on the generated client: Prisma 7
  * does not export `Prisma.dmmf` and its runtime data model is internal.
+ *
+ * Limits of the regex parser (a violation is not silent: an unknown model fails `expectScopedCalls`):
+ *  - a block starts with exactly `model <Name> {` (one space) at column 0 and ends with `}` at column 0;
+ *  - one field per line: `<indent><name> <Type>[]?|?` (attributes after it are ignored); a field split over lines is not seen;
+ *  - `type`, `view` and `enum` blocks are ignored (a composite type or a view is never a relation target);
+ *  - lines starting with `//` or `@@` are skipped; a trailing comment after the type is fine.
  */
 export function parseSchema(text: string): Map<string, SchemaModel> {
   const blocks = [...text.matchAll(MODEL_BLOCK)].map((m) => ({ name: m[1]!, body: m[2]! }));

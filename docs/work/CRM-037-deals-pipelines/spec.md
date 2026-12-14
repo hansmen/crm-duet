@@ -45,7 +45,7 @@
 
 **`PipelineView`** — рівно ключі: `id`, `name`, `stages` (`StageView[]`: **лише активні** стадії, за `position` asc; для видаленого пайплайна в корзині — його активні стадії), `createdAt`, `updatedAt`, `deletedAt`. Без `workspaceId`.
 
-**Списки** (пайплайнів; стадій) без пагінації (кількість обмежена лімітами, D5): `{ items: [...] }`. Однакова форма для create/get/update/restore і елементів списку. `Cache-Control: no-store` на всіх відповідях (ADR 0004 п. 5).
+**Списки** (пайплайнів; стадій; активні й корзини) пагінуються за ADR 0005 (D5): `{ items, total, limit, offset }`, `limit` 1..100 (за замовчуванням 20), `offset` 0..1 000 000; `PUT .../stages/order` повертає `{ items }` (усі активні стадії, не сторінка). Однакова форма для create/get/update/restore і елементів списку. `Cache-Control: no-store` на всіх відповідях (ADR 0004 п. 5).
 
 ---
 
@@ -91,13 +91,13 @@
 Як member, я хочу бачити воронки й їхні стадії, щоб знати, на яких етапах можуть бути угоди.
 
 **Acceptance criteria** (`GET /v1/workspaces/W/pipelines`, `GET .../pipelines/:pipelineId`)
-- AC2.1 (список, happy) Given W має «Sales» і «Support» When member `GET /pipelines` Then 200 `{ items: [PipelineView, PipelineView] }` у порядку `createdAt asc, id asc`; кожен елемент містить `stages` (активні, за `position`); пагінаційних ключів (`total`, `limit`, `offset`) немає; `limit`/`offset`/`sort`/`q` у query ігноруються (D5).
+- AC2.1 (список, happy) Given W має «Sales» і «Support» When member `GET /pipelines` Then 200 `{ items: [PipelineView, PipelineView] }` у порядку `createdAt asc, id asc`; кожен елемент містить `stages` (активні, за `position`); конверт `{ items, total: 2, limit: 20, offset: 0 }` (активних ≤ 10, тож сторінка за замовчуванням містить усі); `limit`/`offset` пагінують (`?limit=1&offset=1` → лише другий, `total` 2); `sort`/`q` ігноруються (D5).
 - AC2.2 (список без видалених) Given видалений пайплайн і видалена стадія в активному пайплайні Then жодне з них не в списку; `stages` активного пайплайна не містить видаленої стадії, позиції без дір.
 - AC2.3 (get) Given активний P When `GET /pipelines/P` Then 200 `PipelineView` зі стадіями за `position`.
 - AC2.4 (get: 404) Given `:pipelineId` ∈ {неіснуючий `randomUUID()`, `MALFORMED_IDS` (`abc`, `123`, `%00`, uuid із зайвим символом, порожній), пайплайн B, видалений P} When `GET` Then 404 `Pipeline not found` (однакове тіло, без `path`-специфічних відмінностей між випадками).
 - AC2.5 (видалені стадії видаленого пайплайна) Given P видалено When `GET /pipelines/P` Then 404 `Pipeline not found` (стадії теж недоступні, AC7.4).
 - AC2.6 (регістр uuid) Given `:pipelineId` у верхньому регістрі Then 200 (id нормалізується pipe-ом) — як у CRM-036.
-- AC2.7 (порожній воркспейс) Given W без пайплайнів (усі видалені) Then `GET /pipelines` → 200 `{ items: [] }`.
+- AC2.7 (порожній воркспейс) Given W без пайплайнів (усі видалені) Then `GET /pipelines` → 200 `{ items: [], total: 0, limit: 20, offset: 0 }`.
 - AC2.8 (ролі) Given member/admin/owner Then всі 200; не-член → 404 `Workspace not found`; анонім → 401.
 - AC2.9 (відсутність побічних ефектів) Given `GET` list/get Then `updatedAt` не змінюється, нічого не пишеться (BR20).
 
@@ -135,7 +135,8 @@
 - AC5.3 (409: ліміт) Given 10 активних When restore видаленого Then 409 `Pipeline limit reached: at most 10 active pipelines`; P лишається видаленим. Ліміт перед назвою (BR12).
 - AC5.4 (restore активного → 404) Given активний P When restore Then 404 `Pipeline not found`; P без змін (`updatedAt` теж).
 - AC5.5 (restore неіснуючого/чужого/невалідного) Then 404 `Pipeline not found`.
-- AC5.6 (корзина) Given видалені P1 (раніше) і P2 (пізніше), активні Q When admin/owner `GET /pipelines?deleted=only` Then 200 `{ items }` лише видалені, за `deletedAt desc, id asc` (P2, P1); кожен з `deletedAt ≠ null`; активних немає.
+- AC5.6 (корзина) Given видалені P1 (раніше) і P2 (пізніше), активні Q When admin/owner `GET /pipelines?deleted=only` Then 200 `{ items, total, limit, offset }` лише видалені, за `deletedAt desc, id desc` (P2, P1; повний порядок, ADR 0005 п. 3); кожен з `deletedAt ≠ null`; активних немає; `total` — кількість видалених воркспейсу.
+- AC5.6a (корзина: пагінація, security #1) Given 101 видалений пайплайн (100 з однаковим `deletedAt`, один старіший) When admin `?deleted=only&limit=100` Then 200 `{ total: 101, limit: 100, offset: 0 }`, 100 елементів у порядку `deletedAt desc, id desc`; `&offset=100` → 1 елемент (найстарший); `&limit=2&offset=98` → елементи 98–99; `offset=1000000` → `items: []`, `total` 101; без `limit` — 20. `limit` `0`, `101`, `1.5`, `abc`, повторений, `offset` `-1`, `1000001` → 400 (текст називає `limit`/`offset`); ті самі межі діють і для активного списку; member `?deleted=only` → 403. `withStages` читає стадії лише сторінки (один запит, ≤ 100 id).
 - AC5.7 (корзина: ролі) Given member `?deleted=only` Then 403; не-член → 404 `Workspace not found`; анонім → 401.
 - AC5.8 (`deleted` значення) Given `?deleted=only` — корзина; відсутній параметр — активні; `?deleted=` порожній, `all`, `true`, `ONLY`, масив (`deleted=only&deleted=only`) Then 400 `deleted` (як у CRM-036, ADR 0006).
 - AC5.9 (`updatedAt`) Given restore Then `updatedAt` P оновлено, `createdAt` не змінено.
@@ -167,7 +168,7 @@
 Як member — бачити стадії; як admin/owner — перейменувати стадію і змінити її тип.
 
 **Acceptance criteria** (`GET .../pipelines/:pipelineId/stages`, `PATCH .../stages/:stageId`, тіло `{ name?, type? }`)
-- AC7.1 (список стадій) Given P з 6 стадіями When member `GET .../stages` Then 200 `{ items: [StageView × 6] }` за `position` asc (0..5); видалених немає; query-параметри `limit/offset/sort` ігноруються.
+- AC7.1 (список стадій) Given P з 6 стадіями When member `GET .../stages` Then 200 `{ items: [StageView × 6], total: 6, limit: 20, offset: 0 }` за `position` asc (0..5); видалених немає; `limit`/`offset` пагінують (`?limit=2&offset=3` → стадії 3–4, `total` 6); `sort` ігнорується. Активних ≤ 20, тож сторінка за замовчуванням містить усі.
 - AC7.2 (PATCH name/type) Given стадія S «Lead» (open) When `{ "name": "Inbound", "type": "open" }` Then 200 `StageView`, `updatedAt` змінено, `position`, `id`, `pipelineId` без змін. `{ "type": "won" }` → 200 (змінюється лише тип). Перехід між усіма типами дозволено (D8).
 - AC7.3 (позиція не змінюється PATCH-ем) Given `{ "position": 0 }` (разом із `name` або самостійно) Then `position` ігнорується: з `name` — 200 і позиція без змін; лише `position` (після відкидання ключів тіло порожнє) → 400 (AC7.5). Зміна порядку — тільки reorder (S8).
 - AC7.4 (стадії видаленого пайплайна) Given P видалений When `GET .../stages` або `PATCH .../stages/S` Then 404 `Pipeline not found` (BR13).
@@ -213,7 +214,8 @@
 - AC9.9 (restore: 409 ліміту) Given 20 активних When restore видаленої Then 409 `Stage limit reached: at most 20 active stages per pipeline`; ліміт перед назвою (BR12).
 - AC9.10 (restore активної → 404) Given активна S When restore Then 404 `Stage not found`; S без змін.
 - AC9.11 (restore у видаленому пайплайні) Given P видалений Then restore стадії → 404 `Pipeline not found`.
-- AC9.12 (корзина стадій) Given видалені B (раніше) і D (пізніше) When admin/owner `GET .../stages?deleted=only` Then 200 `{ items: [D, B] }` за `deletedAt desc, id asc`, `position: null`, `deletedAt ≠ null`; активних немає. Member → 403; `deleted` невалідний → 400 `deleted`.
+- AC9.12 (корзина стадій) Given видалені B (раніше) і D (пізніше) When admin/owner `GET .../stages?deleted=only` Then 200 `{ items: [D, B], total: 2, limit: 20, offset: 0 }` за `deletedAt desc, id desc`, `position: null`, `deletedAt ≠ null`; активних немає. Member → 403; `deleted` невалідний → 400 `deleted`.
+- AC9.12a (корзина стадій: пагінація, security #1) Given 101 видалена стадія P (100 з однаковим `deletedAt`) Then ті самі перевірки меж, `total`, `offset`, порядку й 400, що в AC5.6a; корзина іншого пайплайна окрема; невідомий пайплайн → 404 `Pipeline not found`.
 - AC9.13 (ролі) Given member `DELETE`/restore → 403, стан без змін; не-член → 404 `Workspace not found`; анонім → 401.
 - AC9.14 (round-trip) Given delete → restore Then `id`, `name`, `type`, `createdAt` збережено; позиція — у кінець (не початкова); `updatedAt` змінено.
 - AC9.15 (майбутнє, не в цьому зрізі) Given стадія з активними угодами When `DELETE` Then 409 `Stage has deals` — **перевіряється в CRM-040** (S12). Видалення стадії **без** угод у CRM-037 — AC9.1.
@@ -404,7 +406,7 @@ erDiagram
 
 ## Нефункціональні вимоги
 
-- Пагінації немає (D5); `pageOf`/`PaginationQuery` не застосовуються. `UuidOrNotFoundPipe`, `plainText`, `scoped`, `isUniqueViolation`, спільні хелпери `src/common` перевикористовуються.
+- Пагінація за ADR 0005 (D5): `PaginationQuery`, `pageOf`. `UuidOrNotFoundPipe`, `plainText`, `scoped`, `isUniqueViolation`, спільні хелпери `src/common` перевикористовуються.
 - Кожен AC покривається щонайменше одним тестом; unit — валідація (BR1–BR7, межі, Cc/Cf, регістр назв), мапінг помилок сервісів (404/409/ліміти), шаблон дефолтів (BR14); e2e — S1–S11; int — S12, backfill (AC10.8–10.10, на схемі до міграції), атомарність (AC1.14, AC10.3), складений FK (AC11.9).
 - Без інтерактивних транзакцій (CRM-027): кілька-рядкові операції — один SQL-оператор або batch без залежних кроків (Q1–Q4).
 - Swagger: схеми запитів/відповідей, приклади для 12 операцій, 409 (create/patch/restore/delete стадії), 400 для reorder з поясненням (що саме означає розбіжність), опис дефолтного пайплайна і правил позицій; короткий розділ README.
@@ -419,7 +421,7 @@ erDiagram
 - **D2.** Створення пайплайна з необов'язковим `stages` (1…20); без нього — 6 стадій шаблону (BR14), щоб I2 діяв без обмежувальних «порожніх» пайплайнів. Якщо архітектор вважатиме `stages` у create надто дорогим — залишити лише шаблон (AC1.2, AC1.10 випадуть, решта не змінюється).
 - **D3.** Назви унікальні без урахування регістру (пайплайн у воркспейсі; стадія в пайплайні); 409; restore теж перевіряє (BR2, BR3).
 - **D4.** Restore стадії — у кінець (BR15); відновлення на стару позицію не підтримується (стару позицію після ущільнення могла зайняти інша стадія).
-- **D5.** Списки (пайплайнів, стадій, корзини) без пагінації: `{ items }`, обмежені лімітами 10/20; `limit/offset/sort/q` ігноруються. Ліміти — константи коду.
+- **D5 (переглянуто після security review #1).** Усі чотири списки (пайплайни й стадії, активні й корзини) пагінуються за ADR 0005: `{ items, total, limit, offset }`, `PaginationQuery` (limit ≤ 100, default 20), порядок повний: активні — `createdAt asc, id asc` / `position asc`, корзини — `deletedAt desc, id desc`; `sort`/`q` ігноруються. Початково (без пагінації, «обмежено лімітами 10/20») було хибним для корзини: ліміти рахують лише активні записи, видалених необмежено багато (DoS спільного процесу). Обрано пагінувати **обидва** списки, а не лише корзину: один конверт і одна схема запиту на маршрут (тип відповіді не залежить від `deleted`), ті самі Swagger/клієнт; сторінка за замовчуванням (20) містить усі активні (≤ 10 / ≤ 20), тож клієнту нічого не треба робити. `PUT .../stages/order` лишається `{ items }` (усі ≤ 20 активних стадій). Ліміти 10/20 — константи коду.
 - **D6.** Видалити можна всі пайплайни (навіть останній); дефолт не створюється повторно (AC4.2, AC10.9). Створення угоди без пайплайна — 404 стадії (CRM-040).
 - **D7.** `position` при create понад кількість — clamp у кінець (стійко до гонок), не 400; відсутній — у кінець.
 - **D8.** Зміна `type` стадії дозволена завжди; обмеження за наявності угод — CRM-040.

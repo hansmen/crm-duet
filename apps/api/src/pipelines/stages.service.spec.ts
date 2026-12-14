@@ -26,14 +26,15 @@ const p2002 = (index: string) =>
 
 function setup() {
   const pipeline: Record<string, unknown> = { findFirst: { id: P } };
-  const stage: Record<string, unknown> = { findMany: [stageRow], updateManyAndReturn: [stageRow] };
+  const stage: Record<string, unknown> = { findMany: [stageRow], count: 1, updateManyAndReturn: [stageRow] };
   const queryRaw = vi.fn().mockResolvedValue([]);
   const transaction = vi.fn(async (ops: Promise<unknown>[], _options?: unknown) => Promise.all(ops));
+  const executeRaw = vi.fn((..._tagged: unknown[]) => Promise.resolve(1));
   const { prisma, calls } = guardedPrisma(
     { pipeline, stage },
-    { allow: { $transaction: transaction, $queryRaw: queryRaw, $executeRaw: () => Promise.resolve(1) } },
+    { allow: { $transaction: transaction, $queryRaw: queryRaw, $executeRaw: executeRaw } },
   );
-  return { service: new StagesService(prisma), calls: calls as PrismaCall[], pipeline, stage, queryRaw, transaction };
+  return { service: new StagesService(prisma), calls: calls as PrismaCall[], pipeline, stage, queryRaw, transaction, executeRaw };
 }
 const query = (q: Record<string, unknown> = {}) => ListStagesQuery.parse(q);
 const lastSql = (h: ReturnType<typeof setup>) => h.queryRaw.mock.calls.at(-1)![0] as Prisma.Sql;
@@ -82,6 +83,12 @@ describe('StagesService tenant guard (T5, ADR 0007/0008, AC11.21)', () => {
     await h.service.reorder(admin, P, ReorderStagesBody.parse({ stageIds: [S] }));
     await h.service.update(admin, P, S, UpdateStageBody.parse({ name: 'X' }));
     expect(h.transaction).toHaveBeenCalledTimes(5);
+    // the lock is the FIRST element of every batch, keyed by the workspace AND the pipeline (security review #2)
+    expect(h.executeRaw).toHaveBeenCalledTimes(5);
+    for (const [strings, ...values] of h.executeRaw.mock.calls as [TemplateStringsArray, ...unknown[]][]) {
+      expect(strings.join('?')).toContain("hashtext(?::uuid::text || ':' || ?::uuid::text)");
+      expect(values).toEqual([6137, WS, P]);
+    }
     for (const [ops, options] of h.transaction.mock.calls) {
       expect(ops).toHaveLength(2);
       expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
@@ -104,11 +111,26 @@ describe('StagesService list', () => {
 
   it('active stages by position, the trash by deletedAt desc; views carry ISO dates', async () => {
     const h = setup();
-    await expect(h.service.list(member, P, query())).resolves.toEqual({ items: [view] });
-    expect(h.calls[1]!.args).toMatchObject({ where: { workspaceId: WS, deletedAt: null, pipelineId: P }, orderBy: [{ position: 'asc' }] });
+    await expect(h.service.list(member, P, query())).resolves.toEqual({ items: [view], total: 1, limit: 20, offset: 0 });
+    expect(h.calls[1]!.args).toMatchObject({ where: { workspaceId: WS, deletedAt: null, pipelineId: P }, orderBy: [{ position: 'asc' }], skip: 0, take: 20 });
     const t = setup();
     await t.service.list(admin, P, query({ deleted: 'only' }));
-    expect(t.calls[1]!.args).toMatchObject({ where: { workspaceId: WS, deletedAt: { not: null }, pipelineId: P }, orderBy: [{ deletedAt: 'desc' }, { id: 'asc' }] });
+    expect(t.calls[1]!.args).toMatchObject({ where: { workspaceId: WS, deletedAt: { not: null }, pipelineId: P }, orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }] });
+  });
+
+  it('list: limit/offset reach skip/take, total comes from a count with the SAME scoped where, the envelope echoes them', async () => {
+    const h = setup();
+    h.stage.count = 250;
+    await expect(h.service.list(admin, P, query({ deleted: 'only', limit: '100', offset: '200' }))).resolves.toMatchObject({
+      total: 250,
+      limit: 100,
+      offset: 200,
+    });
+    const find = h.calls.find((c) => c.method === 'findMany')!;
+    const count = h.calls.find((c) => c.method === 'count')!;
+    expect(find.args).toMatchObject({ skip: 200, take: 100 });
+    expect(count.args).toEqual({ where: find.args.where });
+    expectScopedCalls([find, count], WS, 'trash page');
   });
 });
 

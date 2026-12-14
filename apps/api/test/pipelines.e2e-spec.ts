@@ -182,7 +182,7 @@ describe('pipelines (CRM-037)', () => {
   });
 
   describe('S2 read', () => {
-    it('AC2.1 AC2.2 AC2.8 the list: order createdAt/id, active stages only, no pagination keys, any role', async () => {
+    it('AC2.1 AC2.2 AC2.8 the list: order createdAt/id, active stages only, the pagination envelope, any role', async () => {
       const support = await create({ name: 'Support' });
       const s = await sales();
       await prisma.stage.updateMany({ where: { pipelineId: s.id, name: 'Lead' }, data: { deletedAt: new Date(), position: null } });
@@ -190,11 +190,16 @@ describe('pipelines (CRM-037)', () => {
       const gone = await create({ name: 'Gone' });
       await softDelete(gone.id);
       for (const actor of ['memberA', 'adminA', 'ownerA'] as const) {
-        const res = await api(actor, 'get', '?limit=1&offset=1&sort=name&q=x').expect(200);
-        expect(Object.keys(res.body)).toEqual(['items']);
+        const res = await api(actor, 'get').expect(200);
+        expect(Object.keys(res.body)).toEqual(['items', 'total', 'limit', 'offset']);
+        expect(res.body).toMatchObject({ total: 2, limit: 20, offset: 0 }); // the default page holds all (at most 10 active)
         expect(res.body.items.map((p: View) => p.name)).toEqual(['Sales', 'Support']);
         expect(res.body.items[0].stages.map((x: any) => [x.name, x.position])).toEqual([['Qualified', 0], ['Proposal', 1], ['Negotiation', 2], ['Won', 3], ['Lost', 4]]);
         expect(res.body.items[1].id).toBe(support.id);
+        // limit/offset paginate; sort and q are not parameters (stripped)
+        const page = await api(actor, 'get', '?limit=1&offset=1&sort=name&q=x').expect(200);
+        expect(page.body).toMatchObject({ total: 2, limit: 1, offset: 1 });
+        expect(page.body.items.map((p: View) => p.id)).toEqual([support.id]);
       }
       await api('outsider', 'get').expect(404);
       await api(null, 'get').expect(401);
@@ -225,7 +230,7 @@ describe('pipelines (CRM-037)', () => {
 
     it('AC2.7 a workspace without pipelines lists an empty array', async () => {
       await prisma.pipeline.updateMany({ where: { workspaceId: W }, data: { deletedAt: new Date() } });
-      expect((await api('memberA', 'get').expect(200)).body).toEqual({ items: [] });
+      expect((await api('memberA', 'get').expect(200)).body).toEqual({ items: [], total: 0, limit: 20, offset: 0 });
     });
   });
 
@@ -310,7 +315,7 @@ describe('pipelines (CRM-037)', () => {
       await api('adminA', 'delete', `/${s.id}`).expect(204);
       await create({ name: 'Sales' });
       await prisma.pipeline.updateMany({ where: { workspaceId: W }, data: { deletedAt: new Date() } });
-      expect((await api('memberA', 'get').expect(200)).body).toEqual({ items: [] });
+      expect((await api('memberA', 'get').expect(200)).body).toEqual({ items: [], total: 0, limit: 20, offset: 0 });
     });
 
     it('AC4.6 AC4.7 404 for foreign and unknown ids; member 403; anonymous 401', async () => {
@@ -327,7 +332,7 @@ describe('pipelines (CRM-037)', () => {
     it('AC11.20 the soft-delete guard for /pipelines', async () => {
       const p = await create({ name: 'Guard' });
       await api('adminA', 'delete', `/${p.id}`).expect(204);
-      await expectDeletedInvisible({ server, actor: actors.adminA, workspaceId: W, resource: '/pipelines', id: p.id, notFound: 'Pipeline not found', patchBody: { name: 'x' }, paginated: false });
+      await expectDeletedInvisible({ server, actor: actors.adminA, workspaceId: W, resource: '/pipelines', id: p.id, notFound: 'Pipeline not found', patchBody: { name: 'x' } });
     });
   });
 
@@ -387,6 +392,7 @@ describe('pipelines (CRM-037)', () => {
       await prisma.pipeline.update({ where: { id: p2.id }, data: { deletedAt: new Date('2026-02-01') } });
       const trash = (await api('ownerA', 'get', '?deleted=only').expect(200)).body;
       expect(trash.items.map((p: View) => p.name)).toEqual(['P2', 'P1']);
+      expect(trash).toMatchObject({ total: 2, limit: 20, offset: 0 });
       for (const p of trash.items) expect(p.deletedAt).not.toBeNull();
       await api('memberA', 'get', '?deleted=only').expect(403);
       await api('outsider', 'get', '?deleted=only').expect(404);
@@ -394,6 +400,36 @@ describe('pipelines (CRM-037)', () => {
       for (const q of ['?deleted=', '?deleted=all', '?deleted=true', '?deleted=ONLY', '?deleted=only&deleted=only']) {
         expect(messages(await api('adminA', 'get', q).expect(400))).toMatch(/deleted/);
       }
+    });
+
+    it('AC5.6a the trash is paginated (ADR 0005): limit 1..100, offset, total, a total order deletedAt desc / id desc', async () => {
+      const at = new Date('2026-03-01T00:00:00.000Z');
+      const older = new Date('2026-02-01T00:00:00.000Z');
+      // 101 deleted pipelines: 100 share one deletedAt (the tie is broken by id desc), one is older. Deleted names may repeat.
+      await prisma.pipeline.createMany({
+        data: Array.from({ length: 101 }, (_, i) => ({ workspaceId: W, name: 'Old', deletedAt: i === 100 ? older : at })),
+      });
+      const tied = (await prisma.pipeline.findMany({ where: { workspaceId: W, deletedAt: at }, select: { id: true } })).map((p) => p.id).sort().reverse();
+      const trash = (q: string) => api('adminA', 'get', `?deleted=only${q}`);
+      const full = (await trash('&limit=100').expect(200)).body;
+      expect(full).toMatchObject({ total: 101, limit: 100, offset: 0 });
+      expect(full.items.map((p: View) => p.id)).toEqual(tied);
+      for (const p of full.items) expect(p.stages).toEqual([]); // the stage read is ONE query for the page
+      const rest = (await trash('&limit=100&offset=100').expect(200)).body;
+      expect(rest).toMatchObject({ total: 101, limit: 100, offset: 100 });
+      expect(rest.items.map((p: View) => p.deletedAt)).toEqual([older.toISOString()]);
+      const mid = (await trash('&limit=2&offset=98').expect(200)).body;
+      expect(mid.items.map((p: View) => p.id)).toEqual(tied.slice(98, 100));
+      expect((await trash('&offset=1000000').expect(200)).body).toMatchObject({ items: [], total: 101, offset: 1_000_000 });
+      expect((await trash('&limit=1').expect(200)).body.items).toHaveLength(1);
+      // the default page is 20; the active list is not affected by the trash
+      expect((await trash('').expect(200)).body).toMatchObject({ total: 101, limit: 20 });
+      expect((await api('adminA', 'get').expect(200)).body).toMatchObject({ total: 1, items: [{ name: 'Sales' }] });
+      for (const q of ['&limit=0', '&limit=101', '&limit=1.5', '&limit=abc', '&offset=-1', '&offset=1000001', '&limit=1&limit=2']) {
+        expect(messages(await trash(q).expect(400)), q).toMatch(/limit|offset/);
+      }
+      await api('adminA', 'get', '?limit=101').expect(400); // the active list has the same bounds
+      await api('memberA', 'get', '?deleted=only&limit=5').expect(403);
     });
 
     it('AC5.10 member cannot restore', async () => {

@@ -47,12 +47,19 @@ export class PipelinesService {
     // The trash needs admin+; checked here (after Zod, so a 400 comes first) because it depends on a query value.
     if (q.deleted === 'only' && !hasRole(ctx.role, 'admin')) throw new ForbiddenException('Insufficient role');
     const deleted = q.deleted === 'only';
-    const rows = await this.prisma.pipeline.findMany({
-      where: scoped(ctx.workspaceId, deleted ? 'deleted' : 'active'),
-      orderBy: deleted ? [{ deletedAt: 'desc' }, { id: 'asc' }] : [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: PIPELINE_SELECT,
-    });
-    return { items: await this.withStages(ctx, rows) };
+    const where = scoped(ctx.workspaceId, deleted ? 'deleted' : 'active');
+    // Total orders (ADR 0005 rule 3); the trash is unbounded, so the page (limit <= 100) also bounds `withStages`.
+    const [rows, total] = await Promise.all([
+      this.prisma.pipeline.findMany({
+        where,
+        orderBy: deleted ? [{ deletedAt: 'desc' }, { id: 'desc' }] : [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: q.offset,
+        take: q.limit,
+        select: PIPELINE_SELECT,
+      }),
+      this.prisma.pipeline.count({ where }),
+    ]);
+    return { items: await this.withStages(ctx, rows), total, limit: q.limit, offset: q.offset };
   }
 
   async get(ctx: WorkspaceContext, id: string): Promise<PipelineView> {

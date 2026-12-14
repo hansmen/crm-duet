@@ -158,8 +158,10 @@ describe('pipelines and stages tenant isolation (ADR 0004, ADR 0007, ADR 0008, T
       }
       const trash = await api(actors.ownerA, 'get', fx.A.id, '?deleted=only').expect(200);
       expect(JSON.stringify(trash.body)).not.toContain(pBdel);
+      expect(trash.body.total).toBe(await prisma.pipeline.count({ where: { workspaceId: fx.A.id, deletedAt: { not: null } } })); // total counts A only
       const stageTrash = await api(actors.ownerA, 'get', fx.A.id, `/${pA}/stages?deleted=only`).expect(200);
       expect(stageTrash.body.items.map((s: { id: string }) => s.id)).toEqual([sAdel]);
+      expect(stageTrash.body.total).toBe(1);
       expectWorkspaceNotFound(await api(actors.ownerA, 'get', fx.B.id));
     });
 

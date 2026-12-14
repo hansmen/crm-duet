@@ -46,10 +46,11 @@ export function scan(text: string): Finding[] {
 
 const root = join(import.meta.dirname, '..', '..');
 
-// src (not src/generated) and test: *.ts; prisma/migrations: *.sql; plus prisma/schema.prisma.
+// src (not src/generated), test and prisma (seed, seed-data, ...; not prisma/migrations): *.ts; prisma/migrations: *.sql;
+// plus prisma/schema.prisma.
 function sources(): string[] {
   const out: string[] = [];
-  for (const [dir, ext] of [['src', '.ts'], ['test', '.ts'], ['prisma/migrations', '.sql']] as const) {
+  for (const [dir, ext] of [['src', '.ts'], ['test', '.ts'], ['prisma', '.ts'], ['prisma/migrations', '.sql']] as const) {
     for (const entry of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })) {
       const parts = entry.split(sep);
       if (dir === 'src' && parts[0] === 'generated') continue;
@@ -62,11 +63,12 @@ function sources(): string[] {
 }
 
 describe('source hygiene (AC0.5): no literal invisible characters', () => {
-  it('src/**/*.ts (except src/generated), test/**/*.ts, prisma/migrations/**/*.sql and prisma/schema.prisma contain none', () => {
+  it('src/**/*.ts (except src/generated), test/**/*.ts, prisma/**/*.ts, prisma/migrations/**/*.sql and prisma/schema.prisma contain none', () => {
     const files = sources();
     expect(files.length).toBeGreaterThan(20);
     expect(files.filter((f) => f.endsWith('.sql')).length).toBeGreaterThanOrEqual(4);
     expect(files.some((f) => f.endsWith('schema.prisma'))).toBe(true);
+    expect(files.some((f) => /prisma[\\/]seed-data\.ts$/.test(f))).toBe(true);
     const problems = files.flatMap((file) =>
       scan(readFileSync(file, 'utf8')).map(
         (f) => `${relative(root, file)}:${f.line}:${f.column} ${f.codePoint} (${f.category}) - write it as \\u${f.codePoint.slice(2)}`,

@@ -26,11 +26,6 @@ export async function seedPipeline(
   return { id: p.id, stages: stages.map((s) => ({ id: s.id, name: s.name, position: s.position })) };
 }
 
-/** Soft delete exactly as the API does: `deleted_at` set, position NULL and the later positions closed up. */
-export async function seedDeletedStage(prisma: PrismaService, workspaceId: string, pipelineId: string, name: string) {
-  return prisma.stage.create({ data: { workspaceId, pipelineId, name, position: null, deletedAt: new Date() } });
-}
-
 /** Active stages of a pipeline as `[name, position]` by position. */
 export async function activeStages(prisma: PrismaService, pipelineId: string): Promise<[string, number | null][]> {
   const rows = await prisma.stage.findMany({ where: { pipelineId, deletedAt: null }, orderBy: { position: 'asc' } });

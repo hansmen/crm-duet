@@ -109,7 +109,8 @@ export function createPipelineSql(
     ), facts AS (
       SELECT (SELECT count(*) FROM active) < ${MAX_ACTIVE_PIPELINES}::int AS "underLimit",
              NOT EXISTS (SELECT 1 FROM active WHERE name = ${name}::citext) AS "nameFree",
-             (SELECT count(DISTINCT name::citext) FROM input) = cardinality(${stages.names}::text[]) AS "stagesDistinct"
+             -- the same collation as the unique index (ICU), not the database default: the gate must agree with the index
+             (SELECT count(DISTINCT name::citext COLLATE "und-x-icu") FROM input) = cardinality(${stages.names}::text[]) AS "stagesDistinct"
     ), p AS (
       INSERT INTO pipelines (workspace_id, name, created_at, updated_at)
       SELECT ${ws}::uuid, ${name}::citext, ${now}::timestamptz, ${now}::timestamptz

@@ -135,11 +135,23 @@ describe.each([
   ['ListPipelinesQuery', ListPipelinesQuery],
   ['ListStagesQuery', ListStagesQuery],
 ])('%s', (_name, schema) => {
-  it('defaults to exclude and strips limit/offset/sort/q (D5)', () => {
-    expect(schema.parse({ limit: '5', offset: '1', sort: 'name', q: 'x' })).toEqual({ deleted: 'exclude' });
+  it('defaults to exclude, limit 20, offset 0 (ADR 0005); strips sort/q (D5)', () => {
+    expect(schema.parse({})).toEqual({ deleted: 'exclude', limit: 20, offset: 0 });
+    expect(schema.parse({ limit: '5', offset: '1', sort: 'name', q: 'x' })).toEqual({ deleted: 'exclude', limit: 5, offset: 1 });
   });
-  it('accepts deleted=only', () => {
-    expect(schema.parse({ deleted: 'only' })).toEqual({ deleted: 'only' });
+  it('accepts deleted=only; limit 1..100 and offset 0..1000000 are the bounds', () => {
+    expect(schema.parse({ deleted: 'only', limit: '100', offset: '1000000' })).toEqual({ deleted: 'only', limit: 100, offset: 1_000_000 });
+    expect(schema.parse({ limit: '1' })).toMatchObject({ limit: 1 });
+  });
+  it.each([
+    ['limit', '0'],
+    ['limit', '101'],
+    ['limit', '1.5'],
+    ['limit', 'x'],
+    ['offset', '-1'],
+    ['offset', '1000001'],
+  ])('rejects %s=%s', (key, value) => {
+    expect(paths(schema.safeParse({ [key]: value }))).toEqual(new Set([key]));
   });
   it.each(['all', '', ['only', 'exclude']])('rejects deleted=%j', (deleted) => {
     expect(paths(schema.safeParse({ deleted }))).toEqual(new Set(['deleted']));

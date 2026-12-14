@@ -25,6 +25,7 @@ import {
 import type {
   CreateStageBody,
   ListStagesQuery,
+  ReorderedStages,
   ReorderStagesBody,
   StageList,
   StageView,
@@ -54,12 +55,19 @@ export class StagesService {
     if (q.deleted === 'only' && !hasRole(ctx.role, 'admin')) throw new ForbiddenException('Insufficient role');
     await this.assertPipeline(ctx, pipelineId);
     const deleted = q.deleted === 'only';
-    const rows = await this.prisma.stage.findMany({
-      where: { ...scoped(ctx.workspaceId, deleted ? 'deleted' : 'active'), pipelineId },
-      orderBy: deleted ? [{ deletedAt: 'desc' }, { id: 'asc' }] : [{ position: 'asc' }],
-      select: STAGE_SELECT,
-    });
-    return { items: rows.map(toStageView) };
+    const where = { ...scoped(ctx.workspaceId, deleted ? 'deleted' : 'active'), pipelineId };
+    // Total orders (ADR 0005 rule 3); the trash is unbounded (deleted stages are not counted by the limit of 20).
+    const [rows, total] = await Promise.all([
+      this.prisma.stage.findMany({
+        where,
+        orderBy: deleted ? [{ deletedAt: 'desc' }, { id: 'desc' }] : [{ position: 'asc' }],
+        skip: q.offset,
+        take: q.limit,
+        select: STAGE_SELECT,
+      }),
+      this.prisma.stage.count({ where }),
+    ]);
+    return { items: rows.map(toStageView), total, limit: q.limit, offset: q.offset };
   }
 
   async create(ctx: WorkspaceContext, pipelineId: string, b: CreateStageBody): Promise<StageView> {
@@ -67,6 +75,7 @@ export class StagesService {
       this.prisma.$queryRaw<CreateStageResult[]>(
         createStageSql(ctx.workspaceId, pipelineId, { name: b.name, type: b.type, position: b.position }, new Date()),
       ),
+      ctx,
       pipelineId,
     );
     const f = rows[0]!;
@@ -84,7 +93,7 @@ export class StagesService {
     const [, rows] = await this.mapNameConflict(
       this.prisma.$transaction(
         [
-          pipelineStagesLock(this.prisma, pipelineId),
+          pipelineStagesLock(this.prisma, ctx.workspaceId, pipelineId),
           this.prisma.stage.updateManyAndReturn({
             where: { ...scoped(ctx.workspaceId), id: stageId, pipelineId, pipeline: { is: scoped(ctx.workspaceId) } },
             data,
@@ -103,6 +112,7 @@ export class StagesService {
   async remove(ctx: WorkspaceContext, pipelineId: string, stageId: string): Promise<void> {
     const rows = await this.write(
       this.prisma.$queryRaw<DeleteStageResult[]>(deleteStageSql(ctx.workspaceId, pipelineId, stageId, new Date())),
+      ctx,
       pipelineId,
     );
     const f = rows[0]!;
@@ -114,6 +124,7 @@ export class StagesService {
   async restore(ctx: WorkspaceContext, pipelineId: string, stageId: string): Promise<StageView> {
     const rows = await this.write(
       this.prisma.$queryRaw<RestoreStageResult[]>(restoreStageSql(ctx.workspaceId, pipelineId, stageId, new Date())),
+      ctx,
       pipelineId,
     );
     const f = rows[0]!;
@@ -124,9 +135,10 @@ export class StagesService {
     return toStageView(f.stage!);
   }
 
-  async reorder(ctx: WorkspaceContext, pipelineId: string, b: ReorderStagesBody): Promise<StageList> {
+  async reorder(ctx: WorkspaceContext, pipelineId: string, b: ReorderStagesBody): Promise<ReorderedStages> {
     const rows = await this.write(
       this.prisma.$queryRaw<ReorderStagesResult[]>(reorderStagesSql(ctx.workspaceId, pipelineId, b.stageIds)),
+      ctx,
       pipelineId,
     );
     const f = rows[0]!;
@@ -136,9 +148,9 @@ export class StagesService {
   }
 
   /** `[pipelineStagesLock, statement]` at READ COMMITTED; resolves to the rows of the statement. */
-  private async write<T>(statement: Prisma.PrismaPromise<T[]>, pipelineId: string): Promise<T[]> {
+  private async write<T>(statement: Prisma.PrismaPromise<T[]>, ctx: WorkspaceContext, pipelineId: string): Promise<T[]> {
     const [, rows] = await this.mapNameConflict(
-      this.prisma.$transaction([pipelineStagesLock(this.prisma, pipelineId), statement], {
+      this.prisma.$transaction([pipelineStagesLock(this.prisma, ctx.workspaceId, pipelineId), statement], {
         // Explicit: in REPEATABLE READ/SERIALIZABLE the snapshot would be taken by the first statement, before the lock.
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
       }),

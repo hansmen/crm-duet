@@ -163,6 +163,13 @@ describe('expectScopedCalls relation guard (CRM-037 S0: AC0.1-0.4)', () => {
     ['include at depth 2', read({ include: { contacts: { where: scoped, include: { company: true } } } }, 'company'), /relation "company" in include/],
     ['_count of a relation', read({ select: { _count: { select: { contacts: true } } } }, 'company'), /relation "contacts" in select/],
     ['_count with an unscoped where', read({ select: { _count: { select: { contacts: { where: { deletedAt: null } } } } } }, 'company'), /relation "contacts" in select/],
+    ['_count: true counts every relation unscoped', read({ select: { id: true, _count: true } }, 'company'), /relation "[a-z]+" in select/],
+    ['_count: true under include', read({ include: { _count: true } }, 'company'), /relation "[a-z]+" in include/],
+    ['_count: { select: true }', read({ select: { _count: { select: true } } }, 'company'), /relation "[a-z]+" in select/],
+    ['orderBy a field of a to-one relation', read({ orderBy: { company: { name: 'asc' } } }), /relation "company" in orderBy/],
+    ['orderBy a relation in an array', read({ orderBy: [{ createdAt: 'asc' }, { company: { name: 'asc' } }] }), /relation "company" in orderBy/],
+    ['orderBy the _count of a to-many relation', read({ orderBy: { contacts: { _count: 'desc' } } }, 'company'), /relation "contacts" in orderBy/],
+    ['orderBy a relation inside a select of a scoped relation', read({ select: { contacts: { where: scoped, orderBy: { company: { name: 'asc' } } } } }, 'company'), /relation "company" in orderBy/],
     ['some without workspaceId', read({ where: { ...scoped, contacts: { some: { firstName: 'x' } } } }, 'company'), /op: prisma\.company\.findMany: relation "contacts" in where/],
     ['none / every without workspaceId', read({ where: { ...scoped, contacts: { every: { deletedAt: null } } } }, 'company'), /relation "contacts" in where/],
     ['is without workspaceId', read({ where: { ...scoped, company: { is: { deletedAt: null } } } }), /relation "company" in where/],
@@ -194,6 +201,8 @@ describe('expectScopedCalls relation guard (CRM-037 S0: AC0.1-0.4)', () => {
     ['a scoped to-many include', read({ include: { contacts: { where: scoped, orderBy: { id: 'asc' } } } }, 'company')],
     ['a scoped to-many select with { not: null }', read({ select: { id: true, contacts: { where: { workspaceId: WS, deletedAt: { not: null } }, select: { id: true } } } }, 'company')],
     ['_count with a scoped where', read({ select: { _count: { select: { contacts: { where: scoped } } } } }, 'company')],
+    ['orderBy scalars only (also with undefined)', read({ orderBy: [{ createdAt: 'asc' }, { id: 'desc' }, { company: undefined }] })],
+    ['_count: false and an empty _count select', read({ select: { id: true, _count: false } }, 'company')],
     ['scalar select only', read({ select: { id: true, companyId: true, firstName: false } })],
     ['is with workspaceId and deletedAt', read({ where: { ...scoped, company: { is: scoped } } })],
     ['to-many some with workspaceId and deletedAt { not: null }', read({ where: { ...scoped, contacts: { some: { workspaceId: WS, deletedAt: { not: null } } } } }, 'company')],
@@ -212,6 +221,14 @@ describe('expectScopedCalls relation guard (CRM-037 S0: AC0.1-0.4)', () => {
     // another model/field is not lifted
     expect(() => run(read({ include: { company: true } }, 'contact'), { allowRelations: { 'company.contacts': 'reason' } })).toThrow(/relation "company" in include/);
     expect(() => run(call('create', { data: { workspaceId: WS, company: { connect: {} } } }, 'contact'), { allowRelations: { 'contact.company': 'reason' } })).not.toThrow();
+  });
+
+  it('allowRelations lifts _count: true (every relation of the model) and orderBy of a relation', () => {
+    const all = read({ select: { _count: true } }, 'company');
+    expect(() => run(all, { allowRelations: { 'company.contacts': 'reason' } })).toThrow(/relation "workspace" in select/);
+    expect(() => run(all, { allowRelations: { 'company.contacts': 'reason', 'company.workspace': 'reason' } })).not.toThrow();
+    const ordered = read({ orderBy: { company: { name: 'asc' } } });
+    expect(() => run(ordered, { allowRelations: { 'contact.company': 'sorted by the name of its own company; the order leaks nothing' } })).not.toThrow();
   });
 
   it('an allowed relation is still walked inside (its own nested relations are not allowed)', () => {

@@ -278,13 +278,13 @@ Pipelines and their stages (CRM-037) live under `/v1/workspaces/:workspaceId/pip
 
 | Route | Role | Notes |
 | --- | --- | --- |
-| `GET /pipelines` | member (`?deleted=only` admin+) | `200 { items }`, each pipeline with its **active** stages by position; ordered by creation (`createdAt, id`); no pagination (at most 10 active) |
+| `GET /pipelines` | member (`?deleted=only` admin+) | `200 { items, total, limit, offset }` (ADR 0005: `limit` 1-100, default 20; `offset`), each pipeline with its **active** stages by position; ordered by creation (`createdAt, id`); at most 10 active, so the default page holds all. `?deleted=only` is the trash, paginated the same way, newest deletion first (`deletedAt desc, id desc`) |
 | `POST /pipelines` | admin+ | body `{ name, stages?: [{ name, type? }] }` (1..20 stages with distinct names); without `stages` the default six are created; `201`; `409` for the limit or a taken name |
 | `GET /pipelines/:pipelineId` | member | `200`; a deleted pipeline is `404` |
 | `PATCH /pipelines/:pipelineId` | admin+ | body `{ name }` (stages are changed on their own routes); `409` for a taken name |
 | `DELETE /pipelines/:pipelineId` | admin+ | soft delete, `204`; the stages are kept untouched |
 | `POST /pipelines/:pipelineId/restore` | admin+ | `200` with the pipeline and its stages; the body is ignored; `409` if the limit is reached or the name is taken |
-| `GET /pipelines/:pipelineId/stages` | member (`?deleted=only` admin+) | `200 { items }` by position; no pagination (at most 20 active) |
+| `GET /pipelines/:pipelineId/stages` | member (`?deleted=only` admin+) | `200 { items, total, limit, offset }` (ADR 0005) by position; at most 20 active, so the default page holds all. `?deleted=only` is the paginated trash (`deletedAt desc, id desc`) |
 | `POST /pipelines/:pipelineId/stages` | admin+ | body `{ name, type?, position? }`; inserts at `position` (the following stages shift by one; at or past the end, or absent, appends); `201` with the stage |
 | `PUT /pipelines/:pipelineId/stages/order` | admin+ | body `{ stageIds }`; `200 { items }` in the new order |
 | `PATCH /pipelines/:pipelineId/stages/:stageId` | admin+ | body `{ name?, type? }`, at least one; the position is never changed here |
