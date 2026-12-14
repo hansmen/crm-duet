@@ -131,3 +131,11 @@
 **Перевірки:** build ✅, typecheck ✅, lint ✅ (0), test ✅ 39 файлів / 1041. e2e/integration і сервер не запускались (QA паралельно). Проби — тимчасовий spec (видалено) і read-only запити до dev-БД. Гілку не перемикав, не комітив; код не змінював.
 **Ризики:** знахідки m1/m2 стосуються сторожів тестів, а не продакшн-поведінки; SQL зараз коректний.
 **Наступний крок:** @orchestrator. Minor-и можна закрити одним комітом у цьому PR або перенести в борг CRM-040.
+
+## [CRM-037] [@qa-engineer] [APPROVED] — 2026-12-14
+**Зроблено:** матриця 171 AC → тест (прочитано реальні асерти E1-E3, I1), прогалини закрито новим `apps/api/test/pipelines-qa.e2e-spec.ts` (31 тест: reorder із застарілим/неповним/дубльованим/чужим списком, щільність після delete/restore, ліміти 10/20 і порядок «ліміт → назва», назви без регістру з кирилицею, остання стадія, дефолтний Sales, ролі, однаковий 404, стадії видаленого пайплайна, формат помилки). Evidence на :3100 проти dev-БД.
+**Перевірки:** build ✅, typecheck ✅, lint ✅, test 1041 ✅, test:e2e 789 passed + 1 todo ✅, db:drift ✅, `pipelines-concurrency.int-spec` ×3 17/17 ✅.
+**Артефакти:** `docs/work/CRM-037-deals-pipelines/qa-report.md`, `apps/api/test/pipelines-qa.e2e-spec.ts` (не закомічено), evidence `https://github.com/hansmen/crm-duet/tree/evidence/CRM-037` (коміт `71ac8c8`, 12 скріншотів). Дані QA в dev-БД видалено, сервер зупинено.
+**Дефекти:** blocker/major/minor — 0; info 4 (різне повідомлення 400 для дубліката в reorder; слабкий асерт E2 AC6.9; очікувані ERROR/WARN у лозі; PG 17 не перевірявся).
+**Ризики:** `postgres:17` лише в CI.
+**Наступний крок:** @security-reviewer ∥ @code-reviewer; оркестратору закомітити `pipelines-qa.e2e-spec.ts`, `qa-report.md`, `log.md`, `STATUS.md`.
