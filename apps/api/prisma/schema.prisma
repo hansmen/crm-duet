@@ -7,7 +7,7 @@ generator client {
   output              = "../src/generated/prisma"
   moduleFormat        = "esm"
   importFileExtension = "js"
-  previewFeatures     = ["postgresqlExtensions"]
+  previewFeatures     = ["postgresqlExtensions", "partialIndexes"]
 }
 
 datasource db {
@@ -45,6 +45,7 @@ model Workspace {
   updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships Membership[]
   companies   Company[]
+  contacts    Contact[]
 
   @@map("workspaces")
 }
@@ -112,10 +113,52 @@ model Company {
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // NULL = active.
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  contacts    Contact[]
 
+  // Target of the composite foreign key contacts(workspace_id, company_id) (ADR 0007).
+  @@unique([workspaceId, id])
   // workspace_id leads every index; deleted_at is a filter, not an index column (ADR 0006).
   @@index([workspaceId, createdAt, id])
   @@index([workspaceId, updatedAt, id])
   @@index([workspaceId, name, id])
   @@map("companies")
+}
+
+// Tenant table, soft-deletable (ADR 0006, ADR 0007): every query filters by workspaceId and deletedAt (scoped()).
+// first_name, last_name and email are COLLATE "und-x-icu" in the database (added by hand in the migration; Prisma
+// neither generates nor sees it), so ORDER BY and the sort indexes use ICU rules. Do not drop it in a later migration.
+// Email is unique among ACTIVE contacts only: partial unique index (partialIndexes preview) with an explicit name,
+// because the service maps P2002 to 409 by that index name. Prisma also generates a `workspaceId_email` unique input
+// WITHOUT the deleted_at predicate: never use it (findUnique / upsert / connect are banned for contacts).
+// company: composite FK (workspace_id, company_id) -> companies(workspace_id, id), ON DELETE NO ACTION (ADR 0007):
+// a contact can never point at a company of another workspace. workspaceId is shared by both relations; NoAction
+// matters because Prisma's default for an optional relation (SetNull) would also null the NOT NULL workspace_id.
+model Contact {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  firstName   String    @map("first_name")
+  lastName    String?   @map("last_name")
+  // citext: case-insensitive equality and uniqueness; store the normalized value (Email schema).
+  email       String?   @db.Citext
+  phone       String?
+  jobTitle    String?   @map("job_title")
+  notes       String?
+  companyId   String?   @map("company_id") @db.Uuid
+  company     Company?  @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // NULL = active.
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@unique([workspaceId, email], where: { deletedAt: null }, map: "contacts_workspace_id_email_active_key")
+  // workspace_id leads every index; deleted_at is a filter, not an index column (ADR 0006).
+  @@index([workspaceId, createdAt, id])
+  @@index([workspaceId, updatedAt, id])
+  @@index([workspaceId, firstName, id])
+  // asc NULLS LAST is the default b-tree order; desc NULLS LAST needs a top-N Sort (accepted, design R6).
+  @@index([workspaceId, lastName, id])
+  @@index([workspaceId, email, id])
+  @@index([workspaceId, companyId])
+  @@map("contacts")
 }
