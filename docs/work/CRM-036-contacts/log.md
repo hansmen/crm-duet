@@ -84,3 +84,11 @@
 **Перевірки:** `pnpm build`, `typecheck`, `lint` (0 warnings), `test` 856/856 — зелені. `test:e2e`/int не запускались (паралельно QA).
 **Ризики:** немає нових понад design R1–R12.
 **Наступний крок:** @orchestrator — minor 1 бажано виправити в цьому PR (1 рядок, re-review не потрібен), minor 2 — перед CRM-037.
+
+## [CRM-036] [@qa-engineer] [APPROVED] — 2026-12-14
+**Зроблено:** матриця AC→тест (реальні асерти E1/E2/U3/U4/I1/I2), додано `apps/api/test/contacts-qa.e2e-spec.ts` (8 тестів: restore+email, company:null/повернення, чужий companyId, NULLS LAST, q повне ім'я, ролі корзини/restore, однаковий 404, без workspaceId), 5 перевірок, evidence.
+**Артефакти:** `docs/work/CRM-036-contacts/qa-report.md`; `apps/api/test/contacts-qa.e2e-spec.ts` (не закомічено); evidence: https://github.com/hansmen/crm-duet/tree/evidence/CRM-036 (коміт 5f1c641).
+**Перевірки:** build, typecheck, lint (0 warn), test 856, test:e2e 615 + 1 todo, db:drift - зелені. Дані QA в dev-БД видалено, сервер :3100 зупинено.
+**Результат:** blocker 0 · major 0 · minor 0 · info 3 (q з подвійним пробілом не збігається; AC1.12 відхилення dev; rate limit/q-гілки - carry-over).
+**Ризики:** немає нових.
+**Наступний крок:** @orchestrator - закомітити contacts-qa.e2e-spec.ts, qa-report.md, STATUS/log у гілку; мердж PR #12.
