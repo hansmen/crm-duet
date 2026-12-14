@@ -240,3 +240,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 09:53 | [CRM-036] [@code-reviewer] [APPROVED] Code review 518bf7b: blocker/major немає; 2 minor (сторож-кейс update error path ковтає помилки guardedPrisma; expectScopedCalls не бачить relation select/include і вкладені фільтри), 7 nit; build/typecheck/lint/unit 856 зелені; review https://github.com/hansmen/crm-duet/pull/12#pullrequestreview-6328171259 → next: @orchestrator
 2026-12-14 09:56 | [CRM-036] [@qa-engineer] [APPROVED] QA pass: 8 нових e2e (contacts-qa), 5 перевірок зелені, evidence evidence/CRM-036 (5f1c641) → next: @orchestrator
 2026-12-14 | [CRM-036] [@orchestrator] [APPROVED] all gates passed (QA pass, security + code review APPROVED); code review minor 1 fixed (one-line test assertion); handoff.md written → next: merge PR #12, then CRM-037
+2026-12-14 | [CRM-036] [@orchestrator] [MERGED] PR #12 → main 1095007 → next: CRM-037 (@product-manager/@business-analyst)
