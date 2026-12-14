@@ -223,3 +223,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 02:30 | [CRM-007] [@code-reviewer] [APPROVED] Re-review fix round 6f9e6fb..078c7be: minor 1 (\uXXXX у text.ts/spec, регексп еквівалентний), minor 2 (асерт AC3.13), nit body: — закрито; нові: 1 minor docs (BR3/design не згадують нові заборонені символи), 2 nit; typecheck/lint/unit зелені → next: @orchestrator
 2026-12-14 | [CRM-007] [@orchestrator] [APPROVED] all gates passed (QA pass, security + code re-review APPROVED); handoff.md written → next: merge PR #11, then CRM-036
 2026-12-14 | [CRM-007] [@orchestrator] [MERGED] PR #11 → main 090e85a → next: CRM-036 (@business-analyst)
+2026-12-14 | [CRM-036] [@business-analyst] [IN-PROGRESS] Пишу spec.md контактів (поля, зв'язок з компанією, унікальність email, фільтри, soft delete/restore, T1–T10 + T5, гонки, AC боргу CRM-007) → next: @solution-architect
+2026-12-14 | [CRM-036] [@business-analyst] [DONE] spec.md: S0 (борг CRM-007) + S1–S8, 157 AC, BR1–BR22, T1–T10 з T5, гонки; блокуючих питань немає (D1–D12 дефолти, Q1–Q7 архітектору) → next: @solution-architect
