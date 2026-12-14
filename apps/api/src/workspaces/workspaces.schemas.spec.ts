@@ -12,10 +12,10 @@ describe('CreateWorkspaceBody (BR1)', () => {
   });
 
   it('AC2.3 trims Unicode whitespace (NBSP, em space, ideographic space, BOM)', () => {
-    expect(CreateWorkspaceBody.parse({ name: '  　﻿Acme ' })).toEqual({ name: 'Acme' });
+    expect(CreateWorkspaceBody.parse({ name: '\u00A0\u2003\u3000\uFEFFAcme\u00A0' })).toEqual({ name: 'Acme' });
   });
 
-  it.each(['', '   ', '  ', '  　', '\t\n'])('AC2.3 rejects the empty name %j', (value) => {
+  it.each(['', '   ', '  ', '\u00A0\u2003\u3000', '\t\n'])('AC2.3 rejects the empty name %j', (value) => {
     const result = name(value);
     expect(result.success).toBe(false);
     expect(fields(result)).toEqual(new Set(['name']));
@@ -70,7 +70,7 @@ describe('CreateWorkspaceBody (BR1)', () => {
     expect(fields(result)).toEqual(new Set(['name']));
   });
 
-  it.each(['👩‍💻', '👨‍👩‍👧', 'می‌خواهم', 'Ac\u200Dme'])('security #3 keeps ZWJ/ZWNJ (emoji sequences, Persian): %s', (value) => {
+  it.each(['👩\u200D💻', '👨\u200D👩\u200D👧', 'می\u200Cخواهم', 'Ac\u200Dme'])('security #3 keeps ZWJ/ZWNJ (emoji sequences, Persian): %s', (value) => {
     expect(name(value)).toMatchObject({ success: true, data: { name: value } });
   });
 

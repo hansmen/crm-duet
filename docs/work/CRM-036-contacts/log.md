@@ -25,3 +25,15 @@
 **Ризики:** форма meta P2002 — внутрішня деталь Prisma (R1); preview `partialIndexes` (R2); `workspaceId_email` unique input без предиката — заборонено (R3); колації не бачить drift → I2 (R4); desc NULLS LAST — Sort (R6); P2003 при паралельному видаленні воркспейсу → CRM-034 (R7).
 **Відкриті питання:** NEEDS-INPUT немає. Уточнення спеки: `companyId=` → 400; uuid у тілі/query за правилом pipe (`isUuidShaped`), не `z.uuid()`.
 **Наступний крок:** @backend-developer — S0 (крок 1 плану, перші коміти); паралельно/далі @database-engineer — крок 2 (схема + міграція `add_contacts` + I2).
+
+## [CRM-036] [@backend-developer] [DONE] — 2026-12-14
+**Зроблено (S0, борг CRM-007; поведінка API не змінювалась, код/схему/міграції контактів не чіпав):**
+- `apps/api/test/support/prisma-fake.ts` (NEW): `recordingDelegate(model, results, journal)`, `guardedPrisma(delegates, { allow })`, `expectScopedCalls(calls, ws, label)` за design §7.1. `results` читаються під час виклику (тести компаній змінюють їх після `setup()`).
+- `apps/api/test/support/prisma-fake.spec.ts` (NEW, 28 тестів): самоперевірка AC0.4 (без workspaceId, без/`undefined` deletedAt, findUnique/upsert/delete*, create з deletedAt, незаявлений делегат, метод без значення, порожній журнал).
+- `apps/api/test/unit/source-hygiene.spec.ts` (NEW, 11 тестів): скан `src/**` (без `generated`) і `test/**` на `\p{Cf}`, `\p{Zs}`≠U+0020, `\p{Zl}`, `\p{Zp}`, `\p{Cc}`≠`\n`/`\t`; самоперевірка сканера. Підхоплюється `vitest.config.ts` (`**/*.spec.ts`), правок конфігів не потрібно.
+- `\uXXXX` замість буквальних символів: `src/companies/companies.schemas.spec.ts`, `src/workspaces/workspaces.schemas.spec.ts`, `src/common/normalize-email.spec.ts`, `test/companies.e2e-spec.ts`, `test/workspaces.e2e-spec.ts` (значення після парсингу ті самі).
+- `src/companies/companies.service.spec.ts`: `setup()` на `guardedPrisma`, сторож-тест — `expectScopedCalls` для 8 операцій; решта тестів без змін.
+- `docs/work/CRM-007-contacts-companies/design.md`: фрагмент `UpdateCompanyBody` = реальний код (`UPDATABLE`, `join` у message).
+**Перевірки:** build, typecheck, lint (0 warnings) зелені; unit 692 (було 653, +39; тестів компаній стільки ж); e2e 479 passed + 2 todo (як було). `db:drift` не запускав (схему не чіпав).
+**Ризики/нотатки:** нічого не закомічено (за інструкцією оркестратора) — коміти `CRM-036 S0: …` робить оркестратор. Невидимі символи в самих docs/*.md (напр. CRM-007 design §2.2) не скануються — лише `.ts`.
+**Наступний крок:** @database-engineer — крок 2 (схема + міграція `add_contacts` + I2).

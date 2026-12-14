@@ -54,7 +54,7 @@ describe('CreateCompanyBody', () => {
     expect(fields(r)).toEqual(new Set([field]));
   });
 
-  it.each(['', '   ', '\t\n', '　'])('AC1.5 rejects the empty name %j', (name) => {
+  it.each(['', '   ', '\t\n', '\u3000'])('AC1.5 rejects the empty name %j', (name) => {
     expect(fields(create({ name }))).toEqual(new Set(['name']));
   });
 
@@ -71,7 +71,7 @@ describe('CreateCompanyBody', () => {
     expect(create(body).success).toBe(false);
   });
 
-  it.each(['a\u0000b', 'a\nb', 'a\rb', 'a\tb', 'Ac​me', 'a‮b', 'a⁠b', 'a﻿b', 'a­b', 'a‎b', 'a⁦b'])(
+  it.each(['a\u0000b', 'a\nb', 'a\rb', 'a\tb', 'Ac\u200Bme', 'a\u202Eb', 'a\u2060b', 'a\uFEFFb', 'a\u00ADb', 'a\u200Eb', 'a\u2066b'])(
     'AC1.7 rejects Cc/Cf inside the name %j',
     (name) => {
       expect(fields(create({ name }))).toEqual(new Set(['name']));
@@ -79,8 +79,8 @@ describe('CreateCompanyBody', () => {
   );
 
   it('AC1.8 allows ZWJ and ZWNJ', () => {
-    expect(create({ name: '👩‍💻 Studio' }).success).toBe(true);
-    expect(create({ name: 'می‌خواهم' }).success).toBe(true);
+    expect(create({ name: '👩\u200D💻 Studio' }).success).toBe(true);
+    expect(create({ name: 'می\u200Cخواهم' }).success).toBe(true);
   });
 
   it.each(['Ательє «Київ» — 北京 🚀', '<script>alert(1)</script>', "'; DROP TABLE companies;--"])(
@@ -125,7 +125,7 @@ describe('CreateCompanyBody', () => {
     'https://a.test/{x}',
     'https://a.test/a|b',
     'https://a.test/a^b',
-    'https://acme.test/​',
+    'https://acme.test/\u200B',
     'https://acme.test/' + 'a'.repeat(2049),
     '😀'.repeat(2049),
     123,
@@ -138,7 +138,7 @@ describe('CreateCompanyBody', () => {
   });
 
   it.each(['industry', 'phone', 'notes'])('AC1.13-1.15 %s rejects empty, Cc, Cf and non-strings', (field) => {
-    for (const v of ['', '   ', 'a\u0000b', 'a​b', 123, []]) {
+    for (const v of ['', '   ', 'a\u0000b', 'a\u200Bb', 123, []]) {
       const r = create({ name: 'A', [field]: v });
       expect(r.success).toBe(false);
       expect(fields(r)).toEqual(new Set([field]));

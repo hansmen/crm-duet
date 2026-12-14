@@ -1,5 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { PrismaService } from '../prisma/prisma.service.js';
+import { expectScopedCalls, guardedPrisma } from '../../test/support/prisma-fake.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
 import { ListCompaniesQuery } from './companies.schemas.js';
 import { CompaniesService } from './companies.service.js';
@@ -22,9 +22,8 @@ const row = {
 };
 const query = (q: Record<string, unknown> = {}) => ListCompaniesQuery.parse(q);
 
-/** Recording fake of `prisma.company`: every call is kept with its delegate method name. */
+/** `prisma.company` is a recording fake behind the guarded Proxy: any other model or member throws. */
 function setup() {
-  const calls: { method: string; args: any }[] = [];
   const result: Record<string, unknown> = {
     findMany: [row],
     count: 1,
@@ -33,17 +32,9 @@ function setup() {
     updateManyAndReturn: [row],
     updateMany: { count: 1 },
   };
-  const delegate = Object.fromEntries(
-    Object.keys(result).map((method) => [
-      method,
-      vi.fn((args: unknown) => {
-        calls.push({ method, args });
-        return Promise.resolve(result[method]);
-      }),
-    ]),
-  );
-  const service = new CompaniesService({ company: delegate } as unknown as PrismaService);
-  return { service, calls, result, delegate };
+  const { prisma, calls, delegates } = guardedPrisma({ company: result });
+  const service = new CompaniesService(prisma);
+  return { service, calls, result, delegate: delegates.company! };
 }
 
 describe('CompaniesService soft-delete guard (ADR 0006)', () => {
@@ -61,18 +52,7 @@ describe('CompaniesService soft-delete guard (ADR 0006)', () => {
   it.each(invocations)('%s: every Prisma call is scoped to the workspace and names a deletedAt state', async (name, run) => {
     const { service, calls } = setup();
     await run(service);
-    expect(calls.length).toBeGreaterThan(0);
-    for (const { method, args } of calls) {
-      if (method === 'create') {
-        expect(args.data.workspaceId).toBe(WS);
-        expect(args.data).not.toHaveProperty('deletedAt');
-      } else {
-        expect(args.where.workspaceId, `${name}/${method}`).toBe(WS);
-        expect(args.where, `${name}/${method}`).toHaveProperty('deletedAt');
-        expect(args.where.deletedAt === null || args.where.deletedAt?.not === null).toBe(true);
-      }
-      expect(method).not.toBe('findUnique');
-    }
+    expectScopedCalls(calls, WS, name);
   });
 });
 
