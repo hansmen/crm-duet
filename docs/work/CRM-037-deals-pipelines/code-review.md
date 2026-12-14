@@ -72,3 +72,47 @@ Blocker — 0, major — 0, minor — 3, nit — 7. Жодне зауважен�
 ## Що лишається на потім (не блокує)
 - CRM-040: факт `noDeals` у `deleteStageSql` і shared-lock 6137 для угод (design Q11). Під час розширення операторів варто одразу закрити m1 (U5 потаблично).
 - CRM-027 (батч-транзакції) — без змін; клас ризику R2 прийнято.
+
+## Re-review (fix round)
+
+- Рецензент: `[@code-reviewer]`, 2026-12-14; head `0c3bfba167ed1a6d5033ea53244dc2909439f206`, дифф `be38832..0c3bfba` (26 файлів, +425/−112).
+- Перевірки: `pnpm --filter @crm/api exec vitest run` — 39 файлів, **1065 passed**; `pnpm typecheck` — 0; `pnpm lint` — 0. e2e/int не запускались (за інструкцією); нові e2e (AC2.1, AC5.6a, AC7.1, AC9.2a, AC6.9) прочитано.
+- **Мутаційні проби U5** (тимчасові правки `pipeline-statements.ts` через `sed`, файл відновлено, `git status` чистий): прибрано `workspace_id = ws` у CTE `active`/`pipeline` createStage, у підзапиті `stages` restorePipeline, у вкладеному `notLast` deleteStage, в `UPDATE stages` createStage і reorder, у `active` createPipeline; прибрано `deleted_at IS [NOT] NULL` у трьох місцях; `ws` → `pipelineId`/`id` у WHERE (3 місця); `SELECT ws` → інший параметр в обох `INSERT` — **16/16 мутацій валять U5**. Вижила лише структурна мутація `workspace_id = ? AND` → `OR` (див. n1).
+
+### Статус попередніх знахідок
+
+| Знахідка | Стан | Коментар |
+| --- | --- | --- |
+| m1 U5 не потаблично | **закрито** | `fragments`/`tableUses` розбирають оператор на CTE і підзапити з балансуванням дужок; кожне `FROM/JOIN/UPDATE pipelines\|stages` вимагає власний `workspace_id = ?::uuid` і `deleted_at IS [NOT] NULL` у своєму фрагменті (`topLevel` відрізає вкладені групи), `INSERT` — `SELECT ?::uuid,` + кількість `WS` ≥ кількості звертань. Проби вище підтверджують. |
+| m2 `_count: true`, `orderBy` | **закрито** | `_count: true` і `_count: { select: true }` вимагають `allowRelations` для кожної relation; `walkOrderBy` обходить масив/об'єкт, рекурсивно, також усередині scoped select. Хибних спрацювань немає: companies/contacts сортують лише скаляри (`{ [sort]: order }`, `{ [sort]: { sort, nulls } }`, `id`) — ключі не є relation, тож `walkOrderBy` їх пропускає; усі спеки companies/contacts зелені. Див. n2. |
+| m3 COLLATE | **закрито** | `count(DISTINCT name::citext COLLATE "und-x-icu")` + U5-асерт. Додатковий мапінг `STAGE_NAME_UNIQUE` → 400 не зроблено — опційно, з ICU-колацією гейт і індекс тепер узгоджені. |
+| nit 1 ліміти у Swagger | закрито | з `MAX_ACTIVE_PIPELINES/STAGES`. |
+| nit 2 класовий 404 | закрито | клас — «Workspace not found», `PIPELINE_NOT_FOUND` — на 4 методах з `:pipelineId`. |
+| nit 3 lock першим | частково | Перевіряються 5 викликів `$executeRaw` з `[6137, WS, P]` і `ops.length === 2`, але не те, що `ops[0]` — саме lock (порядок у коді правильний для всіх 5 шляхів, прочитано). Див. n3. |
+| nit 4 `seedDeletedStage` | закрито | видалено. |
+| nit 5 тавтологія AC12.5 | закрито частково | тавтологію прибрано з коментарем; AC12.13 досі не перевіряє текст ліміту — дрібниця. |
+| nit 6 source-hygiene | закрито | `prisma/**/*.ts` + перевірка наявності `seed-data.ts`. |
+| nit 7 JSDoc парсера | закрито | |
+| QA I2 (E2 AC6.9) | **закрито** | причину знайдено (інший пайплайн мав `Won` → мовчазний 409), тепер реальний асерт 201 `WON`/position 1 і `Lost`/position 5. |
+
+### Пагінація активних списків і ADR 0005 / spec D5
+
+Узгоджено. ADR 0005 п. 4 дозволяв лишити обмежені списки `{ items }`, але й прямо називає додавання `total/limit/offset` нерозривною зміною; рішення пагінувати обидва режими дає один тип відповіді незалежно від `deleted` (Swagger `standardSchema` один на маршрут) — це простіше, ніж умовний конверт. Межі, конверт і `count` з тим самим `where` — через спільні `PaginationQuery`/`pageOf` (без дублювання). Порядок повний (п. 3): активні `createdAt, id` / `position` (унікальна серед активних), корзини `deletedAt desc, id desc` (раніше `id asc` — зміна узгоджена в spec/design/README і тестах). `PUT order` свідомо лишився `{ items }` з окремою схемою `ReorderedStages` — правильно, це не список із запиту. Spec D5 переглянуто з обґрунтуванням, AC2.1/7.1/9.x оновлено, README/design/ADR 0008 синхронні. `withStages` викликається лише для сторінки. `apps/web` не існує — споживачів старого конверта немає; `pipelines-qa.e2e-spec.ts` використовує лише `.items` і малі списки — сумісний.
+
+### Нові знахідки
+
+Blocker — 0, major — 0, minor — 0.
+
+- **n1** (nit) `pipeline-statements.spec.ts` U5: перевірка шукає входження `workspace_id = ?::uuid` у фрагменті, тож заміна `AND` на `OR` у тому ж WHERE (проба: deleteStage, CTE `target`) лишається зеленою. Від цього захищає хіба `toMatchInlineSnapshot` нормалізованого SQL; для навчального проєкту достатньо поточного рівня, можна в CRM-040.
+- **n2** (nit) `test/support/prisma-fake.ts:147-152`: `_count: true` вимагає `allowRelations` і для to-one relation (`company.workspace`), яку Prisma не рахує (`_count` — лише to-many). Пересторога, не пропуск; хибних спрацювань у поточному коді немає. Можна фільтрувати `relations` за `rel.list`.
+- **n3** (nit) `stages.service.spec.ts:86-95`: «lock first» перевірено опосередковано; точніше — `expect(ops[0]).toBe(h.executeRaw.mock.results[i]!.value)` для кожного batch.
+- **n4** (nit) `stages.service.ts:44` JSDoc класу досі пише `[pipelineStagesLock(pipelineId), statement]` — оновити на `(workspaceId, pipelineId)`.
+- Про ключ lock-у див. security re-review, minor 2a (детермінований `hashtext` дозволяє підібрати колізію) — рекомендація закрити в CRM-040.
+
+### Що зроблено добре
+
+- Пагінація на спільних примітивах ADR 0005 без нових абстракцій; unit-тести фіксують саме контракт (`count.args == { where: find.args.where }`), а e2e AC9.2a — tie-break на 100 рядках з однаковим `deletedAt` і всі межі.
+- U5 тепер справжній сторож raw SQL (16/16 мутацій), і розробник сам прогнав мутації.
+- I2: знайдено справжню причину слабкого асерта, а не просто прибрано `catch`.
+
+### Вердикт (fix round): **APPROVE**

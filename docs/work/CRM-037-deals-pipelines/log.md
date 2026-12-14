@@ -160,3 +160,17 @@
 **Ризики:** зміна форми відповіді активних списків (додані `total/limit/offset`) — суміжна, але клієнтів (`apps/web`) ще немає. Трьох `ERROR/WARN` у лозі e2e (injected fault, refresh reuse) очікувані. Rate limit/квота записів — CRM-035.
 
 **Наступний крок:** @security-reviewer + @code-reviewer (повторне рев'ю; оркестратору закомітити).
+
+## [CRM-037] [@security-reviewer] [APPROVED] — 2026-12-14 (re-review, fix round)
+**Зроблено:** повторне рев'ю `be38832..0c3bfba`. Major #1 (корзини без меж) закрито: `PaginationQuery` (limit 1..100, offset 0..1e6) для обох режимів, `count` з тим самим scoped `where`, повний порядок корзини `deletedAt desc, id desc`, `withStages` лише для сторінки (≤ 2000 рядків стадій). Minor #2 закрито: `hashtext(ws::uuid::text || ':' || p::uuid::text)`, `ws` з auth-контексту, lock першим у batch у всіх 5 записах (create/update/remove/restore/reorder).
+**Нове:** minor 2a (залишок, не блокує) — `pipelineId` у ключі контролює атакувальник, `hashtext` детермінований 32-бітний → колізію з ключем чужого пайплайна можна підібрати офлайн (~2^31); рекомендація — lock лише через `... FROM pipelines WHERE workspace_id = ws AND id = p` або `hashtextextended`, у CRM-040; поправити JSDoc «random collision».
+**Перевірки:** vitest 1065 ✅, typecheck ✅, lint ✅; e2e/int не запускались (за інструкцією).
+**Артефакти:** `security-review.md` → «Re-review (fix round)»; PR review COMMENT.
+**Наступний крок:** @orchestrator.
+
+## [CRM-037] [@code-reviewer] [APPROVED] — 2026-12-14 (re-review, fix round)
+**Зроблено:** m1 закрито (U5 по CTE/підзапитах; мутаційні проби 16/16 вбито, вижила лише заміна AND→OR — nit), m2 закрито (`_count: true`, `orderBy` relation; companies/contacts сортують лише скаляри — хибних спрацювань немає), m3 закрито (COLLATE "und-x-icu"), nits 1/2/4/6/7 закрито, 3/5 частково; QA I2 закрито. Пагінація активних списків узгоджена з ADR 0005 (п. 1–3, п. 4 не забороняє) і переглянутим D5; `PUT order` — окрема `ReorderedStages`.
+**Нові:** 4 nit — U5 не ловить AND→OR; `_count: true` вимагає allow і для to-one; «lock first» не перевіряє `ops[0]` прямо; застарілий JSDoc `stages.service.ts:44`.
+**Перевірки:** vitest 1065 ✅, typecheck ✅, lint ✅.
+**Артефакти:** `code-review.md` → «Re-review (fix round)»; PR review COMMENT.
+**Наступний крок:** @orchestrator (закомітити артефакти рев'ю, CI, merge).
