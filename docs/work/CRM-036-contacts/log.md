@@ -62,3 +62,14 @@
 3. Окремого U2 `email.spec.ts` немає — валідатор покритий auth-тестами та contacts.schemas.spec.
 **Ризики:** `updatedAt` клієнтський час (R5); P2002-мапінг залежить від форми `meta` adapter-pg (R1, ловлять e2e AC1.15 і I1); перевірка на CI-образі PG17 не виконувалась.
 **Наступний крок:** @qa-engineer
+
+## [CRM-036] [@security-reviewer] [APPROVED] — 2026-12-14
+**Зроблено:** security review диффу `origin/main...HEAD` (head `518bf7b`, PR #12): S0, контакти, `common/email.ts`, `common/prisma-errors.ts`, міграція `add_contacts`, ADR 0006/0007.
+**Артефакти:** `docs/work/CRM-036-contacts/security-review.md`; PR review (COMMENT): https://github.com/hansmen/crm-duet/pull/12#pullrequestreview-6328160621
+**Результат:** blocker 0 · major 0 · minor 1 · nit 3.
+- Без зауважень: усі запити через `scoped()` (contact і company делегати); T5 — scoped-перевірка активної компанії + складений FK (NO ACTION); `withCompanies` не тягне чужі/видалені; email-409 лише проти активних (партіальний індекс) → немає оракула для контактів у корзині; P2002 → 409 лише для `contacts_workspace_id_email_active_key`; delete/restore/корзина — admin+; whitelist/explicit SELECT; `escapeLike` у повному імені; ліміти; міграція без DROP.
+- minor #1 (carry-over CRM-007 #2): немає rate limit/квоти; `q` розгортається в 3 + N(пробілів) ILIKE-гілок — окремий тікет.
+- nit #2: `email=` у URL (PII в access-логах проксі); nit #3: notes у списку / CSV-injection (carry-over); nit #4: індекс `companies_workspace_id_id_key` без CONCURRENTLY.
+**Перевірки:** `vitest run src` 773 passed; `pnpm typecheck` exit 0; lint exit 0; `pnpm audit --prod` — 0 вразливостей. e2e/int/сервер не запускались (QA).
+**Ризики:** форма `meta` adapter-pg для 409 (R1) підтверджується лише int/e2e — при збої 500 замість 409, не витік.
+**Наступний крок:** @orchestrator

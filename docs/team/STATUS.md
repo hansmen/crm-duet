@@ -235,3 +235,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 | [CRM-036] [@backend-developer] [DONE] кроки 3–10: email.ts, prisma-errors, src/contacts, unit 856 (було 692), e2e 607+1 todo (було 493+2), isolation T1–T10+T5, int-гонки (10), README; build/typecheck/lint/db:drift зелені; відхилення: AC1.12 ÉLODIE (BR2 ASCII) → next: @qa-engineer
 2026-12-14 09:50 | [CRM-036] [@code-reviewer] [IN-PROGRESS] code review PR #12 (head 518bf7b): contacts module, S0 helpers, migration
 2026-12-14 09:51 | [CRM-036] [@security-reviewer] [IN-PROGRESS] security review PR #12 (contacts + S0 + migration add_contacts)
+2026-12-14 09:51 | [CRM-036] [@qa-engineer] [IN-PROGRESS] QA contacts: матриця AC→тест, прогалини в contacts-qa.e2e-spec.ts, 5 перевірок, evidence
+2026-12-14 09:52 | [CRM-036] [@security-reviewer] [APPROVED] security review PR #12 (518bf7b): blocker 0, major 0, minor 1 (rate limit/квота + розгортання q, carry-over), nit 3; unit 773/typecheck/lint/audit зелені → next: @orchestrator
