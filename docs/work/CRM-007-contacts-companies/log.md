@@ -136,3 +136,28 @@
 - Гілку не перемикав, не комітив, не пушив.
 
 **Наступний крок:** @qa-engineer — перевірити AC → тести (особливо AC3.10/R7 за уточненням design), exploratory; далі security-reviewer + code-reviewer; @tech-writer — крок 11 після merge.
+
+## [CRM-007] [@security-reviewer] [APPROVED] — 2026-12-14 02:23
+
+**Що зроблено:**
+- Security review PR #11 (`git diff origin/main...HEAD`, HEAD `2563ef2`): tenant isolation, soft delete за ADR 0006 (усі read/write шляхи, гонки, restore чужого), ролі й порядок 403/404, LIKE-екранування, sort whitelist, website-валідація, plain text, DoS, mass assignment, залежності.
+- Перевірено, що recording-fake сторож реально ловить пропущений `scoped()` (нема ключа `deletedAt`/`workspaceId` або виклик `findUnique`/`$queryRaw` → падіння).
+- Ручна перевірка `isHttpUrl` на 16 кейсах обходу (node).
+- Рев'ю опубліковано: https://github.com/hansmen/crm-duet/pull/11#pullrequestreview-6323917436
+
+**Артефакти:**
+- `docs/work/CRM-007-contacts-companies/security-review.md` — чекліст, 6 знахідок, вердикт APPROVED
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm --filter @crm/api exec vitest run src` | ✅ pass (27 files / 601 tests) |
+| `pnpm audit --prod` | ✅ No known vulnerabilities |
+| `pnpm test:e2e` / сервер | ⏭ not run (за інструкцією: QA використовує crm_test і :3100) |
+
+**Відкриті питання / ризики:**
+- minor #1: website приймає `\` в authority (`https://evil.test\@good.test` → host evil.test) і сирі `"<>` у шляху — фішинг/спуфінг у клієнті; рекомендація: відкидати ці символи або зберігати `URL.href`.
+- minor #2: нема квоти записів / rate limit на мутації — окремий тікет.
+- nit: notes у списку (~2 MB/сторінка), fake-сторож лише для `prisma.company` (для CRM-036 — Proxy по всіх делегатах), CSV-формули при майбутньому експорті, IDN-гомогліфи.
+
+**Наступний крок:** @code-reviewer — рев'ю коду; @backend-developer — за бажанням закрити minor #1 у цьому PR (не блокує).

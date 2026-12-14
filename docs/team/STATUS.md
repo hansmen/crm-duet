@@ -214,3 +214,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 02:21 | [CRM-007] [@security-reviewer] [IN-PROGRESS] Security review PR #11 (companies CRUD, soft delete ADR 0006, пошук/сортування, website)
 2026-12-14 02:21 | [CRM-007] [@qa-engineer] [IN-PROGRESS] QA компаній: матриця AC, 5 перевірок, evidence
 2026-12-14 02:21 | [CRM-007] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #11 (компанії, еталон бізнес-ресурсу)
+2026-12-14 02:23 | [CRM-007] [@security-reviewer] [APPROVED] Security review PR #11: blocker 0, major 0, minor 2 (website з \ в authority, нема квоти/rate limit), nit 4; audit чистий, unit 601/601 → next: @code-reviewer
