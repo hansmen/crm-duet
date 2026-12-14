@@ -1,26 +1,9 @@
 import { z } from 'zod';
-import { codePoints } from '../common/code-points.js';
+import { plainText } from '../common/text.js';
 
-// BR1. String.prototype.trim (inside z.trim) strips every ECMAScript WhiteSpace/LineTerminator: \t \n \r, NBSP,
-// U+2000-U+200A, U+3000, U+FEFF... Length counts code points, not UTF-16 units.
-// Every message starts with `name` through the field path.
-// Cheap bound on the raw string before trim/code-point counting: 100 code points are at most 200 UTF-16 units,
-// 400 leaves room for whitespace padding that trim removes.
-// Format characters (Unicode Cf: bidi marks and overrides, zero-width space, word joiner, BOM inside, soft hyphen,
-// tag characters...) are rejected (security review #3): they allow spoofing ("Acme" + U+200B looks like "Acme";
-// RLO/isolates reorder what a member sees). Exceptions: ZWJ (U+200D) and ZWNJ (U+200C), which emoji sequences
-// (family, profession) and Persian/Indic scripts need.
-export const WorkspaceName = z
-  .string()
-  .max(400, 'must be at most 100 characters')
-  .trim()
-  .refine((s) => codePoints(s) >= 1, 'must not be empty')
-  .refine((s) => codePoints(s) <= 100, 'must be at most 100 characters')
-  .refine((s) => !/\p{Cc}/u.test(s), 'must not contain control characters')
-  .refine(
-    (s) => !/(?![\u200C\u200D])\p{Cf}/u.test(s),
-    'must not contain invisible or bidirectional control characters',
-  );
+// BR1. The rules (trim, 1..100 code points, no Cc, no Cf except ZWJ/ZWNJ, messages starting with the field path) live
+// in the shared `plainText` helper (`common/text.ts`), reused by every plain-text field of M7 resources.
+export const WorkspaceName = plainText({ max: 100 });
 
 // prefault({}): an empty or non-JSON body gives a 400 that names `name` (like RegisterBody).
 // z.object strips unknown keys (BR8): workspaceId, role, id... in the body are ignored.

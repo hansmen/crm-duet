@@ -199,3 +199,26 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 01:52 | [CRM-032] [@code-reviewer] [APPROVED] Re-review PR #9 (63bb9c1..ecd6581): M1–M7 і N1–N4, N7 закрито; 3 нові nit; typecheck/lint/test(436)/build зелені, test:e2e — за security → next: @orchestrator
 2026-12-14 01:52 | [CRM-032] [@security-reviewer] [APPROVED] Re-review ecd6581 (єдиний SQL-вердикт): матриця прав, caller під lock-ом, порядок lock-ів, інваріант ≥1 owner і ліміт owned не послаблені; test 436 + test:e2e 390 зелені; новий nit #6 → next: @orchestrator
 2026-12-14 01:53 | [CRM-032] [@orchestrator] [DONE] Усі гейти пройдено (QA PASS, security + code re-review APPROVED); handoff.md → next: CI + merge PR #9
+2026-12-14 01:54 | [CRM-032] [@orchestrator] [MERGED] PR #9 → main 314a18a; CI green; QA PASS; security + code review APPROVED; milestone 6 закрито
+2026-12-14 01:54 | [CRM-007] [@orchestrator] [IN-PROGRESS] size: L — повний маршрут (milestone 7) → next: @product-manager
+2026-12-14 02:05 | [CRM-007] [@product-manager] [IN-PROGRESS] Brief першого CRM-зрізу: скоуп, ролі, soft delete, розбиття L на зрізи, оновлення BACKLOG → next: —
+2026-12-14 02:15 | [CRM-007] [@product-manager] [DONE] brief.md: L розбито на CRM-007 (компанії) і CRM-036 (контакти); BACKLOG: CRM-036..039 todo, наступний ID CRM-040; дефолти ролей і soft delete без блокерів → next: @business-analyst
+2026-12-14 02:30 | [CRM-007] [@business-analyst] [IN-PROGRESS] Spec компаній: stories, AC, BR, доменна модель, відкриті питання → next: @solution-architect
+2026-12-14 03:10 | [CRM-007] [@business-analyst] [DONE] spec.md: 7 stories, ~110 AC, BR1-BR21, T1-T10 для компаній, erDiagram; блокуючих питань для користувача немає → next: @solution-architect
+2026-12-14 02:00 | [CRM-007] [@solution-architect] [IN-PROGRESS] Дизайн компаній (CRUD, список, soft delete/restore/корзина) + ADR 0006 soft delete
+2026-12-14 02:08 | [CRM-007] [@solution-architect] [DONE] design.md (контракт 6 ендпойнтів, Zod, модель companies з ICU-колацією name і citext industry, індекси (workspace_id, sort, id), умовні updateMany без транзакцій, AC→тести) + ADR 0006 soft delete accepted; spike-и S1-S9; Q1-Q6 закрито → next: @database-engineer
+2026-12-14 02:08 | [CRM-007] [@database-engineer] [IN-PROGRESS] Крок 1: модель Company, міграція add_companies (ICU-колація, citext, 3 індекси), resetDatabase, I2 → next: @backend-developer
+2026-12-14 02:11 | [CRM-007] [@database-engineer] [DONE] Модель Company + міграція add_companies (ICU-колація name, citext industry, 3 індекси, FK cascade), resetDatabase, I2; db:drift порожній, 5/5 перевірок зелені → next: @backend-developer
+2026-12-14 02:12 | [CRM-007] [@backend-developer] [IN-PROGRESS] Кроки 2-10: common/text, escape-like, soft-delete, схеми, сервіс, контролер, тести (unit/int/e2e), README → next: @qa-engineer
+2026-12-14 02:20 | [CRM-007] [@backend-developer] [DONE] Кроки 2-10: companies (text/escape-like/soft-delete, схеми, сервіс, контролер, README, unit/e2e T1-T10/int-гонки); build/typecheck/lint/test/test:e2e/db:drift зелені → next: @qa-engineer
+2026-12-14 02:21 | [CRM-007] [@security-reviewer] [IN-PROGRESS] Security review PR #11 (companies CRUD, soft delete ADR 0006, пошук/сортування, website)
+2026-12-14 02:21 | [CRM-007] [@qa-engineer] [IN-PROGRESS] QA компаній: матриця AC, 5 перевірок, evidence
+2026-12-14 02:21 | [CRM-007] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #11 (компанії, еталон бізнес-ресурсу)
+2026-12-14 02:23 | [CRM-007] [@security-reviewer] [APPROVED] Security review PR #11: blocker 0, major 0, minor 2 (website з \ в authority, нема квоти/rate limit), nit 4; audit чистий, unit 601/601 → next: @code-reviewer
+2026-12-14 02:24 | [CRM-007] [@code-reviewer] [APPROVED] Рев'ю PR #11: 0 blocker/major, 3 minor (escape ZWNJ/ZWJ у text.ts, асерт гонки AC3.13, винести recording fake до CRM-036), 4 nit; build/typecheck/lint/test зелені → next: @orchestrator
+2026-12-14 02:25 | [CRM-007] [@qa-engineer] [APPROVED] QA pass: матриця AC повна, +7 тестів (companies-qa), 5/5+drift зелені, evidence у гілці evidence/CRM-007 → next: @orchestrator
+2026-12-14 02:30 | [CRM-007] [@backend-developer] [IN-PROGRESS] Раунд виправлень за рев'ю (website: заборона \ " < > тощо, escape ZWNJ/ZWJ, асерт гонки, коментар body:, AC3.10) → next: @code-reviewer
+2026-12-14 02:35 | [CRM-007] [@backend-developer] [DONE] Раунд виправлень за рев'ю: website без \ " < > ` { } | ^ (+unit/e2e), escape ZWNJ/ZWJ у text.ts/spec, строгий асерт AC3.13, коментар body:, уточнено AC3.10/BR14; build/typecheck/lint зелені, unit 653/653, e2e 479 passed (+2 todo) → next: @code-reviewer
+2026-12-14 02:30 | [CRM-007] [@security-reviewer] [APPROVED] Re-review fix round 6f9e6fb..078c7be: minor #1 (website \ " < > тощо) закрито, легітимні %-encoded/query/fragment/IDN/IPv6 URL проходять; нові: 2 nit (сирий | { } ^ → 400, ' дозволена); unit 609/609 → next: @orchestrator
+2026-12-14 02:30 | [CRM-007] [@code-reviewer] [APPROVED] Re-review fix round 6f9e6fb..078c7be: minor 1 (\uXXXX у text.ts/spec, регексп еквівалентний), minor 2 (асерт AC3.13), nit body: — закрито; нові: 1 minor docs (BR3/design не згадують нові заборонені символи), 2 nit; typecheck/lint/unit зелені → next: @orchestrator
+2026-12-14 | [CRM-007] [@orchestrator] [APPROVED] all gates passed (QA pass, security + code re-review APPROVED); handoff.md written → next: merge PR #11, then CRM-036

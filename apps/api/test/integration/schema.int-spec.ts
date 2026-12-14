@@ -370,4 +370,100 @@ describe('schema (S1)', () => {
       expect((await prisma.refreshToken.update({ where: { id: t.id }, data: { usedAt: now } })).usedAt).toEqual(now);
     });
   });
+  describe('companies (CRM-007, I2)', () => {
+    const workspace = (name = 'W') => prisma.workspace.create({ data: { name } });
+
+    it('stores name with the ICU collation "und-x-icu" (db:drift cannot see it)', async () => {
+      const [col] = await prisma.$queryRaw<{ collation: string; udt: string; nullable: string }[]>`
+        SELECT co.collname AS collation, c.udt_name AS udt, c.is_nullable AS nullable
+        FROM information_schema.columns c
+        JOIN pg_attribute a ON a.attrelid = 'public.companies'::regclass AND a.attname = c.column_name
+        JOIN pg_collation co ON co.oid = a.attcollation
+        WHERE c.table_name = 'companies' AND c.column_name = 'name'`;
+      expect(col).toEqual({ collation: 'und-x-icu', udt: 'text', nullable: 'NO' });
+    });
+
+    it('sorts name by ICU rules, not by bytes (byte order would put "Zeta" before "alpha")', async () => {
+      const w = await workspace();
+      await prisma.company.createMany({
+        data: ['Zeta', 'alpha', 'Beta', 'Ärger'].map((name) => ({ workspaceId: w.id, name })),
+      });
+      const rows = await prisma.$queryRaw<{ name: string }[]>`
+        SELECT name FROM companies WHERE workspace_id = ${w.id}::uuid ORDER BY name`;
+      expect(rows.map((r) => r.name)).toEqual(['alpha', 'Ärger', 'Beta', 'Zeta']);
+    });
+
+    it('makes industry citext, nullable, and compares it case-insensitively', async () => {
+      const [col] = await prisma.$queryRaw<{ udt_name: string; is_nullable: string }[]>`
+        SELECT udt_name, is_nullable FROM information_schema.columns
+        WHERE table_name = 'companies' AND column_name = 'industry'`;
+      expect(col).toEqual({ udt_name: 'citext', is_nullable: 'YES' });
+      const w = await workspace();
+      await prisma.company.create({ data: { workspaceId: w.id, name: 'A', industry: 'Software' } });
+      expect(await prisma.company.count({ where: { workspaceId: w.id, industry: 'SOFTWARE' } })).toBe(1);
+    });
+
+    it('has exactly the three (workspace_id, sort key, id) indexes plus the primary key', async () => {
+      const rows = await prisma.$queryRaw<{ indexname: string; indexdef: string }[]>`
+        SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'companies'
+        ORDER BY indexname`;
+      const byName = Object.fromEntries(rows.map((r) => [r.indexname, r.indexdef]));
+      expect(Object.keys(byName)).toEqual([
+        'companies_pkey',
+        'companies_workspace_id_created_at_id_idx',
+        'companies_workspace_id_name_id_idx',
+        'companies_workspace_id_updated_at_id_idx',
+      ]);
+      expect(byName['companies_workspace_id_created_at_id_idx']).toMatch(/\(workspace_id, created_at, id\)$/);
+      expect(byName['companies_workspace_id_updated_at_id_idx']).toMatch(/\(workspace_id, updated_at, id\)$/);
+      expect(byName['companies_workspace_id_name_id_idx']).toMatch(/\(workspace_id, name, id\)$/);
+      expect(Object.entries(byName).filter(([n]) => n !== 'companies_pkey').map(([, d]) => d).join('\n')).not.toMatch(
+        /WHERE|UNIQUE/,
+      );
+    });
+
+    it('has a workspace_id FK with ON DELETE CASCADE', async () => {
+      const [fk] = await prisma.$queryRaw<{ delete_rule: string; ref: string }[]>`
+        SELECT rc.delete_rule, ccu.table_name AS ref
+        FROM information_schema.referential_constraints rc
+        JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = rc.unique_constraint_name
+        WHERE rc.constraint_name = 'companies_workspace_id_fkey'`;
+      expect(fk).toEqual({ delete_rule: 'CASCADE', ref: 'workspaces' });
+      const err = await caught(() => prisma.company.create({ data: { workspaceId: MISSING_ID, name: 'X' } }));
+      expect(prismaCode(err)).toBe('P2003');
+    });
+
+    it('AC7.14 deleting a workspace removes its companies, deleted ones included, and no one else\'s', async () => {
+      const [a, b] = [await workspace('A'), await workspace('B')];
+      await prisma.company.createMany({
+        data: [
+          { workspaceId: a.id, name: 'live' },
+          { workspaceId: a.id, name: 'trashed', deletedAt: new Date() },
+          { workspaceId: b.id, name: 'other' },
+        ],
+      });
+      await prisma.workspace.delete({ where: { id: a.id } });
+      expect(await prisma.company.count({ where: { workspaceId: a.id } })).toBe(0);
+      expect(await prisma.company.count({ where: { workspaceId: b.id } })).toBe(1);
+    });
+
+    it('defaults: generated id, timestamps, null optional columns and deletedAt; name is required', async () => {
+      const w = await workspace();
+      const c = await prisma.company.create({ data: { workspaceId: w.id, name: 'Acme' } });
+      expect(c.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(c).toMatchObject({ website: null, industry: null, phone: null, notes: null, deletedAt: null });
+      expect(c.createdAt).toBeInstanceOf(Date);
+      const err = await caught(
+        () => prisma.$executeRaw`INSERT INTO companies (workspace_id, name) VALUES (${w.id}::uuid, NULL)`,
+      );
+      expect(sqlState(err)).toBe('23502');
+    });
+
+    it('resetDatabase empties companies', async () => {
+      const w = await workspace();
+      await prisma.company.create({ data: { workspaceId: w.id, name: 'Acme' } });
+      await resetDatabase(prisma);
+      expect(await prisma.company.count()).toBe(0);
+    });
+  });
 });

@@ -29,6 +29,7 @@ describe('migrations (S2)', () => {
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`);
     expect(tables.map((t) => t.table_name)).toEqual([
       '_prisma_migrations',
+      'companies',
       'memberships',
       'refresh_tokens',
       'sessions',
@@ -60,6 +61,7 @@ describe('migrations (S2)', () => {
       SELECT constraint_name, delete_rule FROM information_schema.referential_constraints
       WHERE constraint_schema = 'public' ORDER BY constraint_name`);
     expect(fks).toEqual([
+      { constraint_name: 'companies_workspace_id_fkey', delete_rule: 'CASCADE' },
       { constraint_name: 'memberships_user_id_fkey', delete_rule: 'CASCADE' },
       { constraint_name: 'memberships_workspace_id_fkey', delete_rule: 'CASCADE' },
       { constraint_name: 'refresh_tokens_session_id_fkey', delete_rule: 'CASCADE' },
