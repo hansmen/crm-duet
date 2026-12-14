@@ -101,3 +101,20 @@
 **Ризики/примітки для QA і рев'ю:** raw SQL у `pipeline-statements.ts` — обов'язковий пункт рев'ю (R3); лог при fault-injection тестах містить очікувані `AllExceptionsFilter` ERROR; перевірки на `postgres:17-alpine` (CI) не виконувались — лише локальний PG 16. Щільність позицій тримають оператори, не БД (I1 перевіряє `invariantViolations` після кожного e2e/int-сценарію).
 **NEEDS-INPUT:** немає.
 **Наступний крок:** @qa-engineer (матриця AC↔тести — design §6; рекомендовані прогалини для QA: AC9.x/AC12.x на межах, повторний прогін гонок ≥ 30).
+
+## [CRM-037] [@security-reviewer] [CHANGES-REQUESTED] — 2026-12-14
+
+**Що зроблено:** security review диффу `origin/main...HEAD` (head `3e0b358`): raw SQL `pipeline-statements.ts`, CTE `WorkspacesService.create`, `insertDefaultPipelines`, реєстрація, advisory locks 6037/6137, сервіси/контролери/схеми pipelines і stages, `isUniqueViolation` (P2010), міграція з backfill, seed.
+
+**Артефакти:** `docs/work/CRM-037-deals-pipelines/security-review.md`; PR review (COMMENT): https://github.com/hansmen/crm-duet/pull/13#pullrequestreview-6329103209
+
+**Знахідки:** blocker 0 · major 1 · minor 1 · nit 1.
+1. **major**: корзини `GET /pipelines?deleted=only` і `GET .../stages?deleted=only` без пагінації і `take` (`pipelines.service.ts:46-55,147-160`, `stages.service.ts:53-62`). Ліміти 10/20 рахують лише активні записи, тому припущення D5 хибне. Цикл create+delete від будь-якого самозареєстрованого owner без обмежень роздуває корзину. Один GET вантажить усе в пам'ять спільного процесу, тож це DoS для всіх тенантів. Виправлення: `PaginationQuery` (limit ≤ 100) або жорсткий `take`; оновити D5/README.
+2. **minor**: ключ `pipelineStagesLock` = `hashtext(pipelineId)` з path до перевірки належності. Колишній член, що знає UUID пайплайна, може зі свого ws тримати чужий lock (затримки; у CRM-040 зачепить і запис угод). Виправлення: ключ від `ws || ':' || pipelineId`.
+3. **nit**: немає rate limit на не-auth запис (CRM-035).
+
+**Перевірки:** vitest src — 35 файлів, 910 passed; typecheck 0; lint 0; `pnpm audit --prod` — без вразливостей. e2e/integration/сервер не запускались (паралельно QA).
+
+**Ризики:** висновки щодо гонок і T1–T10 базуються на коді та описі тестів, без запуску int/e2e.
+
+**Наступний крок:** @backend-developer — виправити major #1 (і бажано minor #2), потім повторне security review.

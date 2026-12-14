@@ -258,3 +258,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 10:48 | [CRM-037] [@code-reviewer] [IN-PROGRESS] Code review PR #13 (pipelines/stages, raw SQL, S0 guard)
 2026-12-14 10:48 | [CRM-037] [@security-reviewer] [IN-PROGRESS] security review of PR #13 (pipelines/stages raw SQL, advisory locks, isolation, registration CTE, backfill)
 2026-12-14 10:48 | [CRM-037] [@qa-engineer] [IN-PROGRESS] QA: AC matrix, gap tests (pipelines-qa.e2e-spec.ts), full checks, evidence on :3100
+2026-12-14 10:51 | [CRM-037] [@security-reviewer] [CHANGES-REQUESTED] security review PR #13: blocker 0, major 1 (корзини pipelines/stages ?deleted=only без пагінації/take — DoS спільного процесу), minor 1 (ключ pipelineStagesLock з неперевіреного path id, включити ws), nit 1 (CRM-035); raw SQL/ізоляція/T5/reorder/ролі/реєстрація/backfill/P2010 — OK; review https://github.com/hansmen/crm-duet/pull/13#pullrequestreview-6329103209 → next: @backend-developer
