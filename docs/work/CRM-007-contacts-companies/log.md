@@ -161,3 +161,30 @@
 - nit: notes у списку (~2 MB/сторінка), fake-сторож лише для `prisma.company` (для CRM-036 — Proxy по всіх делегатах), CSV-формули при майбутньому експорті, IDN-гомогліфи.
 
 **Наступний крок:** @code-reviewer — рев'ю коду; @backend-developer — за бажанням закрити minor #1 у цьому PR (не блокує).
+
+## [CRM-007] [@code-reviewer] [APPROVED] — 2026-12-14 02:24
+
+**Що зроблено:**
+- Рев'ю PR #11 (diff origin/main...HEAD, 32 файли) за design.md, ADR 0006, spec AC і чеклістом; оцінено відхилення бекенду (1–4 прийнято).
+- Знахідки: 0 blocker, 0 major, 3 minor, 4 nit. Опубліковано рев'ю COMMENT у PR #11.
+
+**Артефакти:**
+- `docs/work/CRM-007-contacts-companies/code-review.md` — вердикт, знахідки, придатність як шаблону
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass |
+| `pnpm test` | ✅ 645 passed |
+| `pnpm test:e2e` | ⏭ not run (за інструкцією: QA використовує crm_test і :3100) |
+| CI PR #11 | ⏳ in progress на момент рев'ю (R2 und-x-icu на postgres:17-alpine) |
+
+**Відкриті питання / ризики:**
+- Minor 1: буквальні невидимі ZWNJ/ZWJ у `common/text.ts:5` — замінити на \u-escape.
+- Minor 2: асерт гонки AC3.13 слабкий для успішного PATCH.
+- Minor 3: recording fake / scoped-сторож винести в спільний хелпер до CRM-036.
+- Merge лише після зеленого CI (R2).
+
+**Наступний крок:** @orchestrator — дочекатися зеленого CI, QA та security-review; minor 1–2 можна виправити в цьому PR (за бажанням), minor 3 — першим кроком CRM-036.
