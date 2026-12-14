@@ -232,3 +232,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 | [CRM-036] [@database-engineer] [IN-PROGRESS] схема Contact, міграція add_contacts, інтеграційні тести схеми (крок 2)
 2026-12-14 | [CRM-036] [@database-engineer] [DONE] Contact schema + міграція 20261214025213_add_contacts (partial unique email, складений FK NO ACTION, ICU-колації вручну), I2 у schema/migrations int-spec, TRUNCATE contacts; build/typecheck/lint/test(692)/e2e(493+2)/db:drift зелені → next: @backend-developer
 2026-12-14 | [CRM-036] [@backend-developer] [IN-PROGRESS] кроки 3–10: common/email+prisma-errors, src/contacts, unit/e2e/isolation/concurrency тести, README, Swagger
+2026-12-14 | [CRM-036] [@backend-developer] [DONE] кроки 3–10: email.ts, prisma-errors, src/contacts, unit 856 (було 692), e2e 607+1 todo (було 493+2), isolation T1–T10+T5, int-гонки (10), README; build/typecheck/lint/db:drift зелені; відхилення: AC1.12 ÉLODIE (BR2 ASCII) → next: @qa-engineer

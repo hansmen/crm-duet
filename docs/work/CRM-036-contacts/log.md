@@ -48,3 +48,17 @@
 **Перевірки (з кореня):** build, typecheck, lint (0 warn) зелені; `test` 692; `test:e2e` 493 passed + 2 todo (було 479+2: +14); `db:drift` — "No difference detected", exit 0. Нічого не закомічено.
 **Ризики:** колації й `DESC NULLS LAST` індекс drift не бачить (закрито лише тестами колацій; desc-індекс не додавався, R6); перевірка на CI-образі `postgres:17-alpine` не виконувалась (локально лише PG 16) — зробить CI на PR; `migrate dev --create-only` недоступний non-interactive (діф-скрипт еквівалентний).
 **Наступний крок:** @backend-developer — кроки 3–10 (`email.ts`, `prisma-errors.ts`, схеми, сервіс, контролер, тести).
+
+## [CRM-036] [@backend-developer] [DONE] — 2026-12-14
+**Зроблено (кроки 3–10 плану, design §8):**
+- `src/common/email.ts` (`Email` перенесено дослівно, `auth.schemas.ts` імпортує звідти), `src/common/prisma-errors.ts` (`isUniqueViolation(err, index)`) + `prisma-errors.spec.ts` (5).
+- `src/contacts/{schemas,service,controller,module}.ts`, `AppModule`: `withCompanies` — один пакетний scoped-запит; `assertActiveCompany`; P2002 -> 409 лише для `contacts_workspace_id_email_active_key`; без транзакцій/lock-ів/`workspaceId_email`; `orderOf` (NULLS LAST), `nameOrEmailMatches` (повне ім'я без generated column). Swagger: 409 для create/patch/restore.
+- Unit: `contacts.schemas.spec.ts` (117), `contacts.service.spec.ts` (42, сторож `guardedPrisma`+`expectScopedCalls` на 11 викликах, рівно два делегати).
+- e2e: `test/contacts.e2e-spec.ts` (81), `test/contacts-isolation.e2e-spec.ts` (T1–T10, T5 вкл. multi, FK-інваріант у `afterAll`), integration `test/integration/contacts-concurrency.int-spec.ts` (10: AC1.32/1.33/3.21–3.23/5.10/6.11–6.13/8.9). `it.todo` T5 у `companies-isolation` замінено реальним тестом. `snapshotContacts` у `test/support/tenancy.ts`. README розділ «Contacts».
+**Перевірки (з кореня):** build, typecheck, lint (0 warn), db:drift ("No difference detected") зелені; `test` 856 (було 692); `test:e2e` 607 passed + 1 todo (було 493+2); I1 і contacts e2e прогнано 3 рази поспіль — стабільно.
+**Відхилення від spec/design:**
+1. AC1.12: приклад `ÉLODIE@Example.TEST` -> `élodie@example.test` не виконано: за BR2/design `Email` — той самий ASCII-валідатор, що в реєстрації (`z.email()` відхиляє не-ASCII local part) -> 400. Тест фіксує 400. Спека суперечить сама собі (BR2 vs AC1.12); потрібне рішення BA/архітектора.
+2. design 4.4 «create з/без companyId» у сторожі: додатково покрито шлях помилки компанії в `update`.
+3. Окремого U2 `email.spec.ts` немає — валідатор покритий auth-тестами та contacts.schemas.spec.
+**Ризики:** `updatedAt` клієнтський час (R5); P2002-мапінг залежить від форми `meta` adapter-pg (R1, ловлять e2e AC1.15 і I1); перевірка на CI-образі PG17 не виконувалась.
+**Наступний крок:** @qa-engineer
