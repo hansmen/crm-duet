@@ -201,3 +201,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 01:53 | [CRM-032] [@orchestrator] [DONE] Усі гейти пройдено (QA PASS, security + code re-review APPROVED); handoff.md → next: CI + merge PR #9
 2026-12-14 01:54 | [CRM-032] [@orchestrator] [MERGED] PR #9 → main 314a18a; CI green; QA PASS; security + code review APPROVED; milestone 6 закрито
 2026-12-14 01:54 | [CRM-007] [@orchestrator] [IN-PROGRESS] size: L — повний маршрут (milestone 7) → next: @product-manager
+2026-12-14 02:05 | [CRM-007] [@product-manager] [IN-PROGRESS] Brief першого CRM-зрізу: скоуп, ролі, soft delete, розбиття L на зрізи, оновлення BACKLOG → next: —
+2026-12-14 02:15 | [CRM-007] [@product-manager] [DONE] brief.md: L розбито на CRM-007 (компанії) і CRM-036 (контакти); BACKLOG: CRM-036..039 todo, наступний ID CRM-040; дефолти ролей і soft delete без блокерів → next: @business-analyst
