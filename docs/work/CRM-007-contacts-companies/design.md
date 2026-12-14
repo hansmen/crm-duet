@@ -128,6 +128,7 @@ export const Website = z.string()                                   // BR3
   .refine((s) => codePoints(s) >= 1, 'must not be empty')
   .refine((s) => codePoints(s) <= 2048, 'must be at most 2048 characters')
   .refine((s) => !/[\s\p{Cc}]/u.test(s) && !CF_EXCEPT_JOINERS.test(s), 'must not contain spaces or control characters')
+  .refine((s) => !/[\\"<>`{}|^]/.test(s), 'must not contain \\ " < > ` { } | ^')   // fix round: before URL parsing (\ → / in WHATWG)
   .refine(isHttpUrl, 'must be an http(s) URL with a host and without credentials');
 // isHttpUrl(s): /^https?:\/\//i.test(s)   ← обов'язково: WHATWG приймає "http:acme.test" як http://acme.test
 //   && URL.canParse(s) && (u = new URL(s)).hostname !== '' && u.username === '' && u.password === ''

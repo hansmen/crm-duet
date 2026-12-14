@@ -58,3 +58,43 @@ Blocker/major немає. 3 minor і 4 nit — не блокують; minor №3
 | CI PR #11 (`postgres:17-alpine`, R2 `und-x-icu`) | ⏳ in progress на момент рев'ю — **гейт перед merge** |
 | grep `.only/.skip/console.log/TODO/__dirname/jest.` у diff | ✅ порожньо |
 | аудит `prisma.company.` без `scoped` | ✅ лише `create` (очікуваний виняток) |
+
+## Re-review (fix round)
+
+Рев'юер: `@code-reviewer` · 2026-12-14 02:30 · обсяг `git diff 6f9e6fb 078c7be` (HEAD `078c7be`, 10 файлів, +38/−20).
+
+### Статус попередніх знахідок
+
+| # | Було | Статус | Перевірка |
+| --- | --- | --- | --- |
+| 1 | minor — буквальні U+200C/U+200D у `text.ts:5`, Cf-літерали в `text.spec.ts` | ✅ **закрито** | `od -c` старого `text.ts`: `[` `342 200 214` `342 200 215` `]` = `[‌‍]` — новий `/(?![‌‍])\p{Cf}/u` байт-еквівалентний за семантикою. `text.spec.ts`: старі літерали `343 200 200`/`357 273 277`/`302 240`/`342 200 203` = `　﻿ … `, Cf-набір = `​ ‎ ‮ ⁠ ­ \u{E0041} ⁦`, ZWJ/ZWNJ-кейси — `‍`/`‌`; збігаються з новими escape. У `text.ts`/`text.spec.ts` невидимих символів не лишилось (скрипт по `git ls-files`). |
+| 2 | minor — асерт гонки AC3.13 | ✅ **закрито** | `companies-concurrency.int-spec.ts:45`: `expect(row.name).toBe(patch.status === 'fulfilled' ? \`P${i}\` : 'Acme')` — тепер ловить «200, але зміни втрачено»; разом з попереднім рядком (rejected ⇒ `NotFoundException`) покриває обидві гілки. |
+| 3 | minor (шаблон) — recording fake | ⏭ відкладено до CRM-036, як і пропонувалось | — |
+| 4 | nit — коментар `body:` | ✅ закрито | `companies.schemas.ts:62`, `design.md` §2.2/§2.3, назва тесту. |
+| 5 | nit — повідомлення з `UPDATABLE` | ✅ закрито | `` `must contain at least one of: ${UPDATABLE.join(', ')}` `` — рядок ідентичний попередньому (порядок `UPDATABLE` = `name, website, industry, phone, notes`), unit AC3.6 зелений. |
+| 6–7 | nit | без змін, не блокують | — |
+
+Також перевірено: новий refine website (security #1) — тести додано в unit і e2e, легітимні %-кодовані/query/fragment/IDN/IPv6 URL проходять (деталі — `security-review.md`, Re-review). Уточнення AC3.10/BR14 у `spec.md` відповідає фактичній поведінці (pipe тіла до сервісу) і R7 з QA.
+
+### Нові зауваження
+
+| # | Рівень | Файл:рядок | Коментар | Пропозиція |
+| --- | --- | --- | --- | --- |
+| N1 | minor (docs) | `docs/work/CRM-007-contacts-companies/spec.md:196` (BR3), `design.md:125-132` | Нове правило 400 для `\ " < > \` { } \| ^` у website — зміна публічного контракту, але BR3 і сніпет `Website` у design.md його не згадують (spec досі каже лише «без пробілів/Cc»). CRM-036+ копіюють із design.md. | Дописати в BR3 одне речення (символи + «кодуйте як `%XX`») і рядок refine у design.md; можна тим самим doc-комітом перед merge. Не блокує. |
+| N2 | nit | `apps/api/src/companies/companies.schemas.spec.ts:57,74,82,83,128,141`; `apps/api/test/companies.e2e-spec.ts:79,98,106,155` | Ті самі буквальні невидимі символи (U+3000, Cf-набір, ZWJ/ZWNJ, ZWSP), що виправлено в `text.spec.ts`. Найризиковіші — 82–83 / e2e 106: якщо редактор зітре ZWJ/ZWNJ, тест «allows ZWJ and ZWNJ» тихо стане тестом звичайного рядка й продовжить проходити. | Замінити на `\uXXXX` при копіюванні в CRM-036 (або зараз, це 10 рядків). |
+| N3 | nit | `design.md:150` | Сніпет `UpdateCompanyBody` досі з захардкодженим переліком полів, код — з `UPDATABLE.join`. | Синхронізувати разом з N1. |
+
+Добре зроблено: коментар над `Website` пояснює **чому** відкидаємо, а не нормалізуємо (з конкретним прикладом `evil.test\@good.test`); refine поставлено до `isHttpUrl`, тож порядок повідомлень детермінований; асерт гонки став однорядковим і строгішим одночасно.
+
+### Перевірки
+
+| Команда | Результат |
+| --- | --- |
+| `pnpm --filter @crm/api exec vitest run src` | ✅ 27 files / 609 tests pass |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass (exit 0) |
+| e2e / integration / сервер | ⏭ not run — за інструкцією оркестратора (бекенд звітує e2e 479 passed + 2 todo) |
+
+### Вердикт (fix round): APPROVE
+
+Minor 1, minor 2 і nit `body:` закриті коректно, регексп еквівалентний попередньому, регресій немає. N1 (документація BR3) бажано дописати до merge, N2–N3 — nit.

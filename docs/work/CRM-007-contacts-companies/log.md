@@ -214,3 +214,15 @@
 Не робилось (за рішенням): спільні хелпери recordingDelegate/expectScopedCalls (CRM-036), квота (security minor #2).
 Перевірки: build, typecheck, lint зелені; test 653/653 (29 файлів); test:e2e 479 passed + 2 todo (26 файлів).
 Ризики: немає; рядок-повідомлення AC3.6 незмінний. Наступний крок: @code-reviewer.
+
+## [CRM-007] [@security-reviewer] [APPROVED] — 2026-12-14 02:30 (re-review fix round)
+Зроблено: рев'ю `git diff 6f9e6fb 078c7be`. Minor #1 закрито: `Website` відкидає `\ " < > \` { } | ^` до `isHttpUrl` (unit + e2e). Probe 18 кейсів: %-кодування, query/fragment, IDN/Unicode, IPv6, порт, `@` у шляху — OK; `evil.test\@good.test`, `http://\\evil.test`, `"><script>` — 400. Зміна AC3.10/BR14 (400 тіла раніше 404 для валідного UUID) не дає оракула існування.
+Нові: N1 nit (сирі `| { } ^` у реальних URL → 400, UX-компроміс), N2 nit (`'` дозволена — клієнт має екранувати атрибути).
+Артефакти: `security-review.md` → «Re-review (fix round)». Перевірки: vitest src 609/609, typecheck, lint — зелені; e2e не запускались (за інструкцією).
+Ризики: minor #2 (квота/rate limit) — окремий тікет. Наступний крок: @orchestrator.
+
+## [CRM-007] [@code-reviewer] [APPROVED] — 2026-12-14 02:30 (re-review fix round)
+Зроблено: рев'ю `git diff 6f9e6fb 078c7be`. Minor 1 закрито (`/(?![‌‍])\p{Cf}/u` еквівалентний старому класу з літералами U+200C/U+200D — перевірено `od -c`; escape у `text.spec.ts` збігаються з колишніми байтами). Minor 2 закрито (строгий асерт AC3.13). Nit `body:` і `UPDATABLE.join` — закрито.
+Нові: N1 minor (docs) — BR3 у spec.md і сніпет `Website` у design.md не згадують нові заборонені символи; N2 nit — буквальні невидимі символи лишились у `companies.schemas.spec.ts` і `companies.e2e-spec.ts`; N3 nit — сніпет `UpdateCompanyBody` у design.md.
+Артефакти: `code-review.md` → «Re-review (fix round)». Перевірки: vitest src 609/609, typecheck, lint — зелені.
+Ризики: немає блокуючих. Наступний крок: @orchestrator (N1 бажано дописати doc-комітом до merge).
