@@ -130,3 +130,11 @@ Spike (CRM-007 design, PostgreSQL 16.15, scratch database, Prisma 7.10.1 client 
   (GDPR erasure must reach the trash too).
 - Changing to an extension or RLS later is a new ADR that supersedes this one; the scope helper keeps the change local
   (one function) for the Prisma part.
+
+## Amendments
+
+- 2026-12-14 (CRM-036): point 6 verified by spike — `@@unique([workspaceId, email], where: { deletedAt: null }, map: ...)`
+  with the `partialIndexes` preview feature generates the partial unique index and `db:drift` sees it (and a lost
+  predicate); violations are `P2002` mapped to 409 by index name. Point 7 refined by
+  [ADR 0007](0007-tenant-safe-references-between-resources.md): references use a composite `(workspace_id, <ref>_id)`
+  foreign key, and a to-one target is read with a batched `scoped()` lookup instead of a relation `include`.
