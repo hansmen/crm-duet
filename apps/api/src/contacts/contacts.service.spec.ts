@@ -50,7 +50,7 @@ describe('ContactsService soft-delete + tenant guard (ADR 0006/0007, AC0.9)', ()
     ['update with companyId', (s) => s.update(member, ID, { companyId: CO })],
     ['update with companyId (company error path)', async (s) => {
       // the company is not active: the contact lookup decides which 404
-      await s.update(member, ID, { companyId: CO }).catch(() => undefined);
+      await expect(s.update(member, ID, { companyId: CO })).rejects.toEqual(new NotFoundException('Company not found'));
     }],
     ['remove', (s) => s.remove(admin, ID)],
     ['restore', (s) => s.restore(admin, ID)],
