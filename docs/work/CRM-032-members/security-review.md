@@ -58,3 +58,38 @@ Blocker / major / minor — немає.
 ## Вердикт: APPROVED
 
 Ескалація привілеїв (admin → owner, member → admin, self-promotion через `me`, видалення/пониження owner-а admin-ом) закрита подвійно — guard + умова CTE під lock-ом; SQL і TS-матриця узгоджені, drift fail-safe (500, без зміни). Інваріант ≥ 1 owner і ліміт owned серіалізовані advisory lock-ами в єдиному порядку; minor #5 з CRM-006 закрито. Ізоляція, enumeration, параметризація SQL і межі пагінації — коректні. `pnpm audit --prod` чистий.
+
+---
+
+## Re-review — 2026-12-14 01:52 (коміт ecd6581, code review M1/M2: єдиний SQL-вердикт)
+
+Diff: `git diff 63bb9c1..HEAD -- apps`.
+
+**Що перевірив:**
+- **Матриця прав не послабилась.** CASE `verdict` еквівалентна попереднім умовам WHERE:
+  - UPDATE: `no_caller` → `no_target` → `c.role <> 'owner'` = forbidden → last owner (`t.role='owner' AND role<>'owner' AND o.n<=1`) → limit (`role='owner' AND t.role<>'owner' AND u.n>=limit`) → ok. Це точне заперечення старих умов `c.role='owner' AND (...) AND (...)`.
+  - DELETE: forbidden = `NOT (self OR owner OR (admin AND target=member))`, last owner = `t.role='owner' AND o.n<=1`.
+  - NULL-семантика безпечна: на гілках forbidden/last_owner `c.role` і `t.id` уже гарантовано не NULL (попередні WHEN), тож `NOT(...)` не може дати NULL → ELSE 'ok'.
+- **Мутація керується тим самим вердиктом.** `UPDATE ... FROM target t, verdict d WHERE m.id = t.id AND d.v = 'ok'` / `DELETE ... USING target t, verdict d WHERE ... d.v = 'ok'`; `verdict` — рівно один рядок (`(SELECT 1) LEFT JOIN ...`, `owners`/`owned` — агрегати). Розбіжність «що зроблено» / «що відповіли» тепер неможлива за побудовою. Data-modifying CTE `del` виконується, навіть якщо фінальний SELECT його не читає (семантика PostgreSQL); e2e/int це підтверджують (204 → членства немає).
+- **Перевірка викликача під lock-ом** без змін: `caller`/`target`/`owners`/`owned` у тому самому CTE-statement після `pg_advisory_xact_lock` (ReadCommitted, новий снапшот). Новий int-тест M2: застарілий ctx (owner на guard-і, admin/member у БД) → 403, рядки без змін.
+- **Порядок lock-ів** без змін: `workspaceMembersLock(W)` → `ownedWorkspacesLock(target)` лише для `role = 'owner'`; `advisory-locks.ts` у diff не змінювався.
+- **Інваріант ≥ 1 owner і ліміт owned** — ті самі умови під тими самими lock-ами; int-гонки AC2.11/AC2.12/AC4.4 зелені.
+- **Пріоритет 403 перед 409** (M2): admin/member щодо єдиного owner-а отримують 403, а не 409 — так менше розкривається (кількість owner-ів не видно тому, хто не має прав).
+- **TS** тільки мапить вердикт (`switch` з `satisfies never`); невідомий вердикт і `ok` без рядка → `Error` → generic 500.
+- **Решта** (`pageOf`, `.meta` для Swagger, спільний екземпляр `UuidOrNotFoundPipe` — stateless; зміни тестів) нейтральні щодо безпеки. Параметризація SQL та сама (`${role}::text`, `${limit}::int`, `${ws}::uuid`), `*Unsafe` немає.
+
+**Перевірки:**
+| Команда | Результат |
+| --- | --- |
+| `pnpm test` | ✅ 436/436 |
+| `pnpm test:e2e` (разом з int-spec) | ✅ 390 passed, 1 todo (T5 → CRM-033), 22 файли |
+
+**Нові знахідки:**
+| # | Серйозність | Файл:рядок | Проблема | Сценарій | Рекомендація |
+| --- | --- | --- | --- | --- | --- |
+| 6 | nit | `apps/api/src/workspaces/members.service.ts` (remove, фінальний SELECT) | DELETE повертає лише вердикт і не підтверджує, що рядок справді видалено | Якщо рядок видалить шлях без `workspaceMembersLock` (сьогодні таких немає; у майбутньому — каскад видалення акаунта/воркспейсу), клієнт отримає 204 на вже зниклий рядок. Шкоди немає: кінцевий стан той самий | За бажанням повертати `(SELECT count(*) FROM del)` і трактувати `ok` + 0 як 404; не блокує |
+
+Перехресна перевірка SQL ↔ TS, що була раніше (drift → 500), тепер не потрібна: обидві сторони читають одне значення. Захист у глибину не постраждав, бо guard `@MinRole('owner')` на PATCH лишився.
+
+### Вердикт re-review: APPROVED
+Матриця прав, перевірка викликача під lock-ом, порядок lock-ів, інваріант ≥ 1 owner і ліміт owned не послабились. Новий nit #6 не блокує.
