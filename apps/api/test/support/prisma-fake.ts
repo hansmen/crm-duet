@@ -1,5 +1,6 @@
 import { vi, type Mock } from 'vitest';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
+import { loadSchemaModels, modelOfDelegate, type SchemaModel } from './prisma-schema-relations.js';
 
 /** One recorded Prisma delegate call. */
 export interface PrismaCall {
@@ -18,7 +19,9 @@ const FORBIDDEN_METHODS = ['findUnique', 'findUniqueOrThrow', 'upsert', 'delete'
  * AC0.1: a fake of one Prisma delegate. Every method named in `results` is a `vi.fn` that records
  * `{ model, method, args }` into `journal` and resolves the value in `results` (read at call time, so a test may
  * change `results` after creating the delegate). Any OTHER method throws `Unexpected prisma.<model>.<method> call`
- * when called (it never returns undefined).
+ * when called (it never returns undefined). The set of methods is fixed by `Object.keys(results)` at creation, so a key added to `results` later
+ * (e.g. `results.updateMany = ...` after `recordingDelegate(...)`) is not a method and gives `Unexpected ... call`;
+ * only the VALUES of existing keys may change afterwards.
  */
 export function recordingDelegate(model: string, results: Results, journal: PrismaCall[] = []): Record<string, Mock> {
   const methods: Record<string, Mock> = {};
@@ -72,16 +75,137 @@ export function guardedPrisma(
   return { prisma, calls, delegates: made };
 }
 
+const RELATION_DATA_OPS = ['connect', 'connectOrCreate', 'create', 'createMany', 'update', 'upsert', 'set', 'disconnect'];
+const RELATION_FILTER_OPS = ['is', 'isNot', 'some', 'none', 'every'];
+
+const isObject = (v: unknown): v is Record<string, any> => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isNullOrNotNull = (d: unknown): boolean => d === null || (isObject(d) && Object.hasOwn(d, 'not') && d.not === null);
+
+/** Relations that a call explicitly allows, each with a reason, keyed `<model>.<field>` (e.g. `contact.company`). */
+export type AllowRelations = Record<string, string>;
+
+interface Walk {
+  at: string;
+  workspaceId: string;
+  models: Map<string, SchemaModel>;
+  allowed: Set<string>;
+}
+
+/** A relation filter / nested `where` is scoped: its workspaceId is the workspace and (soft-delete model) deletedAt is named. */
+function isScopedWhere(w: Walk, target: string, where: unknown): boolean {
+  if (!isObject(where) || where.workspaceId !== w.workspaceId) return false;
+  if (!w.models.get(target)!.fields.has('deletedAt')) return true;
+  return Object.hasOwn(where, 'deletedAt') && isNullOrNotNull(where.deletedAt);
+}
+
+const isAllowed = (w: Walk, model: string, field: string): boolean =>
+  w.allowed.has(`${model.charAt(0).toLowerCase()}${model.slice(1)}.${field}`);
+
+const relationError = (w: Walk, field: string, where: 'where' | 'select' | 'include' | 'data'): Error =>
+  new Error(`${w.at}: relation "${field}" in ${where} is not scoped`);
+
+/** `where` on any depth of AND/OR/NOT; every relation filter must be scoped itself and is walked in turn. */
+function walkWhere(w: Walk, model: string, where: unknown): void {
+  if (!isObject(where)) return;
+  const relations = w.models.get(model)!.relations;
+  for (const [key, value] of Object.entries(where)) {
+    if (key === 'AND' || key === 'OR' || key === 'NOT') {
+      for (const part of Array.isArray(value) ? value : [value]) walkWhere(w, model, part);
+      continue;
+    }
+    const rel = relations.get(key);
+    if (!rel || value === null || value === undefined) continue;
+    const wrapped = isObject(value) && Object.keys(value).some((k) => RELATION_FILTER_OPS.includes(k));
+    const filters: unknown[] = wrapped
+      ? RELATION_FILTER_OPS.flatMap((op) => (Object.hasOwn(value, op) ? [value[op]] : []))
+      : [value];
+    for (const filter of filters) {
+      if (filter === null || filter === undefined) continue; // `is: null` / `company: null` only tests absence
+      if (!isAllowed(w, model, key) && !isScopedWhere(w, rel.target, filter)) throw relationError(w, key, 'where');
+      walkWhere(w, rel.target, filter);
+    }
+  }
+}
+
+/** One relation inside select/include/_count: a to-many with a scoped `where` passes; anything else needs `allowRelations`. */
+function checkSelected(w: Walk, model: string, field: string, value: unknown, kind: 'select' | 'include'): void {
+  const rel = w.models.get(model)!.relations.get(field)!;
+  const ownWhere = isObject(value) ? value.where : undefined;
+  if (!isAllowed(w, model, field) && !(rel.list && isScopedWhere(w, rel.target, ownWhere))) throw relationError(w, field, kind);
+  if (isObject(value)) walkSelection(w, rel.target, value);
+}
+
+/** `select` / `include` / `where` of one level (the object that holds them), recursively. */
+function walkSelection(w: Walk, model: string, args: Record<string, any>): void {
+  const relations = w.models.get(model)!.relations;
+  for (const kind of ['select', 'include'] as const) {
+    const sel = args[kind];
+    if (!isObject(sel)) continue;
+    for (const [field, value] of Object.entries(sel)) {
+      if (value === false || value === undefined) continue;
+      if (field === '_count') {
+        const counted = isObject(value) && isObject(value.select) ? value.select : {};
+        for (const [name, v] of Object.entries(counted)) {
+          if (v !== false && relations.has(name)) checkSelected(w, model, name, v, kind);
+        }
+        continue;
+      }
+      if (relations.has(field)) checkSelected(w, model, field, value, kind);
+    }
+  }
+  walkWhere(w, model, args.where);
+}
+
+/** `data` of create/update: a nested relation write of any form is forbidden unless allowed (ADR 0007: scalar FK instead). */
+function walkData(w: Walk, model: string, data: unknown): void {
+  for (const row of Array.isArray(data) ? data : [data]) {
+    if (!isObject(row)) continue;
+    for (const [field, value] of Object.entries(row)) {
+      if (value === undefined || !w.models.get(model)!.relations.has(field)) continue;
+      const ops = isObject(value) ? Object.keys(value) : [];
+      const nested = ops.length === 0 || ops.some((op) => RELATION_DATA_OPS.includes(op));
+      if (nested && !isAllowed(w, model, field)) throw relationError(w, field, 'data');
+    }
+  }
+}
+
 /**
  * AC0.2: create/createMany need `data.workspaceId === workspaceId` and no `data.deletedAt`; any other method needs
  * `where.workspaceId === workspaceId` and an own `where.deletedAt` of `null` or `{ not: null }`; findUnique,
  * findUniqueOrThrow, upsert, delete and deleteMany are forbidden. Also fails when `calls` is empty.
+ *
+ * CRM-037 S0: besides the top level, the guard walks `select`/`include` (incl. `_count`), `where` (any depth of
+ * AND/OR/NOT and every relation filter) and `data` using relation metadata from `prisma/schema.prisma`:
+ *   - a relation in `select`/`include` passes only as a to-many with its own scoped `where`;
+ *   - a relation filter in `where` must itself carry `workspaceId` (and `deletedAt` null/not-null for soft-delete models);
+ *   - a nested relation write in `data` (connect, create, ...) is forbidden (the reference is a scalar FK, ADR 0007).
+ * `allowRelations` lifts the rule for one `<model>.<field>` (e.g. `contact.company`) and needs a non-empty reason.
  */
-export function expectScopedCalls(calls: readonly PrismaCall[], workspaceId: string, label: string): void {
+export function expectScopedCalls(
+  calls: readonly PrismaCall[],
+  workspaceId: string,
+  label: string,
+  opts: { allowRelations?: AllowRelations } = {},
+): void {
+  const models = loadSchemaModels();
+  const allowed = new Set<string>();
+  for (const [key, reason] of Object.entries(opts.allowRelations ?? {})) {
+    if (typeof reason !== 'string' || reason.trim() === '') {
+      throw new Error(`${label}: allowRelations "${key}" needs a reason (why this relation cannot leak another workspace)`);
+    }
+    const [model = '', field = ''] = key.split('.');
+    if (!models.get(modelOfDelegate(model))?.relations.has(field)) {
+      throw new Error(`${label}: allowRelations "${key}" is not a relation of schema.prisma`);
+    }
+    allowed.add(key);
+  }
   if (calls.length === 0) throw new Error(`${label}: no prisma calls were recorded`);
   for (const { model, method, args } of calls) {
     const at = `${label}: prisma.${model}.${method}`;
     if (FORBIDDEN_METHODS.includes(method)) throw new Error(`${at} is forbidden on soft-delete resources`);
+    const schemaModel = modelOfDelegate(model);
+    if (!models.has(schemaModel)) throw new Error(`${at}: model ${schemaModel} is not in schema.prisma`);
+    const walk: Walk = { at, workspaceId, models, allowed };
     if (method === 'create' || method === 'createMany') {
       const rows: any[] = Array.isArray(args?.data) ? args.data : [args?.data];
       for (const data of rows) {
@@ -90,13 +214,15 @@ export function expectScopedCalls(calls: readonly PrismaCall[], workspaceId: str
           throw new Error(`${at} must not set data.deletedAt`);
         }
       }
-      continue;
+    } else {
+      const where = args?.where;
+      if (where?.workspaceId !== workspaceId) throw new Error(`${at} is not scoped: where.workspaceId is missing or wrong`);
+      if (!Object.hasOwn(where, 'deletedAt')) throw new Error(`${at} does not name a deletedAt state in where`);
+      if (!isNullOrNotNull(where.deletedAt)) throw new Error(`${at} where.deletedAt must be null or { not: null }`);
     }
-    const where = args?.where;
-    if (where?.workspaceId !== workspaceId) throw new Error(`${at} is not scoped: where.workspaceId is missing or wrong`);
-    if (!Object.hasOwn(where, 'deletedAt')) throw new Error(`${at} does not name a deletedAt state in where`);
-    const d = where.deletedAt;
-    const named = d === null || (d !== undefined && typeof d === 'object' && Object.hasOwn(d, 'not') && d.not === null);
-    if (!named) throw new Error(`${at} where.deletedAt must be null or { not: null }`);
+    if (isObject(args)) {
+      walkSelection(walk, schemaModel, args);
+      walkData(walk, schemaModel, args.data);
+    }
   }
 }

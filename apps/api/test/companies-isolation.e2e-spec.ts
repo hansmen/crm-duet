@@ -12,6 +12,7 @@ import {
   expectUnauthorized,
   expectWorkspaceNotFound,
   snapshotCompanies,
+  snapshotContacts,
   workspaceRequest,
   type Actor,
   type TenantFixture,
@@ -141,12 +142,12 @@ describe('companies tenant isolation (ADR 0004, T1-T10)', () => {
       const kB = await prisma.contact.create({ data: { workspaceId: fx.B.id, firstName: 'Linked', companyId: cB } });
       const own = await prisma.contact.create({ data: { workspaceId: fx.A.id, firstName: 'Own' } });
       try {
-        const beforeContacts = [await prisma.contact.findMany({ where: { workspaceId: fx.A.id }, orderBy: { id: 'asc' } }), await prisma.contact.findMany({ where: { workspaceId: fx.B.id }, orderBy: { id: 'asc' } })];
+        const beforeContacts = [await snapshotContacts(prisma, fx.A.id), await snapshotContacts(prisma, fx.B.id)];
         const beforeCompanies = await snapshots();
         const post = await workspaceRequest(server, actors.ownerA, 'post', fx.A.id, '/contacts').send({ firstName: 'T5', companyId: cB }).expect(404);
         const patch = await workspaceRequest(server, actors.ownerA, 'patch', fx.A.id, `/contacts/${own.id}`).send({ companyId: cB }).expect(404);
         for (const res of [post, patch]) expect(strip(res.body)).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Company not found' });
-        expect([await prisma.contact.findMany({ where: { workspaceId: fx.A.id }, orderBy: { id: 'asc' } }), await prisma.contact.findMany({ where: { workspaceId: fx.B.id }, orderBy: { id: 'asc' } })]).toEqual(beforeContacts);
+        expect([await snapshotContacts(prisma, fx.A.id), await snapshotContacts(prisma, fx.B.id)]).toEqual(beforeContacts);
         expect(await snapshots()).toEqual(beforeCompanies);
       } finally {
         await prisma.contact.deleteMany({ where: { id: { in: [kB.id, own.id] } } });

@@ -12,6 +12,10 @@ import { workspaceRequest, type Actor } from './tenancy.js';
  *     it, and `total` equals the number of returned items (so `total` does not count it either);
  *   - `?deleted=only` contains it.
  * `patchBody` is a body that is valid for the resource's PATCH.
+ * Options for resources of another shape (CRM-037 S0; the defaults keep the companies/contacts behaviour):
+ *   - `searchText` / `sorts` may be omitted (no `q` / `sort` queries are issued);
+ *   - `paginated: false` - the list has no `limit`/`total` (a bounded collection): no `limit` is sent and `total` is not checked;
+ *   - `getById: false` - the resource has no `GET /:id` (e.g. stages): only PATCH and DELETE are checked.
  */
 export async function expectDeletedInvisible(opts: {
   server: App;
@@ -20,45 +24,54 @@ export async function expectDeletedInvisible(opts: {
   /** Collection path under the workspace, e.g. `/companies`. */
   resource: string;
   id: string;
-  /** A `q` that surely finds the record if it were active. */
-  searchText: string;
+  /** A `q` that surely finds the record if it were active. Omit for a resource without search. */
+  searchText?: string;
   notFound: string;
-  sorts: readonly string[];
+  /** Omit for a resource without sorting. */
+  sorts?: readonly string[];
   patchBody: Record<string, unknown>;
+  /** Default `true`. `false`: the list has no `limit`/`total`. */
+  paginated?: boolean;
+  /** Default `true`. `false`: there is no `GET /:id`. */
+  getById?: boolean;
 }): Promise<void> {
-  const { server, actor, workspaceId, resource, id, searchText, notFound, sorts, patchBody } = opts;
+  const { server, actor, workspaceId, resource, id, searchText, notFound, sorts = [], patchBody, paginated = true, getById = true } = opts;
   const call = (method: 'get' | 'patch' | 'delete', path: string): request.Test =>
     workspaceRequest(server, actor, method, workspaceId, `${resource}${path}`);
 
-  for (const [method, req] of [
-    ['GET', call('get', `/${id}`)],
+  const byId = [
+    ...(getById ? ([['GET', call('get', `/${id}`)]] as const) : []),
     ['PATCH', call('patch', `/${id}`).send(patchBody)],
     ['DELETE', call('delete', `/${id}`)],
-  ] as const) {
+  ] as const;
+  for (const [method, req] of byId) {
     const res = await req;
     expect(res.status, `${method} /${id} of a deleted record`).toBe(404);
     expect(res.body, `${method} /${id} of a deleted record`).toMatchObject({ statusCode: 404, message: notFound });
   }
 
+  const limit = paginated ? 'limit=100&' : '';
+  const q = searchText === undefined ? undefined : `q=${encodeURIComponent(searchText)}`;
+  const orders = ['asc', 'desc'];
   const queries = [
     '',
-    `?q=${encodeURIComponent(searchText)}`,
-    ...sorts.flatMap((sort) => ['asc', 'desc'].map((order) => `?limit=100&sort=${sort}&order=${order}`)),
-    ...sorts.flatMap((sort) => ['asc', 'desc'].map((order) => `?limit=100&sort=${sort}&order=${order}&q=${encodeURIComponent(searchText)}`)),
+    ...(q ? [`?${q}`] : []),
+    ...sorts.flatMap((sort) => orders.map((order) => `?${limit}sort=${sort}&order=${order}`)),
+    ...(q ? sorts.flatMap((sort) => orders.map((order) => `?${limit}sort=${sort}&order=${order}&${q}`)) : []),
   ];
   for (const query of queries) {
     const res = await call('get', query);
     expect(res.status, `list ${query}`).toBe(200);
-    const body = res.body as { items: { id: string }[]; total: number; limit: number };
+    const body = res.body as { items: { id: string }[]; total?: number; limit?: number };
     expect(
       body.items.map((i) => i.id),
       `list ${query}`,
     ).not.toContain(id);
     // total counts active rows only: with the whole result on one page it equals the item count
-    if (body.total <= body.limit) expect(body.total, `list ${query}`).toBe(body.items.length);
+    if (paginated && body.total! <= body.limit!) expect(body.total, `list ${query}`).toBe(body.items.length);
   }
 
-  const trash = await call('get', '?deleted=only&limit=100');
+  const trash = await call('get', `?deleted=only${paginated ? '&limit=100' : ''}`);
   expect(trash.status).toBe(200);
   expect((trash.body as { items: { id: string }[] }).items.map((i) => i.id)).toContain(id);
 }

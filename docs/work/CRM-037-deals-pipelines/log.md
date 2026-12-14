@@ -42,3 +42,18 @@
 **Ризики:** drift сліпий до ручних обмежень (I2 перевіряє); batch-транзакції на записах воронки (клас CRM-006, закриє CRM-027); raw SQL поза типізацією (U5 + I1/E3); щільність позицій тримають оператори (I1-інваріант після гонок).
 **NEEDS-INPUT:** немає.
 **Наступний крок:** @backend-developer — S0 (design §8 крок 1), далі @database-engineer (крок 2), потім @backend-developer (кроки 3–13).
+
+## [CRM-037] [@backend-developer] [DONE] — 2026-12-14 (крок S0)
+
+**Що зроблено (лише S0, design §8 крок 1; AC0.1–0.9):**
+- `test/support/prisma-schema-relations.ts` (новий): `parseSchema`/`loadSchemaModels`/`loadRelations` — парсер блоків `model X {…}` зі `schema.prisma` (relation = тип поля є іменем моделі; `fields` для визначення `deletedAt`), кеш, `modelOfDelegate`.
+- `test/support/prisma-fake.ts`: `expectScopedCalls(calls, ws, label, { allowRelations? })`. Збережені перевірки CRM-036, плюс рекурсивний обхід: `select`/`include` (будь-яка глибина, `_count.select`) — relation проходить лише як to-many із власним scoped `where`; `where` (AND/OR/NOT будь-якої глибини, `is/isNot/some/none/every`, прямий об'єкт) — вкладений фільтр мусить мати `workspaceId === ws` і (модель із `deletedAt`) `deletedAt` null/`{not:null}`; `data` — будь-який вкладений запис relation (connect/create/…/set/disconnect) = провал. Повідомлення: `<label>: prisma.<model>.<method>: relation "<field>" in <where|select|include|data> is not scoped`. `allowRelations: { 'contact.company': '<обґрунтування>' }` — порожнє обґрунтування або не-relation ключ валить сам хелпер; дозвіл діє лише на це поле (вкладені relation усередині все одно перевіряються). Делегат, якого немає в схемі, — провал. JSDoc `recordingDelegate` — nit 4.
+- `test/support/soft-delete.ts`: `expectDeletedInvisible` — `searchText?`, `sorts?`, `paginated?` (default true; false: без `limit`/`total`), `getById?` (default true; false: без GET `/:id`). Поведінка для companies/contacts незмінна.
+- Nits: 5 (`contacts.service.spec.ts`: без зайвого `updateManyAndReturn` для list; `create with companyId` повертає рядок із `companyId`), 6 (`companies-isolation.e2e-spec.ts` → `snapshotContacts`), 7 (`contacts.controller.ts`: клас — «Workspace … or contact not found», «company not found» лише на POST і PATCH; OpenAPI перевірено через `/docs-json`), 9 (`source-hygiene.spec.ts` сканує ще `prisma/migrations/**/*.sql` і `prisma/schema.prisma`).
+- Самоперевірка в `prisma-fake.spec.ts` (+парсер): ~29 ловців (include/select to-one, depth 2, `_count`, some/none/every/is/isNot/direct, OR/NOT/AND depth 3, connect/create/connectOrCreate/disconnect/set у data, чужий workspace, відсутній deletedAt) і 11 пропусків; `allowRelations`, count/aggregate/groupBy/updateMany(AndReturn), `$queryRaw`/`$executeRaw` без allow.
+- Наявні сервіс-спеки companies/contacts/workspaces проходять сторож без `allowRelations` і без послаблень (продакшн-код не змінювався, крім Swagger-декораторів).
+
+**Перевірки (з кореня):** `build` OK; `typecheck` OK; `lint` OK (0 помилок); `test` — 34 файли, **904** тести (було 856); `test:e2e` — 30 файлів, **615** passed + 1 todo.
+**Ризики/примітки:** парсер — regex по `schema.prisma` (не підтримує багаторядкові поля й `type`-блоки; у схемі проєкту їх немає). Сторож НЕ перевіряє `orderBy` по relation. Для `Workspace.*` relation потрібен `allowRelations` (у `Workspace` немає `workspaceId`). Нових залежностей немає; гілку не перемикав, не комітив, БД/`generated`/`dist` не чіпав.
+**NEEDS-INPUT:** немає.
+**Наступний крок:** @database-engineer (design §8 крок 2: схема й міграція пайплайнів/стадій). Коміт S0 (`test(api): … [CRM-037] S0`) робить оркестратор.
