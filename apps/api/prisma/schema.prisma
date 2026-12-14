@@ -23,6 +23,14 @@ enum MembershipRole {
   @@map("membership_role")
 }
 
+enum StageType {
+  open
+  won
+  lost
+
+  @@map("stage_type")
+}
+
 model User {
   id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   // citext: unique case-insensitively at the database level (BR3); store normalizeEmail() output (BR2).
@@ -46,6 +54,8 @@ model Workspace {
   memberships Membership[]
   companies   Company[]
   contacts    Contact[]
+  pipelines   Pipeline[]
+  stages      Stage[]
 
   @@map("workspaces")
 }
@@ -161,4 +171,63 @@ model Contact {
   @@index([workspaceId, email, id])
   @@index([workspaceId, companyId])
   @@map("contacts")
+}
+
+// Tenant table, soft-deletable (ADR 0006, ADR 0007, ADR 0009): every query filters by workspaceId and deletedAt (scoped()).
+// name is CITEXT COLLATE "und-x-icu" in the database (collation added by hand in the migration; Prisma neither
+// generates nor sees it): case-insensitive and locale-independent. Do not drop it in a later migration.
+// Name is unique among ACTIVE pipelines of a workspace only: partial unique index (partialIndexes preview) with an
+// explicit name, because the service maps the unique violation to 409 by that index name. Prisma also generates a
+// `workspaceId_name` unique input WITHOUT the deleted_at predicate: never use it (findUnique / upsert / connect are
+// banned for pipelines).
+model Pipeline {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String    @db.Citext
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // NULL = active.
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  stages      Stage[]
+
+  // Target of the composite foreign key stages(workspace_id, pipeline_id) (ADR 0007).
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, name], where: { deletedAt: null }, map: "pipelines_workspace_id_name_active_key")
+  // List order: createdAt asc, id asc; workspace_id leads, deleted_at is a filter (ADR 0006).
+  @@index([workspaceId, createdAt, id])
+  @@map("pipelines")
+}
+
+// Ordered child collection of a pipeline (ADR 0008). Tenant table, soft-deletable (ADR 0006, ADR 0007).
+// Constraints Prisma cannot express, added by hand in the migration (drift does not see them; schema.int-spec
+// checks them): name is COLLATE "und-x-icu"; the position unique is a DEFERRABLE INITIALLY IMMEDIATE constraint, not
+// a plain unique index (reorder and shift rewrite positions in one statement); stages_position_check:
+// (deleted_at IS NULL) = (position IS NOT NULL) AND position >= 0. Do not drop any of them in a later migration.
+// position is NULL for a deleted stage (NULLs are distinct in the unique constraint).
+// Prisma generates `workspaceId_pipelineId_position` / `workspaceId_pipelineId_name` unique inputs: never use them
+// (the name one ignores deleted_at; the position one cannot swap positions).
+// pipeline: composite FK (workspace_id, pipeline_id) -> pipelines(workspace_id, id), ON DELETE NO ACTION (ADR 0007):
+// a stage can never point at a pipeline of another workspace. workspaceId is shared with the workspace relation.
+model Stage {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pipelineId  String    @map("pipeline_id") @db.Uuid
+  pipeline    Pipeline  @relation(fields: [workspaceId, pipelineId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  name        String    @db.Citext
+  type        StageType @default(open)
+  // NULL only for a deleted stage (stages_position_check).
+  position    Int?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // NULL = active.
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  // Target of the future composite foreign key deals(workspace_id, stage_id) (CRM-040).
+  @@unique([workspaceId, id])
+  // DEFERRABLE INITIALLY IMMEDIATE in the migration; it also serves "stages of a pipeline by position".
+  @@unique([workspaceId, pipelineId, position], map: "stages_workspace_id_pipeline_id_position_key")
+  @@unique([workspaceId, pipelineId, name], where: { deletedAt: null }, map: "stages_workspace_id_pipeline_id_name_active_key")
+  @@map("stages")
 }

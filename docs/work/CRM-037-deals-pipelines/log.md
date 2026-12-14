@@ -57,3 +57,22 @@
 **Ризики/примітки:** парсер — regex по `schema.prisma` (не підтримує багаторядкові поля й `type`-блоки; у схемі проєкту їх немає). Сторож НЕ перевіряє `orderBy` по relation. Для `Workspace.*` relation потрібен `allowRelations` (у `Workspace` немає `workspaceId`). Нових залежностей немає; гілку не перемикав, не комітив, БД/`generated`/`dist` не чіпав.
 **NEEDS-INPUT:** немає.
 **Наступний крок:** @database-engineer (design §8 крок 2: схема й міграція пайплайнів/стадій). Коміт S0 (`test(api): … [CRM-037] S0`) робить оркестратор.
+
+## [CRM-037] [@database-engineer] [DONE] — 2026-12-14
+
+**Зроблено (крок 2 плану, design §3, §8):**
+- `apps/api/prisma/schema.prisma`: `enum StageType`, моделі `Pipeline`, `Stage` (citext для назв, часткові unique назв серед активних, `@@unique([workspaceId, id])` на обох, складений FK `stages -> pipelines` NoAction, `position Int?`), зворотні поля `Workspace.pipelines/stages`, коментарі про ручні обмеження і заборону generated unique inputs.
+- Міграція `apps/api/prisma/migrations/20261214103000_add_pipelines_and_stages/migration.sql` (SQL з `prisma migrate diff --script`, ручні правки): `COLLATE "und-x-icu"` на обох `name`; звичайний unique-індекс позицій замінено на `CONSTRAINT stages_workspace_id_pipeline_id_position_key UNIQUE (...) DEFERRABLE INITIALLY IMMEDIATE`; `stages_position_check`; ідемпотентний backfill «Sales» між маркерами `crm:backfill-default-pipeline:begin/end` (лише воркспейси без жодного рядка в `pipelines`). Жодних DROP, без `deals`.
+- Застосовано до dev (`db:migrate`) і test (`db:test:migrate`), клієнт перегенеровано.
+- `test/support/db.ts`: `stages, pipelines` у TRUNCATE.
+- `schema.int-spec.ts` (I2, 15 тестів): колація/citext, DEFERRABLE (`condeferrable`/`condeferred`), CHECK (обидва напрямки, delete/restore), часткові індекси, 23505 `Sales/sales`, `Продажі/ПРОДАЖІ`, видалена назва вільна, позиції (дубль, від'ємна, NULL у видалених), розворот і зсув одним `UPDATE`, дубль після оператора, 23503 крос-воркспейс, NO ACTION і cascade воркспейсу, enum, resetDatabase.
+- `migrations.int-spec.ts` (I3): таблиці/FK оновлено; backfill-блок витягується з `migration.sql` і виконується двічі (3 воркспейси, один без членів, знімок компаній, ідемпотентність), не воскрешає видалений «Sales», пропускає воркспейс з іншим пайплайном, `deals` немає.
+
+**Перевірки (з кореня):** build, typecheck, lint — OK; test 904 OK; test:e2e 634 passed + 1 todo (було 615, +19); `db:drift` — No difference detected.
+
+**Відхилення / ризики:**
+- Seed не змінювався: за design §4.4 і §8 крок 3 це `insertDefaultPipelines` у `default-pipeline.ts` (backend). До цього seed-воркспейси в dev-БД без пайплайна (backfill їх покрив лише якщо існували на момент міграції).
+- Перевірка в образі `postgres:17-alpine` не виконувалась (лише локальний PG 16.15); CI підтвердить. Перевірка `U6` (рівність VALUES у migration.sql з `DEFAULT_PIPELINE`) — на backend (крок 3); маркери готові.
+- Для backfill-тесту int-spec виконує блок через `$executeRawUnsafe` (один оператор, без параметрів).
+
+**Наступний крок:** @backend-developer, крок 3 (`default-pipeline.ts`, `WorkspacesService.create`, `AuthService.register`, seed).
