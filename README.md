@@ -207,6 +207,15 @@ Sign-in uses two `HttpOnly` cookies (ADR 0003), set by `POST /v1/auth/register`,
 - `GET|POST /v1/workspaces` (my workspaces, create; at most `MAX_OWNED_WORKSPACES` owned, default 20, then `409`) and
   `GET|PATCH /v1/workspaces/:workspaceId` (view, rename by admin or owner). Every workspace-scoped resource lives under
   `/v1/workspaces/:workspaceId/...` (ADR 0004); a non-member, an unknown or a malformed workspace id all answer `404`.
+- Members (CRM-032): `GET /v1/workspaces/:workspaceId/members` (any member; `?limit=1..100` default 20, `?offset=0..1000000`,
+  response `{ items: [{ userId, email, role, joinedAt }], total, limit, offset }`, ADR 0005; a bad `limit`/`offset` is `400`),
+  `PATCH .../members/:userId` with `{ "role": "owner|admin|member" }` (owner only; `200` with the member) and
+  `DELETE .../members/:userId` (`204`; an owner removes anyone, an admin only a `member`). `:userId` is a user uuid or `me`:
+  `DELETE .../members/me` leaves the workspace (any role); `PATCH .../members/me` demotes oneself. An unknown, foreign or
+  malformed `:userId` is `404 Member not found`; insufficient role is `403`. `409 A workspace must have at least one owner`
+  when the last owner would be demoted, removed or leave; `409 The user already owns the maximum number of workspaces (N)`
+  when promoting to owner past `MAX_OWNED_WORKSPACES`. A removed member's sessions stay valid (they are per user); their
+  next request to that workspace is `404 Workspace not found`. Adding members arrives with invitations (CRM-033).
 - **Text fields are plain text.** The API stores and returns names verbatim (it only rejects control and invisible/format
   characters such as bidi marks and zero-width space; ZWJ/ZWNJ stay allowed for emoji and Persian), so a client must escape them on output (no `innerHTML` / `v-html` /
   `dangerouslySetInnerHTML`), and any CSV export must escape cells that start with `=`, `+`, `-` or `@` (formula injection).

@@ -8,6 +8,8 @@ This file is the progress record for the step-by-step backend work. Update it af
 
 **Milestone 5 — Implement authentication: implementation done (CRM-005 and CRM-023), in review; only password reset (CRM-024, P1) is left and it is not part of the exit check.** Register, login, and `GET /v1/auth/me` are implemented with cookie-based sessions (ADR 0003, option A) and merged (CRM-005, PR #6). CRM-023 adds refresh-token rotation with reuse detection, logout, session revocation (checked by the guard on every request), a limit of 10 active sessions per user, and rate limiting on the auth routes; it closes the milestone's exit check. The Milestone 4 exit check (an HTTP operation that writes and reads data) is met by `POST /v1/auth/register` together with `GET /v1/auth/me`. Redis, email, and object storage are not used by the API yet.
 
+**Milestone 6 — Workspace isolation and roles: implemented with CRM-006 (workspaces, membership guard, isolation tests) and CRM-032 (member management); CRM-032 is in QA and review.** CRM-032 adds `GET /v1/workspaces/:workspaceId/members` (paginated, [ADR 0005](./docs/adr/0005-list-pagination-offset-envelope.md)), `PATCH .../members/:userId` (owner changes a role) and `DELETE .../members/:userId` (`me` = leave). The invariant "a workspace always has at least one owner" and `MAX_OWNED_WORKSPACES` on promotion hold under races (advisory locks plus one CTE statement in a batch transaction, no migration).
+
 ## Completed
 
 - Inspected the starter repository and created an English backend-first roadmap.
@@ -40,6 +42,8 @@ This file is the progress record for the step-by-step backend work. Update it af
   - Environment validation: `JWT_ACCESS_TTL` and `JWT_REFRESH_TTL` are bounded durations (default `15m` and `30d`); the access TTL must be shorter than the refresh TTL, and the two secrets must differ.
   - Swagger documents the three endpoints and the `access_token` cookie security scheme; register and login also document 413, and register documents 500.
   - Prisma client uses `errorFormat: 'minimal'` and `idle_in_transaction_session_timeout` of 20 seconds.
+
+- Added workspace member management (CRM-032, Milestone 6): list members (any member, `limit`/`offset`, envelope `{ items, total, limit, offset }`), change a role (owner only, incl. promotion to owner under the owned-workspaces lock and self-demotion), remove a member (owner: anyone; admin: members only) and leave (`DELETE .../members/me`). A malformed, unknown or foreign `:userId` answers one `404 Member not found` (`UuidOrNotFoundPipe`); the last owner cannot be demoted, removed or leave (`409`). Integration tests cover the full role matrix and the races; e2e tests cover AC1-AC5 and T1-T10.
 
 ## Verification
 

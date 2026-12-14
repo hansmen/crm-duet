@@ -11,7 +11,7 @@ description: Проєктування REST-контракту CRM API — енд
 - Воркспейс-скоупні ресурси — `/v1/workspaces/:workspaceId/<res>` (ADR 0004); список воркспейсів і створення — `GET|POST /v1/workspaces`. Усі відповіді мають `Cache-Control: no-store` (задано в `setupApp`).
 - Статуси: 200 GET/PATCH, 201 POST (+ тіло), 204 DELETE, 400 валідація, 401, 403, 404 (включно з чужим воркспейсом), 409 конфлікт.
 - Помилка завжди у форматі `AllExceptionsFilter`: `{ statusCode, error, message, path, timestamp }`.
-- Список: конверт `{ items: T[] }` (+ `total`, `limit`, `offset`, коли є пагінація) або cursor-варіант — однаково для всіх ресурсів.
+- Список: конверт `{ items: T[] }` (+ `total`, `limit`, `offset`, коли є пагінація) або cursor-варіант — однаково для всіх ресурсів. Пагінація — limit/offset за [ADR 0005](../../../docs/adr/0005-list-pagination-offset-envelope.md): `PaginationQuery` (`src/common/pagination.ts`, `limit` 1..100 за замовчуванням 20, `offset` 0..1 000 000), тип `Page<T>`, стабільне сортування з унікальною колонкою в кінці; приклад — `GET /v1/workspaces/:workspaceId/members`.
 - Текстові поля (назви воркспейсів, контактів тощо) — **plain text**: API зберігає й віддає їх дослівно (відсікаються лише керуючі та невидимі format-символи Unicode Cf, напр. bidi і zero-width space; ZWJ/ZWNJ дозволені для емодзі й перської), клієнт зобов'язаний екранувати при виводі (без `innerHTML`/`v-html`/`dangerouslySetInnerHTML`); CSV-експорт мусить екранувати комірки, що починаються з `=`, `+`, `-`, `@` (formula injection).
 - Дати — ISO 8601 UTC; ID — UUID; без внутрішніх полів (`passwordHash`, `deletedAt`) у відповідях.
 

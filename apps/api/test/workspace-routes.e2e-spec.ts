@@ -64,8 +64,16 @@ describe('workspace routes watchdog (AC5.5, ADR 0004 point 6)', () => {
 
   it('AC5.5 the watchdog sees the workspace routes (from the router) and is not empty', () => {
     const routes = routeNames(app);
-    expect(routes.length).toBeGreaterThanOrEqual(2);
-    expect(routes).toEqual(expect.arrayContaining(['GET /v1/workspaces/:workspaceId', 'PATCH /v1/workspaces/:workspaceId']));
+    expect(routes.length).toBeGreaterThanOrEqual(5);
+    expect(routes).toEqual(
+      expect.arrayContaining([
+        'GET /v1/workspaces/:workspaceId',
+        'PATCH /v1/workspaces/:workspaceId',
+        'GET /v1/workspaces/:workspaceId/members', // CRM-032, AC5.2
+        'PATCH /v1/workspaces/:workspaceId/members/:userId',
+        'DELETE /v1/workspaces/:workspaceId/members/:userId',
+      ]),
+    );
     expect(routes).not.toContain('GET /v1/workspaces'); // the user-level list route is not workspace-scoped
   });
 

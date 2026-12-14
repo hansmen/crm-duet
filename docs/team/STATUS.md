@@ -183,3 +183,19 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-13 20:30 | [CRM-006] [@security-reviewer] [APPROVED] Re-review 697f18d: #1 #2 #3 #6 #7 закрито, #4/#5 у backlog (CRM-035, CRM-032/034); 2 nit (решта Cf-символів, префікс /v1 у сторожі); unit 364, e2e 256, audit чистий → next: @orchestrator
 2026-12-13 20:32 | [CRM-006] [@backend-developer] [DONE] Виправлено регресію R1/N1: заборона Unicode Cf крім ZWJ/ZWNJ (емодзі-послідовності, перська), коментар max(400); build/typecheck/lint/test(372)/test:e2e(257) зелені → next: @orchestrator
 2026-12-13 20:32 | [CRM-006] [@orchestrator] [DONE] Правку R1/N1 (Cf крім ZWJ/ZWNJ) перевірено вручну; handoff.md → next: CI + merge PR #8
+2026-12-13 20:34 | [CRM-006] [@orchestrator] [MERGED] PR #8 → main a3ea63a; CI green; QA PASS; security + code review APPROVED
+2026-12-13 20:34 | [CRM-032] [@orchestrator] [IN-PROGRESS] size: M (+security: ролі/доступ) — architect (design з Brief/AC) → backend → QA ∥ security ∥ code review
+2026-12-13 20:34 | [CRM-032] [@solution-architect] [IN-PROGRESS] Дизайн керування членами воркспейсу (design.md з Brief/AC) → next: —
+2026-12-13 20:41 | [CRM-032] [@solution-architect] [DONE] design.md (Brief+AC, контракт members, матриця прав, інваріант ≥1 owner через advisory lock + CTE, lock ліміту owned при підвищенні; спайки S1–S5) + ADR 0005 пагінація; міграції немає; Q1–Q3 не блокують → next: @backend-developer
+2026-12-13 20:41 | [CRM-032] [@backend-developer] [IN-PROGRESS] Реалізація design.md §8 (members: list/PATCH/DELETE, locks, CTE) → next: —
+2026-12-13 20:52 | [CRM-032] [@backend-developer] [DONE] Реалізовано members (list/PATCH/DELETE/me, locks+CTE, UuidOrNotFoundPipe, пагінація ADR 0005); AC1.1–AC5.3 і T1–T10 покрито тестами; build/typecheck/lint/test/test:e2e/db:drift зелені → next: @qa-engineer
+2026-12-13 20:53 | [CRM-032] [@security-reviewer] [IN-PROGRESS] Security review PR #9 (members: list/PATCH role/DELETE, advisory locks + CTE)
+2026-12-13 20:53 | [CRM-032] [@code-reviewer] [IN-PROGRESS] Code review PR #9 (члени воркспейсу)
+2026-12-13 20:56 | [CRM-032] [@security-reviewer] [APPROVED] Security review PR #9: ескалація/TOCTOU/гонки/ліміт owned/IDOR/enumeration/SQL/пагінація — blocker/major/minor немає, 5 nit; audit --prod чистий; рев'ю опубліковано → next: @orchestrator
+2026-12-13 20:57 | [CRM-032] [@code-reviewer] [APPROVED] Code review PR #9: 0 blocker / 0 major / 7 minor / 7 nit (code-review.md; рев'ю опубліковано в PR) → next: @orchestrator
+2026-12-14 01:47 | [CRM-032] [@qa-engineer] [IN-PROGRESS] QA PR #9: матриця AC, 5 перевірок + db:drift, evidence → next: —
+2026-12-14 01:47 | [CRM-032] [@qa-engineer] [APPROVED] AC1.1–AC5.3 і T1–T10 покрито; build/typecheck/lint/test(448)/test:e2e(389, 3 прогони)/db:drift зелені; гонки стабільні (8×int); evidence у гілці evidence/CRM-032; дефектів немає (3 minor-прогалини) → next: @security-reviewer ∥ @code-reviewer
+2026-12-14 01:50 | [CRM-032] [@backend-developer] [DONE] Раунд виправлень M1–M7 + N1–N4,N7 за code-review (verdict-CTE, pageOf, тести M2/M7, cleanup); 6/6 перевірок зелені, не комічено → next: @orchestrator
+2026-12-14 01:52 | [CRM-032] [@code-reviewer] [APPROVED] Re-review PR #9 (63bb9c1..ecd6581): M1–M7 і N1–N4, N7 закрито; 3 нові nit; typecheck/lint/test(436)/build зелені, test:e2e — за security → next: @orchestrator
+2026-12-14 01:52 | [CRM-032] [@security-reviewer] [APPROVED] Re-review ecd6581 (єдиний SQL-вердикт): матриця прав, caller під lock-ом, порядок lock-ів, інваріант ≥1 owner і ліміт owned не послаблені; test 436 + test:e2e 390 зелені; новий nit #6 → next: @orchestrator
+2026-12-14 01:53 | [CRM-032] [@orchestrator] [DONE] Усі гейти пройдено (QA PASS, security + code re-review APPROVED); handoff.md → next: CI + merge PR #9

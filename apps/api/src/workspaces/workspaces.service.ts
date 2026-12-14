@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ADVISORY_LOCK_NS } from '../common/advisory-locks.js';
+import { ownedWorkspacesLock } from '../common/advisory-locks.js';
 import type { Env } from '../config/env.schema.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -46,8 +46,7 @@ export class WorkspacesService {
     const limit = this.config.get('MAX_OWNED_WORKSPACES', { infer: true }); // read on every call (AC2.12)
     const [, rows] = await this.prisma.$transaction(
       [
-        this.prisma
-          .$executeRaw`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_NS.ownedWorkspaces}, hashtext(${userId}::text))`,
+        ownedWorkspacesLock(this.prisma, userId),
         this.prisma.$queryRaw<{ id: string; name: string; createdAt: Date }[]>`
           WITH ws AS (
             INSERT INTO workspaces (name)
