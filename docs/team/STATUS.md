@@ -196,3 +196,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 01:47 | [CRM-032] [@qa-engineer] [IN-PROGRESS] QA PR #9: матриця AC, 5 перевірок + db:drift, evidence → next: —
 2026-12-14 01:47 | [CRM-032] [@qa-engineer] [APPROVED] AC1.1–AC5.3 і T1–T10 покрито; build/typecheck/lint/test(448)/test:e2e(389, 3 прогони)/db:drift зелені; гонки стабільні (8×int); evidence у гілці evidence/CRM-032; дефектів немає (3 minor-прогалини) → next: @security-reviewer ∥ @code-reviewer
 2026-12-14 01:50 | [CRM-032] [@backend-developer] [DONE] Раунд виправлень M1–M7 + N1–N4,N7 за code-review (verdict-CTE, pageOf, тести M2/M7, cleanup); 6/6 перевірок зелені, не комічено → next: @orchestrator
+2026-12-14 01:52 | [CRM-032] [@code-reviewer] [APPROVED] Re-review PR #9 (63bb9c1..ecd6581): M1–M7 і N1–N4, N7 закрито; 3 нові nit; typecheck/lint/test(436)/build зелені, test:e2e — за security → next: @orchestrator

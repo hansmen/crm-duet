@@ -64,3 +64,45 @@ Blocker-ів і major-ів немає. 7 minor і 7 nit нижче не блок
 | `nest build` (`pnpm --filter @crm/api exec nest build`) | ✅ pass (`prisma generate` не запускав, щоб не переписувати generated-клієнт під час паралельного прогону QA) |
 | `pnpm test:e2e` | ⏭ not run — за вказівкою оркестратора (QA паралельно використовує `crm_test`); за log.md у розробника 389 тестів зелені |
 | grep `.only`/`.skip`/`console.log` у нових файлах | ✅ немає |
+
+---
+
+## Re-review — 2026-12-14 (diff `63bb9c1..ecd6581`)
+
+### Вердикт: **APPROVED**
+
+Усі M1–M7 закрито, з nit-ів закрито N1–N4 і N7; N5–N6 — документація, лишаються на злиття (tech-writer/оркестратор). Нових blocker/major/minor немає, є 3 нові nit.
+
+| # | Статус | Як закрито |
+| --- | --- | --- |
+| M1 | ✅ | Колонка `verdict` (CASE) у кожному CTE є і WHERE мутації (`d.v = 'ok'`), і відповіддю. Пріоритет причин (404 caller → 404 target → 403 → 409 last owner → 409 limit) задано лише в SQL. `member-rules.ts` тепер тільки мапить вердикт на виняток через вичерпний `switch` + `satisfies never`. `self` рахується в SQL (`::uuid = ::uuid`); рядкове порівняння в TS прибрано. Перевірив SQL: `(SELECT 1) LEFT JOIN caller LEFT JOIN target, owners[, owned]` завжди дає рівно один рядок, бо явні JOIN-и зв'язуються сильніше за кому. `del`, на який фінальний SELECT не посилається, PostgreSQL однаково виконує повністю. CTE `verdict` обчислюється один раз для `upd`/`del` і для SELECT. Вийшло чистіше за початковий варіант. |
+| M2 | ✅ | Новий int-блок: admin/member видаляє або (зі stale ctx) понижує єдиного owner-а → 403, рядки без змін. |
+| M3 | ✅ | `pageOf(item)` у `common/pagination.ts`, `MemberList = pageOf(MemberView)`. |
+| M4 | ✅ | `@ApiQuery` прибрано, описи перенесено в `.meta()` схеми. AC5.3 перевіряє `integer`/`minimum`/`maximum`/`default` і відсутність дубля `limit`. |
+| M5 | ✅ | `cleanup()` видаляє воркспейси без членств, створені від старту фікстури; JSDoc `addMember` уточнено. |
+| M6 | ✅ | У скілі `tenant-isolation` є `addMember` і `snapshotMemberships` з правилом «мутуй extra-користувача». |
+| M7 | ✅ | No-op `me → owner` прибрано зі спільної фікстури (у int-тесті він лишився). |
+| N1 | ✅ | `it.todo('T5 … CRM-033')` + коментар. |
+| N2 | ✅ | Константа `MEMBER_ID`. |
+| N3/N4 | ✅ | `results[results.length - 1]` з коментарем; замість `!` — явна перевірка рядка в `decideUpdate` (500 «ok without row»). |
+| N7 | ✅ | `resolveTarget()`. |
+
+Нові nit (не блокують):
+
+| # | Рівень | Файл:рядок | Коментар | Пропозиція |
+| --- | --- | --- | --- | --- |
+| N8 | nit | `src/workspaces/member-rules.ts:15` | JSDoc `RemoveFacts` згадує «the number of deleted rows», хоча SQL повертає лише `verdict`. | Виправити коментар. |
+| N9 | nit | `src/workspaces/members.service.ts:176-181` ↔ `:142-148` | Асиметрія на крайньому випадку: рядок видалили в обхід lock-а (майбутній каскад видалення користувача) між снапшотом і DELETE. Тоді `remove` поверне 204 (`verdict = ok`, `del` = 0 рядків), а `updateRole` — 500 («ok without row»). Сьогодні такого шляху немає. | За бажання повертати з DELETE `(SELECT count(*) FROM del)` і трактувати `ok` + 0 так само, як у `updateRole`, або задокументувати. Варто врахувати в тікеті видалення акаунта / CRM-034. |
+| N10 | nit | `design.md` §4.2 | Дизайн досі описує старі `decide*(facts)` з `canRemove` і drift-гілкою. | Tech-writer при закритті: замінити на «verdict у CTE → map» (посилання на M1). |
+
+Ще одне спостереження, не знахідка: прибирання «воркспейсів без членств від `startedAt`» глобальне за часом, тож теоретично зачепить порожні воркспейси іншого паралельного прогону на тій самій БД. Файли e2e йдуть послідовно (`fileParallelism: false`), а два паралельні прогони на одній `crm_test` конфліктують і без цього, тому прийнятно.
+
+### Перевірки (рев'юер, HEAD `ecd6581`)
+
+| Команда | Результат |
+| --- | --- |
+| `pnpm typecheck` | ✅ pass |
+| `pnpm lint` | ✅ pass (0 зауважень) |
+| `pnpm test` | ✅ 436 тестів, 24 файли (менше на 12: unit-матриця `canRemove`/drift видалена разом із дублюванням; правила тепер покриває int-матриця) |
+| `nest build` | ✅ pass |
+| `pnpm test:e2e` (включно з int-spec) | ⏭ not run — за вказівкою, його запускає @security-reviewer; зміни M1/M2/M4/M5/M7 перевіряються саме там |
