@@ -210,3 +210,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 02:08 | [CRM-007] [@database-engineer] [IN-PROGRESS] Крок 1: модель Company, міграція add_companies (ICU-колація, citext, 3 індекси), resetDatabase, I2 → next: @backend-developer
 2026-12-14 02:11 | [CRM-007] [@database-engineer] [DONE] Модель Company + міграція add_companies (ICU-колація name, citext industry, 3 індекси, FK cascade), resetDatabase, I2; db:drift порожній, 5/5 перевірок зелені → next: @backend-developer
 2026-12-14 02:12 | [CRM-007] [@backend-developer] [IN-PROGRESS] Кроки 2-10: common/text, escape-like, soft-delete, схеми, сервіс, контролер, тести (unit/int/e2e), README → next: @qa-engineer
+2026-12-14 02:20 | [CRM-007] [@backend-developer] [DONE] Кроки 2-10: companies (text/escape-like/soft-delete, схеми, сервіс, контролер, README, unit/e2e T1-T10/int-гонки); build/typecheck/lint/test/test:e2e/db:drift зелені → next: @qa-engineer

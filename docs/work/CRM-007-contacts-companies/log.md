@@ -100,3 +100,39 @@
 - Сид не змінювався (поза скоупом). Гілку не перемикав, не комітив.
 
 **Наступний крок:** @backend-developer — кроки 2–10 плану (common/text, escape-like, soft-delete, схеми, сервіс, контролер, тести).
+
+## [CRM-007] [@backend-developer] [DONE] — 2026-12-14 02:20
+
+**Що зроблено (кроки 2–10 плану; крок 11 — за @tech-writer після merge):**
+- `common/text.ts` (`plainText`, `queryText`, `CF_EXCEPT_JOINERS`) + U1; `WorkspaceName = plainText({ max: 100 })`, повідомлення без змін (U5 і e2e воркспейсів зелені без правок).
+- `common/escape-like.ts` + U2; `common/soft-delete.ts` (`scoped()`) + тест.
+- `companies.schemas.ts` + U3 (Create/Update/List/View, website через `isHttpUrl`).
+- `CompaniesService`: лише через `scoped()`; update/restore — `updateManyAndReturn`, delete — `updateMany`, 0 рядків → 404; `deleted=only` для member → 403 до запиту в БД; без транзакцій. U4: recording fake, сторож `scoped`/`deletedAt`, orderBy з хвостом `id` у тому ж напрямку, escapeLike, `data` лише з присутніх ключів.
+- `CompaniesController` (6 маршрутів, `@WorkspaceScoped`, `@MinRole('admin')` на delete/restore, `UuidOrNotFoundPipe`, `@Param` перед `@Body`, Swagger на всіх кодах), `CompaniesModule`, `AppModule`. Сторож маршрутів E3 бачить 6 маршрутів без змін.
+- Тести: E1 `companies.e2e-spec.ts` (54), E2 `companies-isolation.e2e-spec.ts` (T1–T10, ролі, multi, колишній член; T5 — `it.todo`), I1 `companies-concurrency.int-spec.ts` (гонки ×10/×5, 3 прогони поспіль стабільні), `test/support/soft-delete.ts` (`expectDeletedInvisible`), `snapshotCompanies` у `tenancy.ts`.
+- README: розділ «Companies».
+
+**Відхилення (мінімальні):**
+1. Формат 400 для порожнього PATCH: фільтр дає `"body: must contain at least one of: …"` (з двокрапкою, як усі поля), а не `body must…` з design §2.3; логіка не змінена, тести фіксують фактичний формат.
+2. `expectDeletedInvisible` отримав додатковий параметр `patchBody` (валідне тіло PATCH залежить від ресурсу) і перевіряє `total === items.length`, коли все влазить на одну сторінку.
+3. `updatedAt` у тестах — через `>` лише з паузою ≥ 5 мс, інакше `>=` (R5).
+4. Крок 11 (скіли `tenant-isolation`/`api-contract`) не виконано: за планом це @tech-writer після merge.
+
+**Перевірки (з кореня):**
+| Команда | Результат |
+| --- | --- |
+| `pnpm build` | ✅ |
+| `pnpm typecheck` | ✅ |
+| `pnpm lint` | ✅ без зауважень |
+| `pnpm test` | ✅ 645 passed (29 файлів) |
+| `pnpm test:e2e` | ✅ 472 passed, 2 todo (25 файлів, включно з int-spec) |
+| `pnpm db:drift` | ✅ No difference detected |
+
+**Артефакти:** `apps/api/src/common/{text,escape-like,soft-delete}.ts(+spec)`, `apps/api/src/companies/*`, `apps/api/src/workspaces/workspaces.schemas.ts`, `apps/api/src/app.module.ts`, `apps/api/test/{companies,companies-isolation}.e2e-spec.ts`, `apps/api/test/integration/companies-concurrency.int-spec.ts`, `apps/api/test/support/{soft-delete,tenancy}.ts`, `README.md`.
+
+**Відкриті питання / ризики:**
+- R2: `und-x-icu` у `postgres:17-alpine` (CI) не перевірено локально — підтвердить лише CI (I2).
+- Аудит-grep `prisma.company.` без `scoped`: єдиний виняток — `create` (`workspaceId` у `data`).
+- Гілку не перемикав, не комітив, не пушив.
+
+**Наступний крок:** @qa-engineer — перевірити AC → тести (особливо AC3.10/R7 за уточненням design), exploratory; далі security-reviewer + code-reviewer; @tech-writer — крок 11 після merge.

@@ -220,6 +220,29 @@ Sign-in uses two `HttpOnly` cookies (ADR 0003), set by `POST /v1/auth/register`,
   characters such as bidi marks and zero-width space; ZWJ/ZWNJ stay allowed for emoji and Persian), so a client must escape them on output (no `innerHTML` / `v-html` /
   `dangerouslySetInnerHTML`), and any CSV export must escape cells that start with `=`, `+`, `-` or `@` (formula injection).
 
+## Companies
+
+Companies (CRM-007) live under `/v1/workspaces/:workspaceId/companies` (ADR 0004); every route needs workspace membership.
+
+| Route | Role | Notes |
+| --- | --- | --- |
+| `GET /companies` | member (`?deleted=only` admin+) | `?q=` case-insensitive substring of the name (`%`, `_`, `\` are literal), `?industry=` exact and case-insensitive, `?sort=name\|createdAt\|updatedAt` (default `createdAt`), `?order=asc\|desc` (default `desc`), `?limit=1..100` (20), `?offset=0..1000000`; response `{ items, total, limit, offset }` (ADR 0005) |
+| `POST /companies` | member | body `{ name, website?, industry?, phone?, notes? }`; `201` with the company |
+| `GET /companies/:companyId` | member | `200`; a deleted company is `404` |
+| `PATCH /companies/:companyId` | member | partial update; an absent key keeps the value, `null` clears an optional field, at least one field is required |
+| `DELETE /companies/:companyId` | admin+ | soft delete, `204` |
+| `POST /companies/:companyId/restore` | admin+ | `200` with the company; the request body is ignored |
+
+- A company has `id`, `name` (1..200 code points, not unique), `website` (http/https URL, at most 2048), `industry`
+  (free text, at most 100), `phone` (at most 50, any format), `notes` (at most 5000, line breaks allowed), `createdAt`,
+  `updatedAt` and `deletedAt` (`null` for an active company). All text is plain text (see Workspaces).
+- **Soft delete (ADR 0006):** `DELETE` sets `deletedAt`; the row is never removed. A deleted company is invisible on every
+  normal route (`404 Company not found` for get/update/delete, absent from lists and totals). The trash is
+  `GET /companies?deleted=only` (admin or owner; a member gets `403`), and `restore` brings a company back with all its
+  fields. Deleting a deleted company and restoring an active one are `404`, the same as an unknown, foreign or malformed id.
+- An invalid UUID in `:companyId` is `404 Company not found` (never `400`). For a UUID-shaped id an invalid PATCH body is
+  `400` before the existence check (design CRM-007, R7).
+
 ## Development checks
 
 Run all five checks at once with `pnpm check` (the database must be reachable and `TEST_DATABASE_URL` set) (or `scripts\check.cmd` on Windows), or individually from the repository root.

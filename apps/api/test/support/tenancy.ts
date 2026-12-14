@@ -124,6 +124,11 @@ export async function snapshotMemberships(prisma: PrismaService, workspaceId: st
   return prisma.membership.findMany({ where: { workspaceId }, orderBy: { id: 'asc' } });
 }
 
+/** All companies of a workspace, deleted ones included (all columns, `updated_at` too, ordered) for "did not change" checks. */
+export async function snapshotCompanies(prisma: PrismaService, workspaceId: string): Promise<unknown> {
+  return prisma.company.findMany({ where: { workspaceId }, orderBy: { id: 'asc' } });
+}
+
 /** `/v1/workspaces/${workspaceId}${path}` with the actor's cookies (no cookie for `null` = anonymous). */
 export function workspaceRequest(
   server: App,
