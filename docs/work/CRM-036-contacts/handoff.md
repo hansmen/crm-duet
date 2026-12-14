@@ -1,6 +1,6 @@
 # CRM-036 — Handoff
 
-[CRM-036] [@orchestrator] [MERGED] — PR #12 (milestone 7, slice 2 of 5: contacts)
+[CRM-036] [@orchestrator] [MERGED] — PR #12, merge commit 1095007 (milestone 7, slice 2 of 5: contacts)
 
 ## Що зроблено
 - S0 (борг CRM-007): спільний `test/support/prisma-fake.ts` (`recordingDelegate`, `guardedPrisma` — Proxy по всіх делегатах, `expectScopedCalls`) із самоперевіркою; `test/unit/source-hygiene.spec.ts` ловить буквальні невидимі символи в `.ts`; 5 файлів переведено на `\uXXXX`.

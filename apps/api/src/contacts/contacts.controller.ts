@@ -30,6 +30,8 @@ import { ContactsService } from './contacts.service.js';
 const CONTACT_ID = new UuidOrNotFoundPipe('Contact not found');
 const CONTACT_ID_DOC = { name: 'contactId', format: 'uuid', description: 'Contact id (a malformed id is a 404)' };
 const CSRF = 'cross-origin request rejected (CSRF protection)';
+const COMPANY_NOT_FOUND = 'Workspace not found (not a member), or company not found (not an active company of the workspace)';
+const COMPANY_OR_CONTACT_NOT_FOUND = 'Workspace not found (not a member), contact not found, or company not found (not an active company of the workspace)';
 const EMAIL_CONFLICT = 'Another active contact of the workspace has this email';
 
 /**
@@ -41,7 +43,7 @@ const EMAIL_CONFLICT = 'Another active contact of the workspace has this email';
 @Controller('workspaces/:workspaceId/contacts')
 @WorkspaceScoped()
 @ApiUnauthorizedResponse({ description: 'Not authenticated' })
-@ApiNotFoundResponse({ description: 'Workspace not found (not a member), contact not found, or company not found' })
+@ApiNotFoundResponse({ description: 'Workspace not found (not a member), or contact not found' })
 export class ContactsController {
   constructor(private readonly contacts: ContactsService) {}
 
@@ -62,6 +64,7 @@ export class ContactsController {
   @ApiCreatedResponse({ standardSchema: ContactView })
   @ApiBadRequestResponse({ description: 'Invalid body' })
   @ApiForbiddenResponse({ description: CSRF })
+  @ApiNotFoundResponse({ description: COMPANY_NOT_FOUND })
   @ApiConflictResponse({ description: EMAIL_CONFLICT })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
   create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateContactBody }) body: CreateContactBody) {
@@ -82,6 +85,7 @@ export class ContactsController {
   @ApiOkResponse({ standardSchema: ContactView })
   @ApiBadRequestResponse({ description: 'Invalid body, or no updatable field' })
   @ApiForbiddenResponse({ description: CSRF })
+  @ApiNotFoundResponse({ description: COMPANY_OR_CONTACT_NOT_FOUND })
   @ApiConflictResponse({ description: EMAIL_CONFLICT })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
   update(

@@ -16,7 +16,7 @@ model: sonnet
 3. Структура модуля: `src/<feature>/{<feature>.module.ts, .controller.ts, .service.ts, .schemas.ts, *.spec.ts}`; e2e — у `test/<feature>.e2e-spec.ts`.
 4. Валідація — Zod-схеми через `@Body({ schema })` тощо; типи відповіді виводяться зі схем; для Swagger додаються описи.
 5. Кожен запит до бізнес-таблиці фільтрується за `workspaceId` з автентифікованого контексту.
-6. Після кожного логічного кроку: `pnpm typecheck && pnpm lint && pnpm test`. Перед handoff — повний набір із п'яти перевірок.
+6. Після кожного логічного кроку — лише тести зачепленого модуля (`vitest run <шлях>`). Перед handoff — повний набір із п'яти перевірок.
 
 ## Правила
 - ESM: імпорти з `.js`; `vi.fn()`; без `__dirname`.

@@ -1,5 +1,6 @@
 // S3: deterministic, idempotent seed, plus data-level workspace isolation (AC1.23).
 import { Prisma } from '../../src/generated/prisma/client.js';
+import { DEFAULT_PIPELINE } from '../../src/pipelines/default-pipeline.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
 import {
   runSeed,
@@ -117,6 +118,30 @@ describe('seed (S3)', () => {
     expect((err as Prisma.PrismaClientKnownRequestError).code).toBe('P2002');
     expect(await counts()).toEqual({ workspaces: 0, users: 1, memberships: 0 });
     expect((await prisma.user.findFirstOrThrow()).id).toBe(foreign.id);
+  });
+
+  it('AC10.11 the seed workspaces each get one "Sales" with the six default stages; a repeated run changes nothing', async () => {
+    const sales = async () =>
+      (await prisma.stage.findMany({ where: { deletedAt: null }, orderBy: [{ workspaceId: 'asc' }, { position: 'asc' }], include: { pipeline: true } })).map(
+        (s) => [s.workspaceId, s.pipeline.name, s.name, s.type, s.position],
+      );
+    await runSeed(prisma);
+    const first = await sales();
+    expect(first).toHaveLength(12);
+    for (const { id } of SEED_WORKSPACES) {
+      expect(await prisma.pipeline.findMany({ where: { workspaceId: id }, select: { name: true } })).toEqual([{ name: 'Sales' }]);
+      expect(first.filter((r) => r[0] === id).map((r) => [r[2], r[3], r[4]])).toEqual(
+        DEFAULT_PIPELINE.stages.map((st, position) => [st.name, st.type, position]),
+      );
+    }
+    await runSeed(prisma);
+    await runSeed(prisma);
+    expect(await sales()).toEqual(first);
+    // a deleted default is not resurrected
+    await prisma.pipeline.updateMany({ where: { workspaceId: WS_ACME }, data: { deletedAt: new Date() } });
+    await runSeed(prisma);
+    expect(await prisma.pipeline.count({ where: { workspaceId: WS_ACME, deletedAt: null } })).toBe(0);
+    expect(await prisma.pipeline.count({ where: { workspaceId: WS_ACME } })).toBe(1);
   });
 
   it('AC3.8 every workspace has exactly one owner', async () => {

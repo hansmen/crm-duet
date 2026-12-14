@@ -4,6 +4,7 @@ import { ownedWorkspacesLock } from '../common/advisory-locks.js';
 import type { Env } from '../config/env.schema.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { DEFAULT_PIPELINE, stageArrays } from '../pipelines/default-pipeline.js';
 import type { WorkspaceContext } from './workspace-context.js';
 import type { WorkspaceList, WorkspaceView } from './workspaces.schemas.js';
 
@@ -38,12 +39,14 @@ export class WorkspacesService {
    * Creates a workspace plus the creator's owner membership, unless the user already owns `MAX_OWNED_WORKSPACES`.
    * Two statements in one batch transaction (no interactive transaction, no application code between them):
    *  1. an advisory lock per user serializes concurrent creates of the same user;
-   *  2. a gated CTE insert of workspace + membership, atomic as one statement. It is a separate statement so that
+   *  2. a gated CTE insert of workspace + membership + the default pipeline with its stages (ADR 0009), atomic as
+   *     one statement. It is a separate statement so that
    *     its snapshot is taken AFTER the lock (READ COMMITTED); in a single statement the snapshot would precede
    *     the lock and the limit would leak (design spike S1).
    */
   async create(userId: string, name: string): Promise<WorkspaceView> {
     const limit = this.config.get('MAX_OWNED_WORKSPACES', { infer: true }); // read on every call (AC2.12)
+    const { names, types } = stageArrays(DEFAULT_PIPELINE.stages);
     const [, rows] = await this.prisma.$transaction(
       [
         ownedWorkspacesLock(this.prisma, userId),
@@ -56,6 +59,15 @@ export class WorkspacesService {
           ), m AS (
             INSERT INTO memberships (user_id, workspace_id, role)
             SELECT ${userId}::uuid, id, 'owner'::membership_role FROM ws
+          ), p AS (
+            -- default pipeline is part of the same statement (ADR 0009); the template is DEFAULT_PIPELINE
+            INSERT INTO pipelines (workspace_id, name)
+            SELECT id, ${DEFAULT_PIPELINE.name} FROM ws
+            RETURNING id, workspace_id
+          ), s AS (
+            INSERT INTO stages (workspace_id, pipeline_id, name, type, position)
+            SELECT p.workspace_id, p.id, t.name, t.type, t.ord - 1
+            FROM p CROSS JOIN unnest(${names}::text[], ${types}::stage_type[]) WITH ORDINALITY AS t(name, type, ord)
           )
           SELECT id, name, created_at AS "createdAt" FROM ws`,
       ],

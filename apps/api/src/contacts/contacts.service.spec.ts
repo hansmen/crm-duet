@@ -59,8 +59,10 @@ describe('ContactsService soft-delete + tenant guard (ADR 0006/0007, AC0.9)', ()
   it.each(invocations)('%s: every Prisma call is scoped to the workspace and names a deletedAt state', async (name, run) => {
     const { service, calls, company, contact } = setup();
     if (name.includes('error path')) company.findFirst = null;
-    if (name.includes('companyId') || name === 'list') contact.updateManyAndReturn = [withCo(CO)];
-    if (name === 'list') contact.findMany = [withCo(CO)];
+    // rows that carry a companyId make the service look the company up, so `withCompanies` runs under the guard too
+    if (name.startsWith('list')) contact.findMany = [withCo(CO)];
+    if (name === 'create with companyId') contact.create = withCo(CO);
+    if (name === 'update with companyId') contact.updateManyAndReturn = [withCo(CO)];
     await run(service);
     expectScopedCalls(calls, WS, name);
   });

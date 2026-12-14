@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { DEFAULT_PIPELINE, stageArrays } from '../pipelines/default-pipeline.js';
 import { WorkspacesService } from './workspaces.service.js';
 
 const USER = 'f1f1f1f1-1111-4111-8111-111111111111';
@@ -53,6 +54,21 @@ describe('WorkspacesService', () => {
     const [batch, options] = prisma.$transaction.mock.calls[0]!;
     expect(batch).toHaveLength(2);
     expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  });
+
+  it('AC10.1 U7 the create statement also inserts the default pipeline and its stages from the template', async () => {
+    const { service, prisma } = setup();
+    prisma.$transaction.mockResolvedValue([1, [{ id: WS, name: 'Acme', createdAt: created }]]);
+    await service.create(USER, 'Acme');
+    const [strings, ...values] = prisma.$queryRaw.mock.calls[0] as [string[], ...unknown[]];
+    const sql = strings.join('?');
+    expect(sql).toMatch(/INSERT INTO pipelines/);
+    expect(sql).toMatch(/INSERT INTO stages/);
+    expect(sql).toMatch(/unnest\(\?::text\[\], \?::stage_type\[\]\) WITH ORDINALITY/);
+    const { names, types } = stageArrays(DEFAULT_PIPELINE.stages);
+    expect(values).toContainEqual(names);
+    expect(values).toContainEqual(types);
+    expect(values).toContain(DEFAULT_PIPELINE.name);
   });
 
   it('AC2.11 an empty result means the limit is reached: 409 naming the configured limit', async () => {
