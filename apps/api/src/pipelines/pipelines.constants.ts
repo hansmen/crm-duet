@@ -13,3 +13,5 @@ export const PIPELINE_NAME_MESSAGE = 'Pipeline name already exists';
 export const STAGE_LIMIT_MESSAGE = `Stage limit reached: at most ${MAX_ACTIVE_STAGES} active stages per pipeline`;
 export const STAGE_NAME_MESSAGE = 'Stage name already exists';
 export const LAST_STAGE_MESSAGE = 'Pipeline must keep at least one stage';
+export const STAGE_HAS_DEALS_MESSAGE = 'Stage has deals';
+export const PIPELINE_HAS_DEALS_MESSAGE = 'Pipeline has deals';

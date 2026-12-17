@@ -1,4 +1,4 @@
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 /**
@@ -39,17 +39,40 @@ export function workspacePipelinesLock(prisma: PrismaService, workspaceId: strin
   return prisma.$executeRaw`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_NS.workspacePipelines}, hashtext(${workspaceId}::uuid::text))`;
 }
 
+/** What the pipeline key is derived from: the id of a pipeline, of one of its stages, or of one of its deals. */
+export type PipelineLockTarget = { pipelineId: string } | { stageId: string } | { dealId: string };
+
+// Constant fragments, never built from input (the only `Prisma.raw` of this file).
+const LOCK_FUNCTION = {
+  exclusive: Prisma.raw('pg_advisory_xact_lock'),
+  shared: Prisma.raw('pg_advisory_xact_lock_shared'),
+} as const;
+
 /**
- * Stages of one pipeline: every stage write (positions, `MAX_ACTIVE_STAGES`, names). The pipeline id comes from the path
- * BEFORE it is known to belong to the workspace, so the key is hashed from `workspaceId || ':' || pipelineId` (the
- * workspace is already verified by the guard): a member of another workspace who knows a foreign pipeline id gets a
- * different key and cannot queue behind (or hold up) the writers of that pipeline, short of a random 32-bit hash
- * collision. CRM-040: deal writes take the same key SHARED, built by this same function.
+ * Stages of one pipeline: every stage write (positions, `MAX_ACTIVE_STAGES`, names, delete), and the deal writes that put
+ * an active deal into a stage (create, move, restore: SHARED, so deal writers of one pipeline never wait for each other).
+ *
+ * The key is `hashtext(workspaceId || ':' || <pipeline id READ FROM A ROW OF THIS WORKSPACE>)`, computed in SQL
+ * (CRM-040 S0, closes security minor 2a of CRM-037): the id from the path/body is only used to find a row with
+ * `workspace_id = ws`; an unknown or foreign id gives NULL, `hashtext(NULL)` is NULL and the (strict) lock function
+ * takes NO lock, so a caller can neither queue behind nor hold up the writers of a pipeline it does not own. The
+ * statement that follows answers 404 for such an id on its own. No `deleted_at` condition on purpose: restore reads
+ * deleted rows, and the statement after the lock checks the state. All three sources give the same text key
+ * (`uuid::text`), so a pipeline, its stages and its deals map to ONE key per pipeline.
  */
 export function pipelineStagesLock(
   prisma: PrismaService,
   workspaceId: string,
-  pipelineId: string,
+  target: PipelineLockTarget,
+  mode: 'exclusive' | 'shared' = 'exclusive',
 ): Prisma.PrismaPromise<number> {
-  return prisma.$executeRaw`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_NS.pipelineStages}, hashtext(${workspaceId}::uuid::text || ':' || ${pipelineId}::uuid::text))`;
+  const source =
+    'pipelineId' in target
+      ? Prisma.sql`SELECT id FROM pipelines WHERE workspace_id = ${workspaceId}::uuid AND id = ${target.pipelineId}::uuid`
+      : 'stageId' in target
+        ? Prisma.sql`SELECT pipeline_id FROM stages WHERE workspace_id = ${workspaceId}::uuid AND id = ${target.stageId}::uuid`
+        : Prisma.sql`SELECT pipeline_id FROM deals WHERE workspace_id = ${workspaceId}::uuid AND id = ${target.dealId}::uuid`;
+  return prisma.$executeRaw(
+    Prisma.sql`SELECT ${LOCK_FUNCTION[mode]}(${ADVISORY_LOCK_NS.pipelineStages}, hashtext(${workspaceId}::uuid::text || ':' || (${source})::text))`,
+  );
 }

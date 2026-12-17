@@ -18,6 +18,7 @@ import {
 } from './pipeline-statements.js';
 import {
   LAST_STAGE_MESSAGE,
+  STAGE_HAS_DEALS_MESSAGE,
   STAGE_LIMIT_MESSAGE,
   STAGE_NAME_MESSAGE,
   STAGE_NAME_UNIQUE,
@@ -41,8 +42,8 @@ const REORDER_MISMATCH = 'stageIds: must list every active stage of the pipeline
 
 /**
  * Stages of a pipeline (CRM-037, ADR 0008): an ordered child collection with dense positions 0..n-1 among the active
- * ones. EVERY write is a batch `[pipelineStagesLock(pipelineId), statement]` at READ COMMITTED: the lock serializes
- * writers of the pipeline, the statement (one operator) takes its snapshot after it, validates (limit, name, set of
+ * ones. EVERY write is a batch `[pipelineStagesLock({ pipelineId }), statement]` at READ COMMITTED: the lock (key read in SQL
+ * from the pipeline's own row of this workspace, so a foreign id takes no lock) serializes writers of the pipeline, the statement (one operator) takes its snapshot after it, validates (limit, name, set of
  * ids) and rewrites positions in the same operator; the deferrable unique constraint is only a safety net. A refusal
  * is read from the facts row of the same statement, never from a second query. The pipeline is part of every
  * statement (`pipe` CTE: active, of this workspace), so a foreign or deleted pipeline is a 404 (T5).
@@ -93,7 +94,7 @@ export class StagesService {
     const [, rows] = await this.mapNameConflict(
       this.prisma.$transaction(
         [
-          pipelineStagesLock(this.prisma, ctx.workspaceId, pipelineId),
+          pipelineStagesLock(this.prisma, ctx.workspaceId, { pipelineId }),
           this.prisma.stage.updateManyAndReturn({
             where: { ...scoped(ctx.workspaceId), id: stageId, pipelineId, pipeline: { is: scoped(ctx.workspaceId) } },
             data,
@@ -118,6 +119,7 @@ export class StagesService {
     const f = rows[0]!;
     if (!f.pipelineFound) throw pipelineNotFound();
     if (!f.stageFound) throw stageNotFound();
+    if (!f.noDeals) throw new ConflictException(STAGE_HAS_DEALS_MESSAGE);
     if (!f.notLast) throw new ConflictException(LAST_STAGE_MESSAGE);
   }
 
@@ -150,7 +152,7 @@ export class StagesService {
   /** `[pipelineStagesLock, statement]` at READ COMMITTED; resolves to the rows of the statement. */
   private async write<T>(statement: Prisma.PrismaPromise<T[]>, ctx: WorkspaceContext, pipelineId: string): Promise<T[]> {
     const [, rows] = await this.mapNameConflict(
-      this.prisma.$transaction([pipelineStagesLock(this.prisma, ctx.workspaceId, pipelineId), statement], {
+      this.prisma.$transaction([pipelineStagesLock(this.prisma, ctx.workspaceId, { pipelineId }), statement], {
         // Explicit: in REPEATABLE READ/SERIALIZABLE the snapshot would be taken by the first statement, before the lock.
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
       }),

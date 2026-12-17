@@ -2,6 +2,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import {
   createPipelineSql,
   createStageSql,
+  deletePipelineSql,
   deleteStageSql,
   reorderStagesSql,
   restorePipelineSql,
@@ -23,6 +24,7 @@ const built: [string, Prisma.Sql, unknown[]][] = [
   ['deleteStageSql', deleteStageSql(WS, P, S, NOW), [WS, P, S, NOW]],
   ['restoreStageSql', restoreStageSql(WS, P, S, NOW), [WS, P, S, NOW]],
   ['reorderStagesSql', reorderStagesSql(WS, P, [S, P]), [WS, P, [S, P]]],
+  ['deletePipelineSql', deletePipelineSql(WS, P, NOW), [WS, P, NOW]],
 ];
 const text = (sql: Prisma.Sql) => sql.strings.join('?');
 
@@ -69,7 +71,7 @@ function fragments(t: string): [string, string][] {
 interface TableUse {
   where: string;
   kind: 'FROM' | 'JOIN' | 'UPDATE' | 'INSERT INTO';
-  table: 'pipelines' | 'stages';
+  table: 'pipelines' | 'stages' | 'deals';
   /** The text of the statement part that starts at the use, up to the end of its own parenthesis, without nested groups. */
   top: string;
 }
@@ -78,7 +80,7 @@ interface TableUse {
 function tableUses(t: string): TableUse[] {
   const uses: TableUse[] = [];
   const visit = (where: string, body: string): void => {
-    for (const m of body.matchAll(/\b(FROM|JOIN|UPDATE|INSERT INTO)\s+(pipelines|stages)\b/g)) {
+    for (const m of body.matchAll(/\b(FROM|JOIN|UPDATE|INSERT INTO)\s+(pipelines|stages|deals)\b/g)) {
       const from = m.index! + m[0].length;
       // up to the paren that closes the group the use sits in (depth goes below zero)
       let depth = 0;
@@ -155,6 +157,34 @@ describe('statements: shape and gates', () => {
     expect(t).toMatch(/stages\.position >= gate\.at/);
     expect(sql.values).toContain(20);
     expect(sql.values).toContain(null); // an absent position is NULL: the end
+  });
+
+  it('deleteStageSql: the gate is the conjunction pipeline AND stage AND no active deals AND not last (AC6.1, AC6.3)', () => {
+    const t = text(deleteStageSql(WS, P, S, NOW));
+    expect(t).toContain('AND f."pipelineFound" AND f."stageFound" AND f."noDeals" AND f."notLast"');
+    // noDeals: an ACTIVE deal of this workspace, this pipeline AND this stage (a deleted deal does not count)
+    expect(t).toMatch(
+      /NOT EXISTS \(SELECT 1 FROM deals\s+WHERE workspace_id = \?::uuid AND pipeline_id = \?::uuid AND stage_id = \?::uuid\s+AND deleted_at IS NULL\) AS "noDeals"/,
+    );
+    expect(text(deleteStageSql(WS, P, S, NOW))).toMatch(/SELECT f\."pipelineFound", f\."stageFound", f\."noDeals", f\."notLast" FROM facts f/);
+  });
+
+  it('deletePipelineSql: soft delete gated by found AND noDeals (any stage of the pipeline); stages untouched (AC6.2)', () => {
+    const t = text(deletePipelineSql(WS, P, NOW));
+    expect(t).toContain('AND f.found AND f."noDeals"');
+    expect(t).toMatch(
+      /NOT EXISTS \(SELECT 1 FROM deals\s+WHERE workspace_id = \?::uuid AND pipeline_id = \?::uuid AND deleted_at IS NULL\) AS "noDeals"/,
+    );
+    expect(t).toMatch(/UPDATE pipelines SET deleted_at = \?::timestamptz, updated_at = \?::timestamptz/);
+    expect(t).toMatch(/pipelines\.deleted_at IS NULL/);
+    expect(t).not.toMatch(/UPDATE stages/);
+  });
+
+  // U5: a gate is a CONJUNCTION; a mutation AND -> OR must not survive (code review nit CRM-037)
+  it.each(built)('%s: no fact is combined with OR', (_name, sql) => {
+    const t = text(sql);
+    const fact = '(?:f\\.)?(?:"(?:pipelineFound|stageFound|underLimit|nameFree|notLast|noDeals|stagesDistinct)"|found\\b|ok\\b)';
+    expect(t).not.toMatch(new RegExp(`${fact}\\s+OR\\b|\\bOR\\s+${fact}`));
   });
 
   it('deleteStageSql: position NULL for the target, -1 for the following ones, refused for the last stage', () => {

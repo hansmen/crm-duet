@@ -756,6 +756,7 @@ describe('schema (S1)', () => {
         'contacts_workspace_id_email_active_key',
         'contacts_workspace_id_email_id_idx',
         'contacts_workspace_id_first_name_id_idx',
+        'contacts_workspace_id_id_key', // target of deals(workspace_id, contact_id) (CRM-040)
         'contacts_workspace_id_last_name_id_idx',
         'contacts_workspace_id_updated_at_id_idx',
       ]);
@@ -778,7 +779,7 @@ describe('schema (S1)', () => {
         /\(workspace_id, email, id\)$/,
       );
       const plain = Object.entries(byName).filter(
-        ([n]) => n !== 'contacts_pkey' && !n.endsWith('_active_key'),
+        ([n]) => n !== 'contacts_pkey' && n !== 'contacts_workspace_id_id_key' && !n.endsWith('_active_key'),
       );
       expect(plain.map(([, d]) => d).join('\n')).not.toMatch(/WHERE|UNIQUE/);
     });
@@ -1323,6 +1324,159 @@ describe('schema (S1)', () => {
       await resetDatabase(prisma);
       expect(await prisma.pipeline.count()).toBe(0);
       expect(await prisma.stage.count()).toBe(0);
+    });
+  });
+
+  describe('deals (CRM-040, I2, AC9.1)', () => {
+    const OK = (wsId: string, pId: string, sId: string) => prisma.deal.create({ data: { workspaceId: wsId, pipelineId: pId, stageId: sId, title: 'D' } });
+    async function fixture(name = 'W') {
+      const w = await prisma.workspace.create({ data: { name } });
+      const p = await prisma.pipeline.create({ data: { workspaceId: w.id, name: 'Sales' } });
+      const s = await prisma.stage.create({ data: { workspaceId: w.id, pipelineId: p.id, name: 'Lead', position: 0 } });
+      return { w, p, s };
+    }
+    const insert = (cols: string, vals: Prisma.Sql) => prisma.$executeRaw(Prisma.sql`INSERT INTO deals (${Prisma.raw(cols)}) VALUES (${vals})`);
+
+    it('has the primary key, the eight (workspace_id, ...) indexes and the composite unique targets, nothing else', async () => {
+      const idx = await prisma.$queryRaw<{ indexname: string; indexdef: string }[]>`
+        SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename IN ('deals', 'stages', 'contacts') ORDER BY indexname`;
+      const by = Object.fromEntries(idx.map((i) => [i.indexname, i.indexdef]));
+      expect(by['stages_workspace_id_pipeline_id_id_key']).toMatch(/UNIQUE INDEX .* \(workspace_id, pipeline_id, id\)/);
+      expect(by['contacts_workspace_id_id_key']).toMatch(/UNIQUE INDEX .* \(workspace_id, id\)/);
+      const dealIdx = idx.filter((i) => i.indexname.startsWith('deals_')).map((i) => i.indexname).sort();
+      expect(dealIdx).toEqual([
+        'deals_pkey',
+        'deals_workspace_id_amount_minor_id_idx',
+        'deals_workspace_id_company_id_idx',
+        'deals_workspace_id_contact_id_idx',
+        'deals_workspace_id_created_at_id_idx',
+        'deals_workspace_id_expected_close_date_id_idx',
+        'deals_workspace_id_pipeline_id_stage_id_idx',
+        'deals_workspace_id_title_id_idx',
+        'deals_workspace_id_updated_at_id_idx',
+      ]);
+    });
+
+    it('amount_minor is bigint, expected_close_date is date; defaults: generated id, timestamps, null optional columns', async () => {
+      const cols = await prisma.$queryRaw<{ column_name: string; data_type: string; is_nullable: string }[]>`
+        SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_name = 'deals'`;
+      const c = Object.fromEntries(cols.map((x) => [x.column_name, x]));
+      expect(c['amount_minor']).toMatchObject({ data_type: 'bigint', is_nullable: 'YES' });
+      expect(c['expected_close_date']).toMatchObject({ data_type: 'date', is_nullable: 'YES' });
+      expect(c['pipeline_id']).toMatchObject({ is_nullable: 'NO' });
+      const { w, p, s } = await fixture();
+      const d = await OK(w.id, p.id, s.id);
+      expect(d).toMatchObject({ amountMinor: null, currency: null, contactId: null, companyId: null, expectedCloseDate: null, notes: null, deletedAt: null });
+      expect(d.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(d.createdAt).toBeInstanceOf(Date);
+    });
+
+    it('declares the three FKs as composite with ON DELETE/UPDATE NO ACTION, and the workspace FK as CASCADE', async () => {
+      const fks = await prisma.$queryRaw<{ conname: string; confdeltype: string; confupdtype: string; def: string }[]>`
+        SELECT conname, confdeltype::text AS confdeltype, confupdtype::text AS confupdtype, pg_get_constraintdef(oid) AS def
+        FROM pg_constraint WHERE conrelid = 'deals'::regclass AND contype = 'f' ORDER BY conname`;
+      const by = Object.fromEntries(fks.map((f) => [f.conname, f]));
+      expect(by['deals_workspace_id_pipeline_id_stage_id_fkey']).toMatchObject({ confdeltype: 'a', confupdtype: 'a' });
+      expect(by['deals_workspace_id_pipeline_id_stage_id_fkey']!.def).toMatch(/FOREIGN KEY \(workspace_id, pipeline_id, stage_id\) REFERENCES stages\(workspace_id, pipeline_id, id\)/);
+      expect(by['deals_workspace_id_contact_id_fkey']).toMatchObject({ confdeltype: 'a', confupdtype: 'a' });
+      expect(by['deals_workspace_id_company_id_fkey']).toMatchObject({ confdeltype: 'a', confupdtype: 'a' });
+      expect(by['deals_workspace_id_fkey']).toMatchObject({ confdeltype: 'c' });
+    });
+
+    it('declares the three CHECK constraints (db:drift cannot see them)', async () => {
+      const checks = await prisma.$queryRaw<{ conname: string }[]>`
+        SELECT conname FROM pg_constraint WHERE conrelid = 'deals'::regclass AND contype = 'c' ORDER BY conname`;
+      expect(checks.map((c) => c.conname)).toEqual(['deals_amount_currency_check', 'deals_amount_minor_check', 'deals_currency_check']);
+    });
+
+    it('rejects a stage of another workspace, and a pipeline_id that is not the pipeline of the stage (23503)', async () => {
+      const a = await fixture('A');
+      const b = await fixture('B');
+      const foreignStage = await caught(() => insert('workspace_id, pipeline_id, stage_id, title', Prisma.sql`${b.w.id}::uuid, ${b.p.id}::uuid, ${a.s.id}::uuid, 'D'`));
+      expect(sqlState(foreignStage)).toBe('23503');
+      const foreignPipeline = await caught(() => insert('workspace_id, pipeline_id, stage_id, title', Prisma.sql`${a.w.id}::uuid, ${b.p.id}::uuid, ${a.s.id}::uuid, 'D'`));
+      expect(sqlState(foreignPipeline)).toBe('23503');
+      const p2 = await prisma.pipeline.create({ data: { workspaceId: a.w.id, name: 'Other' } });
+      const otherOfSameWs = await caught(() => insert('workspace_id, pipeline_id, stage_id, title', Prisma.sql`${a.w.id}::uuid, ${p2.id}::uuid, ${a.s.id}::uuid, 'D'`));
+      expect(sqlState(otherOfSameWs)).toBe('23503');
+      expect(await prisma.deal.count()).toBe(0);
+      await expect(OK(a.w.id, a.p.id, a.s.id)).resolves.toBeTruthy();
+    });
+
+    it('rejects moving a deal to a stage of another pipeline or workspace with a plain UPDATE (23503)', async () => {
+      const a = await fixture('A');
+      const b = await fixture('B');
+      const d = await OK(a.w.id, a.p.id, a.s.id);
+      const err = await caught(() => prisma.$executeRaw`UPDATE deals SET stage_id = ${b.s.id}::uuid WHERE id = ${d.id}::uuid`);
+      expect(sqlState(err)).toBe('23503');
+    });
+
+    it('rejects a contact or company of another workspace (23503), accepts own ones, a null reference, and a soft-deleted target', async () => {
+      const a = await fixture('A');
+      const b = await fixture('B');
+      const contactB = await prisma.contact.create({ data: { workspaceId: b.w.id, firstName: 'C' } });
+      const companyB = await prisma.company.create({ data: { workspaceId: b.w.id, name: 'Co' } });
+      const withContact = await caught(() => insert('workspace_id, pipeline_id, stage_id, title, contact_id', Prisma.sql`${a.w.id}::uuid, ${a.p.id}::uuid, ${a.s.id}::uuid, 'D', ${contactB.id}::uuid`));
+      expect(sqlState(withContact)).toBe('23503');
+      const withCompany = await caught(() => insert('workspace_id, pipeline_id, stage_id, title, company_id', Prisma.sql`${a.w.id}::uuid, ${a.p.id}::uuid, ${a.s.id}::uuid, 'D', ${companyB.id}::uuid`));
+      expect(sqlState(withCompany)).toBe('23503');
+      const contactA = await prisma.contact.create({ data: { workspaceId: a.w.id, firstName: 'C', deletedAt: new Date() } });
+      const companyA = await prisma.company.create({ data: { workspaceId: a.w.id, name: 'Co' } });
+      const ok = await prisma.deal.create({ data: { workspaceId: a.w.id, pipelineId: a.p.id, stageId: a.s.id, title: 'D', contactId: contactA.id, companyId: companyA.id } });
+      expect(ok.contactId).toBe(contactA.id);
+      const hard = await caught(() => prisma.$executeRaw`DELETE FROM companies WHERE id = ${companyA.id}::uuid`);
+      expect(sqlState(hard)).toBe('23503');
+    });
+
+    it('does not let a stage with deals be hard-deleted (NO ACTION), but deleting the workspace cascades to its deals', async () => {
+      const a = await fixture('A');
+      const b = await fixture('B');
+      await OK(a.w.id, a.p.id, a.s.id);
+      await OK(b.w.id, b.p.id, b.s.id);
+      const err = await caught(() => prisma.$executeRaw`DELETE FROM stages WHERE id = ${a.s.id}::uuid`);
+      expect(sqlState(err)).toBe('23503');
+      await prisma.workspace.delete({ where: { id: a.w.id } });
+      expect(await prisma.deal.count({ where: { workspaceId: a.w.id } })).toBe(0);
+      expect(await prisma.deal.count({ where: { workspaceId: b.w.id } })).toBe(1);
+    });
+
+    it('CHECK amount_minor: 0 and 999999999999999 pass; -1 and 10^15 fail (23514); a bigint round-trips exactly', async () => {
+      const { w, p, s } = await fixture();
+      const mk = (amount: bigint) =>
+        prisma.deal.create({ data: { workspaceId: w.id, pipelineId: p.id, stageId: s.id, title: 'D', amountMinor: amount, currency: 'USD' } });
+      expect((await mk(0n)).amountMinor).toBe(0n);
+      expect((await mk(999_999_999_999_999n)).amountMinor).toBe(999_999_999_999_999n);
+      for (const bad of [-1n, 1_000_000_000_000_000n]) {
+        expect(sqlState(await caught(() => mk(bad)))).toBe('23514');
+      }
+      expect(await prisma.deal.count()).toBe(2);
+    });
+
+    it('CHECK currency: three upper-case letters only; "usd", "US", "USDX", "U1D" fail (23514)', async () => {
+      const { w, p, s } = await fixture();
+      for (const bad of ['usd', 'US', 'USDX', 'U1D', 'Usd']) {
+        const err = await caught(() => prisma.deal.create({ data: { workspaceId: w.id, pipelineId: p.id, stageId: s.id, title: 'D', amountMinor: 1n, currency: bad } }));
+        expect(sqlState(err), bad).toBe('23514');
+      }
+    });
+
+    it('CHECK pair: amount without currency, and currency without amount, fail (23514); both null and both set pass', async () => {
+      const { w, p, s } = await fixture();
+      const amountOnly = await caught(() => prisma.deal.create({ data: { workspaceId: w.id, pipelineId: p.id, stageId: s.id, title: 'D', amountMinor: 5n } }));
+      expect(sqlState(amountOnly)).toBe('23514');
+      const currencyOnly = await caught(() => prisma.deal.create({ data: { workspaceId: w.id, pipelineId: p.id, stageId: s.id, title: 'D', currency: 'USD' } }));
+      expect(sqlState(currencyOnly)).toBe('23514');
+      await expect(OK(w.id, p.id, s.id)).resolves.toBeTruthy();
+      await expect(prisma.deal.create({ data: { workspaceId: w.id, pipelineId: p.id, stageId: s.id, title: 'D', amountMinor: 5n, currency: 'JPY' } })).resolves.toBeTruthy();
+      const clear = await caught(() => prisma.$executeRaw`UPDATE deals SET amount_minor = NULL WHERE currency = 'JPY'`);
+      expect(sqlState(clear)).toBe('23514');
+    });
+
+    it('resetDatabase empties deals', async () => {
+      const { w, p, s } = await fixture();
+      await OK(w.id, p.id, s.id);
+      await resetDatabase(prisma);
+      expect(await prisma.deal.count()).toBe(0);
     });
   });
 });

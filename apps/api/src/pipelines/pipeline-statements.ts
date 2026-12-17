@@ -62,7 +62,15 @@ export interface CreateStageResult {
 export interface DeleteStageResult {
   pipelineFound: boolean;
   stageFound: boolean;
+  /** No ACTIVE deal sits in the stage (CRM-040, AC6.1). */
+  noDeals: boolean;
   notLast: boolean;
+}
+
+export interface DeletePipelineResult {
+  found: boolean;
+  /** No ACTIVE deal sits in any stage of the pipeline (CRM-040, AC6.2). */
+  noDeals: boolean;
 }
 
 export interface RestoreStageResult {
@@ -196,7 +204,9 @@ export function createStageSql(
 
 /**
  * DELETE .../stages/:id: soft delete (`position = NULL`) and close the gap (positions after it move by -1) in ONE
- * UPDATE. Refused (nothing changes) for the last active stage of the pipeline.
+ * UPDATE. Refused (nothing changes) while an active deal sits in the stage (`noDeals`, CRM-040; the caller holds the
+ * pipeline lock EXCLUSIVE, deal writers hold it shared, so the fact cannot be overtaken by an insert) and for the last
+ * active stage of the pipeline.
  */
 export function deleteStageSql(ws: string, pipelineId: string, stageId: string, now: Date): Prisma.Sql {
   return Prisma.sql`
@@ -208,6 +218,9 @@ export function deleteStageSql(ws: string, pipelineId: string, stageId: string, 
     ), facts AS (
       SELECT EXISTS (SELECT 1 FROM pipe) AS "pipelineFound",
              EXISTS (SELECT 1 FROM target) AS "stageFound",
+             NOT EXISTS (SELECT 1 FROM deals
+               WHERE workspace_id = ${ws}::uuid AND pipeline_id = ${pipelineId}::uuid AND stage_id = ${stageId}::uuid
+                 AND deleted_at IS NULL) AS "noDeals",
              (SELECT count(*) FROM stages
                WHERE workspace_id = ${ws}::uuid AND pipeline_id = ${pipelineId}::uuid AND deleted_at IS NULL) > 1 AS "notLast"
     ), upd AS (
@@ -218,10 +231,32 @@ export function deleteStageSql(ws: string, pipelineId: string, stageId: string, 
       FROM target t, facts f
       WHERE stages.workspace_id = ${ws}::uuid AND stages.pipeline_id = ${pipelineId}::uuid
         AND stages.deleted_at IS NULL AND stages.position >= t.position
-        AND f."pipelineFound" AND f."stageFound" AND f."notLast"
+        AND f."pipelineFound" AND f."stageFound" AND f."noDeals" AND f."notLast"
       RETURNING stages.id
     )
-    SELECT f."pipelineFound", f."stageFound", f."notLast" FROM facts f`;
+    SELECT f."pipelineFound", f."stageFound", f."noDeals", f."notLast" FROM facts f`;
+}
+
+/**
+ * DELETE /pipelines/:id: soft delete, refused (nothing changes) while an active deal sits in any stage of the pipeline.
+ * The stages are not touched (BR10). Runs under the pipeline lock EXCLUSIVE (deal writers hold it shared).
+ */
+export function deletePipelineSql(ws: string, id: string, now: Date): Prisma.Sql {
+  return Prisma.sql`
+    WITH target AS (
+      SELECT id FROM pipelines WHERE workspace_id = ${ws}::uuid AND id = ${id}::uuid AND deleted_at IS NULL
+    ), facts AS (
+      SELECT EXISTS (SELECT 1 FROM target) AS found,
+             NOT EXISTS (SELECT 1 FROM deals
+               WHERE workspace_id = ${ws}::uuid AND pipeline_id = ${id}::uuid AND deleted_at IS NULL) AS "noDeals"
+    ), upd AS (
+      UPDATE pipelines SET deleted_at = ${now}::timestamptz, updated_at = ${now}::timestamptz
+      FROM facts f
+      WHERE pipelines.workspace_id = ${ws}::uuid AND pipelines.id = ${id}::uuid AND pipelines.deleted_at IS NULL
+        AND f.found AND f."noDeals"
+      RETURNING pipelines.id
+    )
+    SELECT f.found, f."noDeals" FROM facts f`;
 }
 
 /** POST .../stages/:id/restore: back to the end of the pipeline, under the limit and the active name. */
