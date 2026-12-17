@@ -298,3 +298,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 12:35 | [CRM-039] [@tech-writer] [IN-PROGRESS] PROJECT_STATUS для кінця M7 (економний режим)
 2026-12-17 12:35 | [CRM-039] [@tech-writer] [DONE] PROJECT_STATUS updated for M7 → next: @orchestrator
 2026-12-17 | [CRM-039] [@orchestrator] [APPROVED] gates passed (QA pass + M7 evidence, code+security review APPROVED); CI red on source-hygiene (literal ZWJ in QA test) → fixed; PROJECT_STATUS updated → next: CI, merge PR #16 (M7 complete)
+2026-12-17 | [CRM-039] [@orchestrator] [MERGED] PR #16 → main 9e83feb (M7 complete)
+2026-12-17 | [CRM-027,028,030,035] [@orchestrator] [IN-PROGRESS] tech-debt batch, one PR (lean mode; user decision) → next: @backend-developer
