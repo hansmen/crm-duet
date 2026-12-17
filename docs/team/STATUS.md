@@ -287,3 +287,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 | [CRM-038] [@qa-engineer] [APPROVED] 26 AC покрито, +6 тестів tasks-qa.e2e-spec, свій файл + 2 int гонок 20/20 зелені, дефектів немає → next: @security-reviewer ∥ @code-reviewer
 2026-12-17 12:04 | [CRM-038] [@code-reviewer] [APPROVED] код+security PR #15 @437e582: blocker/major/minor 0, nit 3 (stages.service.ts:47 довгий JSDoc, голий блок у deals withRefs, зайвий stageFound у moveDealSql); PR review COMMENT опубліковано → next: @orchestrator (коміт/пуш артефактів, мердж після CI)
 2026-12-17 | [CRM-038] [@orchestrator] [MERGED] PR #15 → main 2d9f78d → next: CRM-039 (activity history, lean mode)
+2026-12-17 | [CRM-039] [@solution-architect] [IN-PROGRESS] brief+spec+design історії активностей, ADR 0010 курсорна пагінація
+2026-12-17 | [CRM-039] [@solution-architect] [DONE] design.md (brief+spec 30 AC+design: нотатки + події угод deal_created/deal_stage_changed в тому ж CTE, activities з 3 складеними FK, курсор ADR 0010), spike PG17 FOR UPDATE ок; NEEDS-INPUT немає → next: @backend-developer
