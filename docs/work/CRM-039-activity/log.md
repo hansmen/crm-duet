@@ -39,3 +39,16 @@ CHECK-и сліпі для drift (`schema.int-spec`); скоуп M/L — S3 ві
 
 **Ризики / нотатки для QA і ревʼю:** CHECK-и невидимі для drift (захищені `schema.int-spec`); пізній коміт зі старішим `created_at` не видно на вже прочитаній сторінці (ADR 0010 п. 8, прийнято); `FOR UPDATE` у move подовжує очікування при паралельних PATCH тієї ж угоди, дедлоків немає (R1/R2 ×10 зелені). Вкладений `activities`-describe у `schema.int-spec` стоїть усередині describe угод (як і блок tasks) — косметика.
 **Не комітив, не пушив.** **Next:** @qa-engineer ∥ @code-reviewer.
+
+## [CRM-039] [@code-reviewer] [APPROVED] — 2026-12-17
+
+**Зроблено:** рев'ю диффу `origin/main...HEAD` (head `b097cc8`) + security-чекліст (економний режим): `feedSql`, події в
+`createDealSql`/`moveDealSql` (`FOR UPDATE`, рівно одна подія, «стадія до», deadlock), курсор, міграція vs schema, права
+нотаток/`explain` (відхилення №4), payload ≤ 2048, T1–T10/T5, mass assignment, `target-refs.ts`. Поправку ADR 0010 п. 5
+(відхилення №1) визнано коректною й обґрунтованою.
+**Артефакти:** `docs/work/CRM-039-activity/code-review.md`; PR #16 review COMMENT.
+**Перевірки:** лише читання коду; тести/сервер не запускав (арбітр — CI).
+**Знахідки:** blocker/major — немає; minor 1 (кошик `deleted=only` без `deleted_at` в індексі), nit 2 (JSDoc «No raw SQL»,
+TOCTOU createNote — прийнятно). `[security]` знахідок немає.
+**Ризики:** ті самі, що в log бекенду (CHECK-и сліпі для drift; пізній коміт за ADR 0010 п. 8).
+**Next:** @orchestrator — злиття після зеленого CI і QA; minor/nit — на розсуд (можна follow-up).

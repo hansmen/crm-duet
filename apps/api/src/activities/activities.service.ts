@@ -37,7 +37,8 @@ const activityNotFound = () => new NotFoundException(ACTIVITY_NOT_FOUND_MESSAGE)
 
 /**
  * Activities of a workspace (CRM-039, ADR 0006/0007/0010): notes written by users and, read-only here, the system events
- * of deals (written by the deal statements in the same SQL statement as the change). No raw SQL and no transaction:
+ * of deals (written by the deal statements in the same SQL statement as the change). No transaction; the only raw
+ * SQL is the feed page (`feedSql`, ADR 0010 point 5), which names `workspace_id` and the `deleted_at` state itself;
  * every Prisma call is built from `scoped(workspaceId, state)` (activities AND the contacts, companies and deals read for
  * the feed and the view); memberships (not soft-deletable) are filtered by `workspaceId`. `findUnique` is never used.
  *  - One conditional statement per write (ADR 0006 point 3): `updateManyAndReturn` / `updateMany` whose `where` carries

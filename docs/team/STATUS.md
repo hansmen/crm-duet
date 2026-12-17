@@ -291,3 +291,6 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 | [CRM-039] [@solution-architect] [DONE] design.md (brief+spec 30 AC+design: нотатки + події угод deal_created/deal_stage_changed в тому ж CTE, activities з 3 складеними FK, курсор ADR 0010), spike PG17 FOR UPDATE ок; NEEDS-INPUT немає → next: @backend-developer
 2026-12-17 | [CRM-039] [@backend-developer] [IN-PROGRESS] S0 nits, migration add_activities, activities module, deal events, tests
 2026-12-17 | [CRM-039] [@backend-developer] [DONE] S0 nits, міграція add_activities (+3 ручні CHECK), activities (5 маршрутів, курсор ADR 0010), події в createDealSql/moveDealSql (CTE, move FOR UPDATE), тести unit/e2e/ізоляція T1–T10/гонки R1–R3; 5 перевірок + db:drift зелені → next: @qa-engineer ∥ @code-reviewer
+2026-12-17 12:31 | [CRM-039] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #16 (activity feed, events in deals, cursor, ADR 0010) + security checklist
+2026-12-17 12:31 | [CRM-039] [@qa-engineer] [IN-PROGRESS] матриця 30 AC, qa-тести, evidence M7
+2026-12-17 12:32 | [CRM-039] [@code-reviewer] [APPROVED] PR #16 @b097cc8: blocker/major немає, minor 1 (індекс кошика), nit 2; [security] чисто; поправка ADR 0010 п.5 обґрунтована → next: @orchestrator (merge після CI ∥ QA)
