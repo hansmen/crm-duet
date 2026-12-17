@@ -278,3 +278,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 | [CRM-040] [@orchestrator] [APPROVED] gates passed (QA pass, code+security review APPROVED, 3 minor deferred to CRM-038); handoff.md written → next: merge PR #14
 2026-12-17 | [CRM-040] [@orchestrator] [IN-PROGRESS] CI red: flaky id mutation in stages.e2e AC9.5 (id ending in '0' stayed the same, 1/16) — fixed in test → next: CI, merge PR #14
 2026-12-17 | [CRM-040] [@orchestrator] [MERGED] PR #14 → main 0440dad → next: CRM-038 (tasks, lean mode)
+2026-12-17 | [CRM-038] [@solution-architect] [IN-PROGRESS] brief+spec+design задач (CRUD, прив'язка, виконавець, фільтри) + S0 гонок CRM-040
+2026-12-17 | [CRM-038] [@solution-architect] [DONE] design.md (brief+spec 26 AC + design): задачі з 3 складеними FK цілей, assignee FK→memberships ON DELETE SET NULL (assignee_id) (spike: drift зелений, warning Prisma), S0 move/restore/withRefs угод (+ знайдено 500 у restore∥restore); NEEDS-INPUT немає → next: @backend-developer
