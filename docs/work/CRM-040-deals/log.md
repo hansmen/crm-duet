@@ -46,3 +46,15 @@
 **Перевірки:** власний файл + `deals-concurrency.int` — 15/15 ✓; lint, typecheck чисто. Повний набір не запускався (економний режим).
 **Дефекти:** немає. **Ризики:** ймовірнісні гонки — арбітр CI. Звіт: `qa-report.md`.
 **Next:** @code-reviewer (паралельно), далі коміт/пуш оркестратора.
+
+## [CRM-040] [@code-reviewer] [APPROVED] — 2026-12-17
+**Що зроблено:** рев'ю PR #14 (head `c5b0d8a`, `origin/main...HEAD`) + security-чекліст (економний режим): raw SQL і параметризація, `workspace_id`/`deleted_at` у кожному CTE, гейти й `noDeals`, S0 lock-ключ з рядка свого воркспейсу, shared/exclusive без deadlock, складені FK/CHECK міграції vs `schema.prisma`, BigInt → JSON, валюта, T1–T10/T5, ролі, mass assignment, проекція без N+1, тести гонок.
+**Вердикт:** APPROVE — blocker 0, major 0, minor 3, nit 3 (деталі: `code-review.md`).
+- minor 1: `moveDealSql` fallback повертає snapshot до row-lock-а → під гонкою (move ∥ DELETE; 2× move) 200 зі старим станом.
+- minor 2: `withRefs` окремими запитами після запису → під гонкою (move + видалення старої стадії) 500 `deal reference invariant`.
+- minor 3: PATCH contact/company — check-then-act без lock-а (видалений контакт може бути прив'язаний; ізоляцію не порушує).
+- nit: тест «exclusive waits shared» не доводить очікування (pg_locks); JSDoc `NewDeal.amountMinor`; довгий рядок JSDoc `stages.service.ts:45`.
+**[security]:** знахідок зі сценарієм атаки немає; S0 (борг CRM-037) закрито.
+**Артефакти:** `docs/work/CRM-040-deals/code-review.md`, PR review COMMENT на #14.
+**Перевірки:** тести/сервер не запускались (за правилами; арбітр — CI).
+**Next:** @orchestrator — коміт артефактів рев'ю, merge; minor 1–3 — на розсуд (фікс зараз без повторного рев'ю або борг у наступний тікет).
