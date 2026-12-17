@@ -59,3 +59,12 @@ TOCTOU createNote — прийнятно). `[security]` знахідок нем�
 **Артефакти:** `docs/work/CRM-039-activity/qa-report.md`, `activities-qa.e2e-spec.ts` (не закомічено).
 **Дефекти:** немає. **Ризики:** без змін (див. log backend-developer). Курсор приймає лише роки 1900–2999 (за задумом).
 **Next:** @code-reviewer ∥ @security-reviewer.
+
+## [CRM-039] [@tech-writer] [DONE] — 2026-12-17
+
+**Зроблено:** оновлено `PROJECT_STATUS.md` (англійською) для кінця M7: Last updated, Current milestone (M7 complete з CRM-039, next M8), Completed (CRM-023, CRM-006, CRM-032, CRM-007, CRM-036, CRM-037, CRM-040, CRM-038, CRM-039 з посиланнями на ADR 0003–0010), Verification (лише цифри з log/qa-report), Current limitations (актуалізовано: CRM-035, CRM-027, CRM-031, ADR 0010 п. 8, minor кошика), Next steps (синхронно з BACKLOG). README не змінювався: команди/ENV не змінились, розділ Activity уже є. BACKLOG не змінювався (статус веде оркестратор). Swagger перевірено в тестах `activities.e2e`.
+**Артефакти:** `PROJECT_STATUS.md`, `docs/team/STATUS.md` (IN-PROGRESS + DONE), цей блок.
+**Перевірки:** лише читання джерел і `gh api` для статусу CI; тести не запускав (економний режим, цифри з log бекенду та QA).
+**Знахідка:** CI на PR #16 НЕ зелений: прогін на `b097cc8` скасовано, на поточному head `bba099a` — in_progress. У Verification записано як є.
+**Ризики:** немає нових; див. Current limitations.
+**Next:** @orchestrator — дочекатися зеленого CI на `bba099a`, потім злиття PR #16 і статус CRM-039 у BACKLOG.

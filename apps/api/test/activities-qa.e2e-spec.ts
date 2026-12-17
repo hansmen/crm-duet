@@ -126,7 +126,7 @@ describe('activities QA gaps (CRM-039)', () => {
     await api('memberA', 'post')
       .send({ body: '😀'.repeat(5001), dealId: d.id })
       .expect(400);
-    const text = 'a\n\tb 👨‍👩‍👧';
+    const text = 'a\n\tb \u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
     const res = await api('memberA', 'post')
       .send({ body: text, dealId: d.id })
       .expect(201);
