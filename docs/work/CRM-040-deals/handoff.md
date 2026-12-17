@@ -1,6 +1,6 @@
 # CRM-040 — Handoff
 
-[CRM-040] [@orchestrator] [MERGED] — PR #14 (milestone 7, slice 3b: deals). First ticket in lean mode.
+[CRM-040] [@orchestrator] [MERGED] — PR #14, merge commit 0440dad (milestone 7, slice 3b: deals). First ticket in lean mode.
 
 ## Що зроблено
 - S0 (борг CRM-037): ключ advisory-lock-а стадій обчислюється в SQL із рядка свого воркспейсу; чужий/невідомий id → lock не береться (int-тест через `pg_locks`); нітпіки сторожа й тестів, JSDoc, ADR 0008.
@@ -21,3 +21,5 @@ build, typecheck, lint, test 1214, test:e2e 887 (+1 todo) + 7 QA-тестів, d
 - code minor 3: перевірка контакту/компанії в `update` і UPDATE не атомарні (можна прив'язати щойно видалений контакт; ізоляцію не порушує).
 - nits: тест «exclusive waits shared» має перевіряти `granted = false` у `pg_locks`; JSDoc `NewDeal.amountMinor`; довгий рядок JSDoc у `stages.service.ts:45`.
 - AC1.3: не-JSON тіло дає 400 від body-parser без імені поля (як у всіх ресурсах) — прийнято.
+
+CI: перший прогін червоний — нестабільний тест `stages.e2e` AC9.5 (мутація id `replace(/.$/, '0')` не змінювала id, що закінчувався на `0`, ймовірність 1/16); виправлено в тесті, повторний CI зелений.

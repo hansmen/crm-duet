@@ -277,3 +277,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 | [CRM-040] [@code-reviewer] [APPROVED] PR #14 c5b0d8a: blocker 0, major 0, minor 3 (stale 200 у move під гонкою, 500 у withRefs під гонкою, PATCH contact check-then-act), nit 3; security — без знахідок зі сценарієм → next: @orchestrator (merge; minor — на розсуд/борг)
 2026-12-17 | [CRM-040] [@orchestrator] [APPROVED] gates passed (QA pass, code+security review APPROVED, 3 minor deferred to CRM-038); handoff.md written → next: merge PR #14
 2026-12-17 | [CRM-040] [@orchestrator] [IN-PROGRESS] CI red: flaky id mutation in stages.e2e AC9.5 (id ending in '0' stayed the same, 1/16) — fixed in test → next: CI, merge PR #14
+2026-12-17 | [CRM-040] [@orchestrator] [MERGED] PR #14 → main 0440dad → next: CRM-038 (tasks, lean mode)
