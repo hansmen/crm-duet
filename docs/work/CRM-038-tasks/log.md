@@ -13,3 +13,29 @@
 **NEEDS-INPUT:** немає. Дефолти, змінні до реалізації: D2, D3, D7, D8.
 
 **Next:** @backend-developer — §7 плану (S0 → міграція → код → тести), повні перевірки один раз перед handoff.
+
+## [CRM-038] [@backend-developer] [DONE] — 2026-12-17
+
+**Зроблено (весь план §7, 26 AC):**
+- **S0 (борг CRM-040):** `moveDealSql` повертає `deal` лише з `upd` або знімок `d` **тільки для no-op** (угода вже в цільовій стадії), інакше `NULL`; `DealsService.move` при `deal = NULL` перечитує угоду (`findFirst` scoped): немає → 404 `Deal not found`, є → 200 з фактичним рядком. `restoreDealSql`/`restore`: `deal = NULL` при всіх фактах → 404 `Deal not found` (restore ∥ restore більше не 500). `withRefs` угод довантажує видалені стадії/пайплайни для будь-якого стану (параметр `state` прибрано). Нітпіки: JSDoc `DealsService.update` (minor 3 → прийнято ADR 0007 п. 2), `NewDeal.amountMinor`, перенос JSDoc `stages.service.ts`; тест «exclusive waits shared» тепер полить `pg_locks` до `granted = false` замість `sleep(300)`.
+- **P2003 під adapter-pg** (перевірено першим, на реальній БД): `meta.driverAdapterError.cause.{originalCode:'23503', constraint.index:'tasks_assignee_fkey'}` — та сама форма, що й P2002 → запасний варіант §9 не потрібен.
+- **Міграція** `prisma/migrations/20261217120000_add_tasks/migration.sql` (з `migrate diff … --script`, ручне `ON DELETE SET NULL ("assignee_id")` із коментарем), `Deal @@unique([workspaceId, id])`, модель `Task` + зворотні поля; застосовано до dev і test, клієнт перегенеровано; `db:drift` — «No difference detected».
+- **Код:** `src/common/prisma-errors.ts` (`isForeignKeyViolation`: P2003/P2010+23503, ім'я з `constraint.index`), `ContactRef` винесено в `contacts.schemas.ts`, `src/tasks/{constants,schemas,service,controller,module}.ts`, `app.module`. Без raw SQL і транзакцій.
+- **Тести:** unit `tasks.schemas.spec` (60), `tasks.service.spec` (31), `prisma-errors.spec` (+3), `deal-statements.spec`/`deals.service.spec` (+5); e2e `tasks.e2e-spec` (44), `tasks-isolation.e2e-spec` (18, T1–T10 + T5 для 4 цілей, у т.ч. multi-актор); int `tasks-concurrency.int-spec` (4: R1, R2, змішаний, контроль), `deals-concurrency` (+3: R3 move∥DELETE, move∥move, restore∥restore), `schema.int-spec` (+7: AC8.1, I2), `migrations.int-spec` оновлено. Helper `test/support/tasks.ts` (`createTask`, `snapshotTasks`, `invariantIT`); `tasks` у TRUNCATE (`db.ts`).
+- **Документація:** README «Tasks»; Swagger — 6 маршрутів із Zod-схемами/кодами/описами фільтрів (AC8.2 у `tasks.e2e`).
+
+**Перевірки (один раз наприкінці):** build 0; typecheck 0; lint 0 (без warning); `test` 46 файлів / 1312 тестів зелені; `test:e2e` 43 файли / 972 passed + 1 todo зелені; `db:drift` «No difference detected».
+
+**AC → тест:** за матрицею design §8 (0.1/0.2/0.4 → `deals-concurrency`+`deal-statements.spec`; 0.3 → `deals.service.spec`; 1.x/3.x/2.x/4.x/5.x/8.2 → `tasks.e2e` + schemas/service spec; 4.4/6.x → `tasks-isolation.e2e`; 7.1 → `tasks-concurrency.int`+`prisma-errors.spec`; 8.1 → `schema.int`).
+
+**Відхилення від design (дрібні):**
+1. `prisma-fake.spec.ts` («allowRelations lifts _count») оновлено: `Company`/`Deal` отримали to-many `tasks`; «модель лише з to-one» тепер `task`, а не `deal`.
+2. `tasks.service.spec`: guard `expectScopedCalls` вимагає `deletedAt` у кожному виклику, а `Membership` не soft-delete → виклики `membership.*` перевіряються окремо (`where.workspaceId`), решта — `expectScopedCalls`.
+3. `UpdateTaskBody`/`CreateTaskBody` із `null`-тілом дають «Invalid input: expected object» (як у deals; `prefault` лише для `undefined`) — у unit-тестах не покрито `null`-тіло.
+4. Індекс `deals_workspace_id_id_key` додано в очікуваний список індексів `schema.int-spec` (CRM-040).
+5. `isForeignKeyViolation` для P2010 додатково вимагає `originalCode === '23503'` (design казав лише про ім'я обмеження).
+6. Гонки R1/R2 не доводять, що обидва результати реально трапляються (недетермінізм), лише що жодного іншого немає; ROUNDS = 20.
+
+**Ризики/нотатки:** Prisma друкує warning SetNull при `generate` (очікувано, задокументовано в схемі); ручний `("assignee_id")` drift не бачить — ловить `schema.int-spec`; майбутня міграція, що перегенерує `tasks_assignee_fkey`, мусить його зберегти. `overdue` порівнює з `now()` застосунку (тести з запасом ≥ 1 год). Не комітив/не пушив.
+
+**Next:** @qa-engineer ∥ @code-reviewer.

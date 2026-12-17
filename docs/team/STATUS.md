@@ -280,3 +280,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 | [CRM-040] [@orchestrator] [MERGED] PR #14 → main 0440dad → next: CRM-038 (tasks, lean mode)
 2026-12-17 | [CRM-038] [@solution-architect] [IN-PROGRESS] brief+spec+design задач (CRUD, прив'язка, виконавець, фільтри) + S0 гонок CRM-040
 2026-12-17 | [CRM-038] [@solution-architect] [DONE] design.md (brief+spec 26 AC + design): задачі з 3 складеними FK цілей, assignee FK→memberships ON DELETE SET NULL (assignee_id) (spike: drift зелений, warning Prisma), S0 move/restore/withRefs угод (+ знайдено 500 у restore∥restore); NEEDS-INPUT немає → next: @backend-developer
+2026-12-17 | [CRM-038] [@backend-developer] [IN-PROGRESS] S0 (CRM-040 debt) → migration add_tasks → src/tasks → tests
+2026-12-17 | [CRM-038] [@backend-developer] [DONE] S0 + міграція add_tasks + src/tasks + тести (unit/e2e/isolation/races) + README; build/typecheck/lint/test(1312)/test:e2e(972)/db:drift зелені → next: @qa-engineer ∥ @code-reviewer

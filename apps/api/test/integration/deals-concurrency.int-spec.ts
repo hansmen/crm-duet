@@ -149,6 +149,44 @@ describe('deals races against PostgreSQL (CRM-040, ADR 0008)', () => {
     }
   });
 
+  it('R3 (CRM-038 AC0.1) move || DELETE of the deal: (200 with the target stage) or 404 Deal not found, never a 500', async () => {
+    for (let round = 0; round < ROUNDS; round++) {
+      const p = await fresh();
+      const deal = await createDeal(prisma, workspaceId, p.stages[0]!.id);
+      const target = p.stages[1]!.id;
+      const [move, del] = await Promise.all([run(deals.move(ctx, deal.id, MoveDealBody.parse({ stageId: target }))), run(deals.remove(ctx, deal.id))]);
+      expect(del.ok).toBe(true);
+      if (move.ok) expect(move.value).toMatchObject({ id: deal.id, stageId: target });
+      else expectNotFound(move, 'Deal not found');
+      await expectInvariants();
+    }
+  });
+
+  it('R3 (AC0.1) two moves of one deal into the SAME stage: both 200 and both answer the target stage', async () => {
+    for (let round = 0; round < ROUNDS; round++) {
+      const p = await fresh();
+      const deal = await createDeal(prisma, workspaceId, p.stages[0]!.id);
+      const target = p.stages[1]!.id;
+      const moves = await Promise.all([1, 2, 3].map(() => run(deals.move(ctx, deal.id, MoveDealBody.parse({ stageId: target })))));
+      for (const m of moves) {
+        expect(m.ok).toBe(true);
+        if (m.ok) expect(m.value).toMatchObject({ stageId: target, stage: { id: target } });
+      }
+      await expectInvariants();
+    }
+  });
+
+  it('R3 (AC0.2) restore || restore of one deal: exactly one 200 and one 404 Deal not found', async () => {
+    for (let round = 0; round < ROUNDS; round++) {
+      const p = await fresh();
+      const deal = await createDeal(prisma, workspaceId, p.stages[0]!.id, 'D', { deletedAt: new Date() });
+      const results = await Promise.all([run(deals.restore(ctx, deal.id, RestoreDealBody.parse({}))), run(deals.restore(ctx, deal.id, RestoreDealBody.parse({})))]);
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expectNotFound(results.find((r) => !r.ok)!, 'Deal not found');
+      await expectInvariants();
+    }
+  });
+
   it('R5 shared does not block shared: a deal write completes while another transaction holds the same key SHARED', async () => {
     const p = await fresh();
     const holder = prisma.$transaction(async (tx) => {
@@ -175,7 +213,15 @@ describe('deals races against PostgreSQL (CRM-040, ADR 0008)', () => {
     });
     await lockTaken;
     const del = run(stages.remove(ctx, p.id, target));
-    await new Promise((r) => setTimeout(r, 300));
+    // the EXCLUSIVE request is queued behind the open SHARED holder: an advisory lock of this class with granted = false
+    const deadline = Date.now() + 5_000;
+    let waiting = false;
+    while (!waiting && Date.now() < deadline) {
+      const rows = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND classid = 6137 AND NOT granted`;
+      waiting = rows[0]!.n > 0;
+      if (!waiting) await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(waiting, 'the exclusive lock request never showed up as granted = false in pg_locks').toBe(true);
     release();
     await holder;
     expectConflict(await del, 'Stage has deals');

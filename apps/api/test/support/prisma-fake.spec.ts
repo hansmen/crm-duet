@@ -226,9 +226,10 @@ describe('expectScopedCalls relation guard (CRM-037 S0: AC0.1-0.4)', () => {
   it('allowRelations lifts _count: true (every TO-MANY relation of the model; to-one need nothing) and orderBy of a relation', () => {
     const all = read({ select: { _count: true } }, 'company');
     expect(() => run(all, { allowRelations: { 'company.contacts': 'reason' } })).toThrow(/relation "deals" in select/);
-    expect(() => run(all, { allowRelations: { 'company.contacts': 'reason', 'company.deals': 'reason' } })).not.toThrow();
-    // a model with only to-one relations: `_count: true` counts nothing, so it passes without allowRelations
-    expect(() => run(read({ select: { _count: true } }, 'deal'))).not.toThrow();
+    expect(() => run(all, { allowRelations: { 'company.contacts': 'reason', 'company.deals': 'reason' } })).toThrow(/relation "tasks" in select/);
+    expect(() => run(all, { allowRelations: { 'company.contacts': 'reason', 'company.deals': 'reason', 'company.tasks': 'reason' } })).not.toThrow();
+    // a model with only to-one relations (task): `_count: true` counts nothing, so it passes without allowRelations
+    expect(() => run(read({ select: { _count: true } }, 'task'))).not.toThrow();
     const ordered = read({ orderBy: { company: { name: 'asc' } } });
     expect(() => run(ordered, { allowRelations: { 'contact.company': 'sorted by the name of its own company; the order leaks nothing' } })).not.toThrow();
   });

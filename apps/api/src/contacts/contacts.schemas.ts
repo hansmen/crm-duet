@@ -69,6 +69,10 @@ export type ListContactsQuery = z.infer<typeof ListContactsQuery>;
 export const CompanyRef = z.object({ id: z.uuid(), name: z.string() });
 export type CompanyRef = z.infer<typeof CompanyRef>;
 
+/** The contact as other resources show it (deals, tasks): the active contact's id and name. */
+export const ContactRef = z.object({ id: z.uuid(), firstName: z.string(), lastName: z.string().nullable() });
+export type ContactRef = z.infer<typeof ContactRef>;
+
 export const ContactView = z.object({
   id: z.uuid(),
   firstName: z.string(),

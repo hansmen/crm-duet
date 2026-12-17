@@ -265,6 +265,31 @@ describe('DealsService writes', () => {
     expect(lastSql(h).values).toEqual(expect.arrayContaining([WS, D, S2]));
   });
 
+  it('move: deal = NULL with every fact true (a concurrent writer won) re-reads the deal: gone -> 404, there -> the ACTUAL row (AC0.1)', async () => {
+    const h = setup();
+    h.queryRaw.mockResolvedValue([{ dealFound: true, stageFound: true, samePipeline: true, deal: null }]);
+    h.deal.findFirst = null;
+    await expect(h.service.move(member, D, MoveDealBody.parse({ stageId: S2 }))).rejects.toEqual(new NotFoundException('Deal not found'));
+    h.deal.findFirst = { ...row, stageId: S2 };
+    h.stage.findMany = [{ ...stageRef, id: S2 }];
+    await expect(h.service.move(member, D, MoveDealBody.parse({ stageId: S2 }))).resolves.toMatchObject({ id: D, stageId: S2 });
+  });
+
+  it('restore: deal = NULL with every fact true (a concurrent restore won) is a 404 Deal not found (AC0.2)', async () => {
+    const h = setup();
+    h.queryRaw.mockResolvedValue([{ dealFound: true, stageFound: true, samePipeline: true, pipelineActive: true, stageActive: true, deal: null }]);
+    await expect(h.service.restore(admin, D, RestoreDealBody.parse({}))).rejects.toEqual(new NotFoundException('Deal not found'));
+  });
+
+  it('an ACTIVE deal whose stage and pipeline were deleted meanwhile still gets its view: 5 queries (AC0.3)', async () => {
+    const h = setup();
+    h.stage.findMany = (args: any) => (args.where.deletedAt === null ? [] : [stageRef]);
+    h.pipeline.findMany = (args: any) => (args.where.deletedAt === null ? [] : [pipelineRef]);
+    const view = await h.service.get(member, D);
+    expect(view).toMatchObject({ stage: stageRef, pipeline: pipelineRef });
+    expect(h.calls).toHaveLength(5); // deal + (stage, pipeline) active + (stage, pipeline) deleted
+  });
+
   it('restore: Deal 404, Stage 404, other pipeline 409, Pipeline is deleted 409, Stage is deleted 409, in that order', async () => {
     const h = setup();
     const facts = (f: object) => h.queryRaw.mockResolvedValue([{ dealFound: true, stageFound: true, samePipeline: true, pipelineActive: true, stageActive: true, deal: json, ...f }]);

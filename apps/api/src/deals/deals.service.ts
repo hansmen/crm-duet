@@ -126,13 +126,13 @@ export class DealsService {
       this.prisma.deal.findMany({ where, orderBy: orderOf(q), skip: q.offset, take: q.limit, select: SELECT }),
       this.prisma.deal.count({ where }),
     ]);
-    return { items: await this.withRefs(ctx, rows.map(fromPrisma), state), total, limit: q.limit, offset: q.offset };
+    return { items: await this.withRefs(ctx, rows.map(fromPrisma)), total, limit: q.limit, offset: q.offset };
   }
 
   async get(ctx: WorkspaceContext, id: string): Promise<DealView> {
     const row = await this.prisma.deal.findFirst({ where: { ...scoped(ctx.workspaceId), id }, select: SELECT });
     if (!row) throw dealNotFound();
-    return (await this.withRefs(ctx, [fromPrisma(row)], 'active'))[0]!;
+    return (await this.withRefs(ctx, [fromPrisma(row)]))[0]!;
   }
 
   async create(ctx: WorkspaceContext, b: CreateDealBody): Promise<DealView> {
@@ -159,9 +159,13 @@ export class DealsService {
     if (!f.stageFound) throw stageNotFound();
     if (!f.contactFound) throw contactNotFound();
     if (!f.companyFound) throw companyNotFound();
-    return (await this.withRefs(ctx, [f.deal!], 'active'))[0]!;
+    return (await this.withRefs(ctx, [f.deal!]))[0]!;
   }
 
+  /**
+   * The pre-check of the contact/company runs before the write and is not atomic with it: a contact deleted in between
+   * stays linked to the deal and reads as `null` — accepted by ADR 0007 point 2 (CRM-040 minor 3).
+   */
   async update(ctx: WorkspaceContext, id: string, b: UpdateDealBody): Promise<DealView> {
     const [contactOk, companyOk] = await Promise.all([
       typeof b.contactId === 'string' ? this.activeContact(ctx, b.contactId) : true,
@@ -183,7 +187,7 @@ export class DealsService {
     }
     const rows = await this.prisma.deal.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId), id }, data, select: SELECT });
     if (rows.length !== 1) throw dealNotFound();
-    return (await this.withRefs(ctx, rows.map(fromPrisma), 'active'))[0]!;
+    return (await this.withRefs(ctx, rows.map(fromPrisma)))[0]!;
   }
 
   async move(ctx: WorkspaceContext, id: string, b: MoveDealBody): Promise<DealView> {
@@ -195,7 +199,14 @@ export class DealsService {
     if (!f.dealFound) throw dealNotFound();
     if (!f.stageFound) throw stageNotFound();
     if (!f.samePipeline) throw new ConflictException(OTHER_PIPELINE_MESSAGE);
-    return (await this.withRefs(ctx, [f.deal!], 'active'))[0]!;
+    let deal = f.deal;
+    if (deal === null) {
+      // The facts allowed the move but a concurrent writer got there first (deleted / already moved): the actual row.
+      const row = await this.prisma.deal.findFirst({ where: { ...scoped(ctx.workspaceId), id }, select: SELECT });
+      if (!row) throw dealNotFound();
+      deal = fromPrisma(row);
+    }
+    return (await this.withRefs(ctx, [deal]))[0]!;
   }
 
   async remove(ctx: WorkspaceContext, id: string): Promise<void> {
@@ -217,7 +228,8 @@ export class DealsService {
     if (!f.samePipeline) throw new ConflictException(OTHER_PIPELINE_MESSAGE);
     if (!f.pipelineActive) throw new ConflictException(PIPELINE_DELETED_MESSAGE);
     if (!f.stageActive) throw new ConflictException(STAGE_DELETED_MESSAGE);
-    return (await this.withRefs(ctx, [f.deal!], 'active'))[0]!;
+    if (f.deal === null) throw dealNotFound(); // a concurrent restore won: the deal is no longer in the trash
+    return (await this.withRefs(ctx, [f.deal]))[0]!;
   }
 
   /** `[lock, statement]` at READ COMMITTED: the snapshot of the statement is taken after the lock (CRM-006 S1). */
@@ -237,11 +249,12 @@ export class DealsService {
 
   /**
    * The views of a page of deals with at most four scoped queries (stages, pipelines, contacts, companies; none when no
-   * row needs it) plus, in the trash only, one more for the stages and one for the pipelines that are deleted (D9).
+   * row needs it) plus, only when some stage/pipeline is not among the active ones (trash, or deleted meanwhile), one
+   * more for the stages and one for the pipelines that are deleted (D9, CRM-038 AC0.3).
    * A deleted or foreign contact/company is never loaded, so it cannot leak its name: `null`. A stage or pipeline that
-   * cannot be found for an ACTIVE deal breaks I-D: a 500 (`Error`), never a half view.
+   * cannot be found in either state breaks the reference invariant: a 500 (`Error`), never a half view.
    */
-  private async withRefs(ctx: WorkspaceContext, rows: DealRow[], state: RecordState): Promise<DealView[]> {
+  private async withRefs(ctx: WorkspaceContext, rows: DealRow[]): Promise<DealView[]> {
     const ws = ctx.workspaceId;
     const ids = (pick: (r: DealRow) => string | null) => [...new Set(rows.flatMap((r) => pick(r) ?? []))];
     const stageIds = ids((r) => r.stageId);
@@ -260,8 +273,9 @@ export class DealsService {
     ]);
     const stageById = new Map(stages.map((s) => [s.id, s]));
     const pipelineById = new Map(pipelines.map((p) => [p.id, p]));
-    if (state === 'deleted') {
-      // The trash shows the deals of deleted stages/pipelines too (the admin sees those in their trashes, D9).
+    {
+      // A stage/pipeline missing among the active ones is read from the deleted: the trash shows such deals (D9), and an
+      // active deal can meet one deleted between the write and this projection (CRM-038 AC0.3). Still missing -> 500.
       const missingStages = stageIds.filter((id) => !stageById.has(id));
       const missingPipelines = pipelineIds.filter((id) => !pipelineById.has(id));
       const [deletedStages, deletedPipelines] = await Promise.all([

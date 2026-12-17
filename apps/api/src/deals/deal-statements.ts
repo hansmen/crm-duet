@@ -65,7 +65,7 @@ const DEAL_COLUMNS = Prisma.raw(
 export interface NewDeal {
   title: string;
   stageId: string;
-  /** Minor units; a string keeps the full precision through the driver (cast to bigint in SQL). */
+  /** Minor units as a number (< 2^53, D5); the statement turns it into a string for the driver and casts it to bigint. */
   amountMinor: number | null;
   currency: string | null;
   contactId: string | null;
@@ -107,7 +107,10 @@ export function createDealSql(ws: string, b: NewDeal, now: Date): Prisma.Sql {
 
 /**
  * POST /deals/:id/move: an active deal goes to an active stage of the SAME pipeline. A move into the stage the deal is
- * already in is a successful no-op (the row is returned unchanged, `updated_at` too).
+ * already in (by the snapshot) is a successful no-op (the row is returned unchanged, `updated_at` too).
+ * `deal` is NULL when every fact allows the move but the UPDATE did not happen because a concurrent writer changed the
+ * row after the snapshot (EvalPlanQual: deleted, or already in the target stage); the snapshot row `d` is stale then, so
+ * the service re-reads the deal (CRM-038 AC0.1).
  */
 export function moveDealSql(ws: string, dealId: string, stageId: string, now: Date): Prisma.Sql {
   return Prisma.sql`
@@ -130,14 +133,16 @@ export function moveDealSql(ws: string, dealId: string, stageId: string, now: Da
       RETURNING ${DEAL_RETURNING}
     )
     SELECT f."dealFound", f."stageFound", f."samePipeline",
-           COALESCE((SELECT row_to_json(upd) FROM upd), (SELECT row_to_json(d) FROM d)) AS deal
+           COALESCE((SELECT row_to_json(upd) FROM upd),
+                    (SELECT row_to_json(d) FROM d WHERE f."stageFound" AND d."stageId" = (SELECT id FROM st))) AS deal
     FROM facts f`;
 }
 
 /**
  * POST /deals/:id/restore: a deleted deal becomes active in `stageId` (an ACTIVE stage of its pipeline) or, without it,
  * in the stage it was deleted from. The target stage and its pipeline must be active; a deleted contact / company does
- * not block (the view shows null). The facts are ordered as the errors of AC5.4.
+ * not block (the view shows null). The facts are ordered as the errors of AC5.4. `deal` is NULL when every fact allows
+ * the restore but the UPDATE did not happen (a concurrent restore won): the service answers 404 (CRM-038 AC0.2).
  */
 export function restoreDealSql(ws: string, dealId: string, stageId: string | null, now: Date): Prisma.Sql {
   return Prisma.sql`

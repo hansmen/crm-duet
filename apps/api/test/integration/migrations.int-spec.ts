@@ -39,6 +39,7 @@ describe('migrations (S2)', () => {
       'refresh_tokens',
       'sessions',
       'stages',
+      'tasks',
       'users',
       'workspaces',
     ]);
@@ -122,6 +123,20 @@ describe('migrations (S2)', () => {
         constraint_name: 'stages_workspace_id_pipeline_id_fkey',
         delete_rule: 'NO ACTION',
       },
+      { constraint_name: 'tasks_assignee_fkey', delete_rule: 'SET NULL' },
+      {
+        constraint_name: 'tasks_workspace_id_company_id_fkey',
+        delete_rule: 'NO ACTION',
+      },
+      {
+        constraint_name: 'tasks_workspace_id_contact_id_fkey',
+        delete_rule: 'NO ACTION',
+      },
+      {
+        constraint_name: 'tasks_workspace_id_deal_id_fkey',
+        delete_rule: 'NO ACTION',
+      },
+      { constraint_name: 'tasks_workspace_id_fkey', delete_rule: 'CASCADE' },
     ]);
   });
 
