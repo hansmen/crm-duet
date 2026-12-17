@@ -35,6 +35,7 @@ const p2002 = (index: string, code = 'P2002') =>
 function setup() {
   const pipeline: Record<string, unknown> = { findMany: [row], count: 1, findFirst: row, updateManyAndReturn: [row], updateMany: { count: 1 } };
   const stage: Record<string, unknown> = { findMany: [stageRow] };
+  const locks: { sql: unknown; promise: Promise<number> }[] = [];
   const raw = { queryRaw: vi.fn().mockResolvedValue([FACTS_OK]) };
   const transaction = vi.fn(async (ops: Promise<unknown>[], _options?: unknown) => Promise.all(ops));
   const allow = {
@@ -43,10 +44,15 @@ function setup() {
       calls.push({ model: '$queryRaw', method: 'sql', args: sql });
       return raw.queryRaw(sql);
     },
-    $executeRaw: () => Promise.resolve(1),
+    // the lock promises, in call order: `ops[0]` of a batch must be one of them (checked by identity)
+    $executeRaw: (sql: unknown) => {
+      const p = Promise.resolve(1);
+      locks.push({ sql, promise: p });
+      return p;
+    },
   };
   const { prisma, calls, delegates } = guardedPrisma({ pipeline, stage }, { allow });
-  return { service: new PipelinesService(prisma), calls: calls as PrismaCall[], pipeline, stage, raw, transaction, delegates };
+  return { service: new PipelinesService(prisma), calls: calls as PrismaCall[], pipeline, stage, raw, transaction, delegates, locks };
 }
 /** The model calls only: `$queryRaw` entries are not Prisma delegate calls (the guard walks delegates). */
 const modelCalls = (calls: PrismaCall[]) => calls.filter((c) => !c.model.startsWith('$'));
@@ -58,7 +64,7 @@ describe('PipelinesService tenant guard (ADR 0006/0007/0008, AC11.21)', () => {
     ['list deleted=only', (s) => s.list(admin, query({ deleted: 'only' })), () => undefined],
     ['get', (s) => s.get(member, ID), () => undefined],
     ['rename', (s) => s.rename(admin, ID, UpdatePipelineBody.parse({ name: 'X' })), () => undefined],
-    ['remove', (s) => s.remove(admin, ID), () => undefined],
+    ['remove', (s) => s.remove(admin, ID), (h) => h.raw.queryRaw.mockResolvedValue([{ found: true, noDeals: true }])],
     ['create', (s) => s.create(admin, CreatePipelineBody.parse({ name: 'X' })), () => undefined],
     ['restore', (s) => s.restore(admin, ID), (h) => h.raw.queryRaw.mockResolvedValue([{ found: true, underLimit: true, nameFree: true, pipeline: json(row), stages: [] }])],
   ];
@@ -140,6 +146,7 @@ describe('PipelinesService writes (facts of the statement -> errors, BR12)', () 
     expect(view.stages).toHaveLength(1);
     const [ops, options] = h.transaction.mock.calls[0]!;
     expect(ops).toHaveLength(2);
+    expect(ops[0]).toBe(h.locks[0]!.promise); // the lock itself is the FIRST element of the batch
     expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     // the statement carries the default template when the body has no stages
     const sql = h.raw.queryRaw.mock.calls[0]![0] as Prisma.Sql;
@@ -185,6 +192,7 @@ describe('PipelinesService writes (facts of the statement -> errors, BR12)', () 
     await expect(h.service.rename(admin, ID, UpdatePipelineBody.parse({ name: 'N' }))).resolves.toMatchObject({ id: ID });
     const [ops, options] = h.transaction.mock.calls[0]!;
     expect(ops).toHaveLength(2);
+    expect(ops[0]).toBe(h.locks[0]!.promise); // the lock itself is the FIRST element of the batch
     expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     expect(h.calls[0]!.args).toEqual({ where: { workspaceId: WS, deletedAt: null, id: ID }, data: { name: 'N' }, select: expect.any(Object) });
     h.pipeline.updateManyAndReturn = [];
@@ -200,13 +208,25 @@ describe('PipelinesService writes (facts of the statement -> errors, BR12)', () 
     await expect(h.service.rename(admin, ID, UpdatePipelineBody.parse({ name: 'N' }))).rejects.toBe(other);
   });
 
-  it('remove: sets deletedAt on an active pipeline of the workspace; count 0 is a 404; no lock, no transaction', async () => {
+  it('remove: batch [pipelineStagesLock exclusive, deletePipelineSql] at READ COMMITTED; 404 before 409 has deals', async () => {
     const h = setup();
+    h.raw.queryRaw.mockResolvedValue([{ found: true, noDeals: true }]);
     await expect(h.service.remove(admin, ID)).resolves.toBeUndefined();
-    expect(h.calls[0]!.args).toMatchObject({ where: { workspaceId: WS, deletedAt: null, id: ID }, data: { deletedAt: expect.any(Date) } });
-    expect(h.transaction).not.toHaveBeenCalled();
-    h.pipeline.updateMany = { count: 0 };
+    const [ops, options] = h.transaction.mock.calls[0]!;
+    expect(ops).toHaveLength(2);
+    expect(ops[0]).toBe(h.locks[0]!.promise);
+    expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+    const lock = h.locks[0]!.sql as Prisma.Sql;
+    expect(lock.strings.join('?')).toContain('pg_advisory_xact_lock(');
+    expect(lock.strings.join('?')).not.toContain('_shared');
+    expect(lock.values).toEqual([6137, WS, WS, ID]);
+    expect(h.calls.filter((c) => !c.model.startsWith('$'))).toHaveLength(0); // no model call: one statement
+    h.raw.queryRaw.mockResolvedValue([{ found: false, noDeals: true }]);
     await expect(h.service.remove(admin, ID)).rejects.toEqual(new NotFoundException('Pipeline not found'));
+    h.raw.queryRaw.mockResolvedValue([{ found: false, noDeals: false }]);
+    await expect(h.service.remove(admin, ID)).rejects.toEqual(new NotFoundException('Pipeline not found'));
+    h.raw.queryRaw.mockResolvedValue([{ found: true, noDeals: false }]);
+    await expect(h.service.remove(admin, ID)).rejects.toEqual(new ConflictException('Pipeline has deals'));
   });
 
   it('restore: 404 first, then limit, then name (BR12); success returns the pipeline and its active stages', async () => {

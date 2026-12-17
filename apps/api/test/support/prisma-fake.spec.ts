@@ -163,9 +163,9 @@ describe('expectScopedCalls relation guard (CRM-037 S0: AC0.1-0.4)', () => {
     ['include at depth 2', read({ include: { contacts: { where: scoped, include: { company: true } } } }, 'company'), /relation "company" in include/],
     ['_count of a relation', read({ select: { _count: { select: { contacts: true } } } }, 'company'), /relation "contacts" in select/],
     ['_count with an unscoped where', read({ select: { _count: { select: { contacts: { where: { deletedAt: null } } } } } }, 'company'), /relation "contacts" in select/],
-    ['_count: true counts every relation unscoped', read({ select: { id: true, _count: true } }, 'company'), /relation "[a-z]+" in select/],
-    ['_count: true under include', read({ include: { _count: true } }, 'company'), /relation "[a-z]+" in include/],
-    ['_count: { select: true }', read({ select: { _count: { select: true } } }, 'company'), /relation "[a-z]+" in select/],
+    ['_count: true counts every to-many relation unscoped', read({ select: { id: true, _count: true } }, 'company'), /relation "(contacts|deals)" in select/],
+    ['_count: true under include', read({ include: { _count: true } }, 'company'), /relation "(contacts|deals)" in include/],
+    ['_count: { select: true }', read({ select: { _count: { select: true } } }, 'company'), /relation "(contacts|deals)" in select/],
     ['orderBy a field of a to-one relation', read({ orderBy: { company: { name: 'asc' } } }), /relation "company" in orderBy/],
     ['orderBy a relation in an array', read({ orderBy: [{ createdAt: 'asc' }, { company: { name: 'asc' } }] }), /relation "company" in orderBy/],
     ['orderBy the _count of a to-many relation', read({ orderBy: { contacts: { _count: 'desc' } } }, 'company'), /relation "contacts" in orderBy/],
@@ -223,10 +223,12 @@ describe('expectScopedCalls relation guard (CRM-037 S0: AC0.1-0.4)', () => {
     expect(() => run(call('create', { data: { workspaceId: WS, company: { connect: {} } } }, 'contact'), { allowRelations: { 'contact.company': 'reason' } })).not.toThrow();
   });
 
-  it('allowRelations lifts _count: true (every relation of the model) and orderBy of a relation', () => {
+  it('allowRelations lifts _count: true (every TO-MANY relation of the model; to-one need nothing) and orderBy of a relation', () => {
     const all = read({ select: { _count: true } }, 'company');
-    expect(() => run(all, { allowRelations: { 'company.contacts': 'reason' } })).toThrow(/relation "workspace" in select/);
-    expect(() => run(all, { allowRelations: { 'company.contacts': 'reason', 'company.workspace': 'reason' } })).not.toThrow();
+    expect(() => run(all, { allowRelations: { 'company.contacts': 'reason' } })).toThrow(/relation "deals" in select/);
+    expect(() => run(all, { allowRelations: { 'company.contacts': 'reason', 'company.deals': 'reason' } })).not.toThrow();
+    // a model with only to-one relations: `_count: true` counts nothing, so it passes without allowRelations
+    expect(() => run(read({ select: { _count: true } }, 'deal'))).not.toThrow();
     const ordered = read({ orderBy: { company: { name: 'asc' } } });
     expect(() => run(ordered, { allowRelations: { 'contact.company': 'sorted by the name of its own company; the order leaks nothing' } })).not.toThrow();
   });

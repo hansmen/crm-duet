@@ -15,3 +15,28 @@
 **Ризики:** контенція lock-а пайплайна; парсер relation сторожа і 3-польовий FK; BigInt-серіалізація; ICU-список валют.
 **NEEDS-INPUT:** немає (дефолти D5/D6/D9 можна змінити до реалізації).
 **Next:** @backend-developer — план §6 (S0 → міграція → код → тести, повний набір перевірок один раз).
+
+## [CRM-040] [@backend-developer] [DONE] — 2026-12-17
+**Що зроблено (весь план §6, 30 AC):**
+- **S0 (борг CRM-037):** `pipelineStagesLock(prisma, ws, { pipelineId } | { stageId } | { dealId }, 'exclusive' | 'shared')` — ключ `hashtext(ws || ':' || (SELECT … FROM <pipelines|stages|deals> WHERE workspace_id = ws AND id = $id))` у SQL; чужий/невідомий id ⇒ NULL ⇒ lock не береться (перевірено в `pg_locks`). Нітпіки: `_count: true` у сторожі вимагає allow лише для to-many; тест «lock first» перевіряє `ops[0]` за ідентичністю; AND→OR-мутації ловить точний рядок гейта + загальний тест «жоден факт не з OR»; JSDoc `stages.service.ts`/`advisory-locks.ts`, ADR 0008 «Consequences» оновлено.
+- **Міграція `20261217100000_add_deals`:** SQL з `prisma migrate diff … --script` + 3 CHECK вручну (amount 0..10^15−1, currency `^[A-Z]{3}$`, пара amount/currency); застосована до dev і test, клієнт перегенеровано, `db:drift` — No difference. `deals` додано в TRUNCATE (`test/support/db.ts`). Нові unique: `stages(workspace_id, pipeline_id, id)`, `contacts(workspace_id, id)`.
+- **Код:** `src/deals/{deals.schemas,deals.constants,deal-statements,deals.service,deals.controller,deals.module}.ts`, `src/common/currency.ts` (+spec), `Notes` перенесено в `common/text.ts` (реекспорт у contacts), `DealsModule` в `app.module`. Pipelines: `deleteStageSql` + факт `noDeals`, новий `deletePipelineSql` (batch exclusive-lock), `STAGE_HAS_DEALS_MESSAGE`/`PIPELINE_HAS_DEALS_MESSAGE`, Swagger 409 в обох DELETE.
+- **README:** розділ «Deals» (+ уточнення Pipelines); Swagger описує масштаб `amountMinor`.
+
+**Артефакти:** `apps/api/src/deals/*`, `apps/api/src/common/{currency,advisory-locks}*.ts`, `apps/api/prisma/migrations/20261217100000_add_deals/`, `apps/api/test/{deals,deals-isolation}.e2e-spec.ts`, `apps/api/test/integration/deals-concurrency.int-spec.ts`, `apps/api/test/support/deals.ts`.
+
+**Перевірки (один повний прогін перед handoff):** build ✓; typecheck ✓; lint ✓ (0 помилок); `test` 1214/1214 unit (44 файли; було 1065); `test:e2e` 887 passed + 1 todo (39 файлів, разом з int); `db:drift` — No difference.
+**Нові тести:** unit — `deals.schemas.spec` 61, `deal-statements.spec` 26, `deals.service.spec` 31, `advisory-locks.spec` 6, `currency.spec` 12, доповнення pipelines/stages/prisma-fake; e2e — `deals.e2e` 55, `deals-isolation.e2e` 19 (T1–T10 з T5); int — `deals-concurrency` 7 (R1–R5 ×10 ітерацій + I-D + shared∥shared + exclusive чекає shared), `pipelines-concurrency` +4 (AC0.1: pg_locks, чужий id не чекає), `schema.int` +10 (AC9.1).
+**AC → тест:** за матрицею design §7; AC6.1–6.3 покриті в `deals.e2e` S6 (не в stages/pipelines.e2e — див. відхилення).
+
+**Відхилення від design:**
+1. AC1.3 «не-JSON тіло → 400 з `title`»: насправді 400 дає body-parser Express (`Unexpected token…`, як для всіх ресурсів), без префікса поля; з префіксом `title` — лише порожнє тіло. Тест перевіряє це розрізнення.
+2. AC6.1–6.3 e2e лежать у `deals.e2e-spec.ts` (S6), а не в доповненнях `stages.e2e`/`pipelines.e2e` — щоб не дублювати фікстури; unit-частина — у `pipeline-statements.spec`/`stages.service.spec`/`pipelines.service.spec`, як у матриці.
+3. `UpdateDealBody`: «хоч одне поле» враховує і `stageId`, щоб `{stageId}` давав одну помилку (`stageId: use POST …`), а не дві.
+4. `restoreDealSql`: стан стадії читається двома UNION-гілками (`deleted_at IS NULL` / `IS NOT NULL`), а не одним запитом без стану — щоб кожен tenant-запит називав стан (вимога сторожа statements-спеків). Семантика як у design.
+5. Сума в `createDealSql` іде в драйвер рядком і кастується `::bigint` (повна точність).
+6. Додатково: сторож `expectScopedCalls` — `_count: true` вимагає allow лише для to-many (нітпіт AC0.2).
+
+**Ризики/зауваги:** гонки R1–R5 — ймовірнісні (10 ітерацій), обидві допустимі гілки перевіряються, але яка саме спрацює — залежить від планувальника. ICU-список валют залежить від Node (unit фіксує USD/EUR/UAH/JPY ✓, ABC ✗). У `schema.int` індекс `contacts_workspace_id_id_key` додано до очікуваного переліку індексів контактів.
+**Не робилось:** коміт/пуш (за правилами); Swagger-UI вручну не відкривався (перевірено `/docs-json` в e2e).
+**Next:** @qa-engineer ∥ @code-reviewer

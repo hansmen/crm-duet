@@ -144,11 +144,12 @@ function walkSelection(w: Walk, model: string, args: Record<string, any>): void 
     for (const [field, value] of Object.entries(sel)) {
       if (value === false || value === undefined) continue;
       if (field === '_count') {
-        // `_count: true` (or `select: true`) counts EVERY relation of the model with no `where`: each one must be allowed.
+        // `_count: true` (or `select: true`) counts EVERY TO-MANY relation of the model with no `where` (Prisma counts
+        // no to-one relation): each of those must be allowed.
         const all = value === true || (isObject(value) && value.select === true);
         const counted = isObject(value) && isObject(value.select) ? value.select : {};
         if (all) {
-          for (const name of relations.keys()) if (!isAllowed(w, model, name)) throw relationError(w, name, kind);
+          for (const [name, rel] of relations) if (rel.list && !isAllowed(w, model, name)) throw relationError(w, name, kind);
         }
         for (const [name, v] of Object.entries(counted)) {
           if (v !== false && relations.has(name)) checkSelected(w, model, name, v, kind);
@@ -201,7 +202,7 @@ function walkData(w: Walk, model: string, data: unknown): void {
  * AND/OR/NOT and every relation filter) and `data` using relation metadata from `prisma/schema.prisma`:
  *   - a relation in `select`/`include` passes only as a to-many with its own scoped `where`;
  *   - a relation filter in `where` must itself carry `workspaceId` (and `deletedAt` null/not-null for soft-delete models);
- *   - `_count: true` counts every relation without a `where`: each relation of the model must be allowed;
+ *   - `_count: true` counts every to-many relation without a `where`: each to-many relation of the model must be allowed (to-one: no);
  *   - a relation in `orderBy` (a field of the related row, or its `_count`) reads unscoped rows: it needs `allowRelations`;
  *   - a nested relation write in `data` (connect, create, ...) is forbidden (the reference is a scalar FK, ADR 0007).
  * `allowRelations` lifts the rule for one `<model>.<field>` (e.g. `contact.company`) and needs a non-empty reason.

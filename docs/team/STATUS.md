@@ -269,3 +269,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 | [CRM-037] [@orchestrator] [MERGED] PR #13 → main 08c29cf → next: CRM-040 (paused by user)
 2026-12-17 | [CRM-040] [@solution-architect] [IN-PROGRESS] design.md угод (spec + модель + API + lock-и + план), економний режим
 2026-12-17 | [CRM-040] [@solution-architect] [DONE] design.md: spec 30 AC + модель (deals, складені FK, CHECK-и) + API 7 маршрутів + lock-и (shared/exclusive 6137, ключ з рядка свого ws — закриває minor 2a) + план для одного виконавця; NEEDS-INPUT немає → next: @backend-developer
+2026-12-17 | [CRM-040] [@backend-developer] [IN-PROGRESS] S0 + міграція add_deals + модуль deals + тести
+2026-12-17 | [CRM-040] [@backend-developer] [DONE] S0 (lock-ключ з рядка свого ws, нітпіки, ADR 0008) + міграція add_deals + модуль deals (7 маршрутів, noDeals у DELETE стадії/пайплайна) + README; build/typecheck/lint ✓, unit 1214, e2e+int 887, db:drift чисто → next: @qa-engineer ∥ @code-reviewer

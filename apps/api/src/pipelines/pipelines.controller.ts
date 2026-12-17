@@ -109,6 +109,7 @@ export class PipelinesController {
   @ApiNotFoundResponse({ description: PIPELINE_NOT_FOUND })
   @ApiNoContentResponse({ description: 'Deleted' })
   @ApiForbiddenResponse({ description: ROLE_OR_CSRF })
+  @ApiConflictResponse({ description: 'An active deal sits in a stage of the pipeline (`Pipeline has deals`); move or delete the deals first' })
   async remove(@CurrentWorkspace() ws: WorkspaceContext, @Param('pipelineId', PIPELINE_ID) id: string): Promise<void> {
     await this.pipelines.remove(ws, id);
   }

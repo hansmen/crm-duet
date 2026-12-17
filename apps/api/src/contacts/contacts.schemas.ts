@@ -2,13 +2,13 @@ import { z } from 'zod';
 import { Email } from '../common/email.js';
 import { normalizeEmail } from '../common/normalize-email.js';
 import { PaginationQuery, pageOf } from '../common/pagination.js';
-import { plainText, queryText } from '../common/text.js';
+import { Notes, plainText, queryText } from '../common/text.js';
 import { UuidField } from '../common/uuid.js';
 
 export const PersonName = plainText({ max: 100 }); // BR1: firstName, lastName
 export const JobTitle = plainText({ max: 100 }); // BR5
 export const Phone = plainText({ max: 50 }); // BR4
-export const Notes = plainText({ max: 5000, multiline: true }); // BR6
+export { Notes }; // BR6; defined in common/text.ts (shared with deals)
 
 /** Absent = no change (PATCH) or null (create); `null` = clear. */
 const optional = <T extends z.ZodType>(t: T) => t.nullable().optional();

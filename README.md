@@ -274,7 +274,7 @@ Contacts (CRM-036) live under `/v1/workspaces/:workspaceId/contacts` (ADR 0004);
 
 ## Pipelines and stages
 
-Pipelines and their stages (CRM-037) live under `/v1/workspaces/:workspaceId/pipelines` (ADR 0004); every route needs workspace membership. They are the configuration deals (CRM-040) will refer to. There are no deals yet.
+Pipelines and their stages (CRM-037) live under `/v1/workspaces/:workspaceId/pipelines` (ADR 0004); every route needs workspace membership. They are the configuration the deals (CRM-040, next section) refer to.
 
 | Route | Role | Notes |
 | --- | --- | --- |
@@ -282,13 +282,13 @@ Pipelines and their stages (CRM-037) live under `/v1/workspaces/:workspaceId/pip
 | `POST /pipelines` | admin+ | body `{ name, stages?: [{ name, type? }] }` (1..20 stages with distinct names); without `stages` the default six are created; `201`; `409` for the limit or a taken name |
 | `GET /pipelines/:pipelineId` | member | `200`; a deleted pipeline is `404` |
 | `PATCH /pipelines/:pipelineId` | admin+ | body `{ name }` (stages are changed on their own routes); `409` for a taken name |
-| `DELETE /pipelines/:pipelineId` | admin+ | soft delete, `204`; the stages are kept untouched |
+| `DELETE /pipelines/:pipelineId` | admin+ | soft delete, `204`; the stages are kept untouched; `409 Pipeline has deals` while an active deal sits in any of its stages |
 | `POST /pipelines/:pipelineId/restore` | admin+ | `200` with the pipeline and its stages; the body is ignored; `409` if the limit is reached or the name is taken |
 | `GET /pipelines/:pipelineId/stages` | member (`?deleted=only` admin+) | `200 { items, total, limit, offset }` (ADR 0005) by position; at most 20 active, so the default page holds all. `?deleted=only` is the paginated trash (`deletedAt desc, id desc`) |
 | `POST /pipelines/:pipelineId/stages` | admin+ | body `{ name, type?, position? }`; inserts at `position` (the following stages shift by one; at or past the end, or absent, appends); `201` with the stage |
 | `PUT /pipelines/:pipelineId/stages/order` | admin+ | body `{ stageIds }`; `200 { items }` in the new order |
 | `PATCH /pipelines/:pipelineId/stages/:stageId` | admin+ | body `{ name?, type? }`, at least one; the position is never changed here |
-| `DELETE /pipelines/:pipelineId/stages/:stageId` | admin+ | soft delete, `204`; the following stages move up; `409` for the last active stage |
+| `DELETE /pipelines/:pipelineId/stages/:stageId` | admin+ | soft delete, `204`; the following stages move up; `409 Stage has deals` while an active deal sits in the stage; `409` for the last active stage |
 | `POST /pipelines/:pipelineId/stages/:stageId/restore` | admin+ | `200`; the stage returns at the END of the pipeline; `409` if the limit is reached or the name is taken |
 
 - **Default pipeline (ADR 0009):** every workspace starts with one pipeline, **Sales**, with the stages `Lead`, `Qualified`,
@@ -312,6 +312,38 @@ Pipelines and their stages (CRM-037) live under `/v1/workspaces/:workspaceId/pip
 - **Soft delete (ADR 0006):** deleting a pipeline hides it and its stages (`404` on every route below it); restoring it brings
   back the same stages at the same positions. `?deleted=only` is the trash for admin or owner. An invalid UUID in a path is
   `404 Pipeline not found` / `404 Stage not found` (never `400`); a stage of another pipeline or workspace is a `404` too.
+
+## Deals
+
+Deals (CRM-040) live under `/v1/workspaces/:workspaceId/deals` (ADR 0004); every route needs workspace membership. A deal sits in a
+**stage** of a pipeline; its pipeline is the pipeline of that stage, and its `status` is the **type of the stage** (`open`, `won`,
+`lost`; not stored, so changing a stage's type changes the status of its deals). Soft delete as in ADR 0006.
+
+| Route | Role | Notes |
+| --- | --- | --- |
+| `GET /deals` | member (`?deleted=only` admin+) | `200 { items, total, limit, offset }` (ADR 0005). Filters (AND): `q` (substring of the title, case-insensitive, `% _ \` literal), `pipelineId`, `stageId`, `status`, `contactId`, `companyId` (deals of an **active** contact/company of the workspace; a deleted, foreign or unknown one is an empty page). `sort` = `title`, `amountMinor`, `expectedCloseDate`, `createdAt` (default), `updatedAt`; `order` = `asc`/`desc` (default `desc`); NULLs always last; `id` ends the order. `?deleted=only` is the trash |
+| `POST /deals` | member | body `{ title, stageId, amountMinor?, currency?, contactId?, companyId?, expectedCloseDate?, notes? }`; `201`; `404 Stage / Contact / Company not found` (in that order) for an unknown, foreign or deleted target |
+| `GET /deals/:dealId` | member | `200`; a deleted deal is `404` |
+| `PATCH /deals/:dealId` | member | at least one of `title`, `amountMinor`, `currency`, `contactId`, `companyId`, `expectedCloseDate`, `notes`; `null` clears (not `title`); `stageId` is `400` (use `move`) |
+| `POST /deals/:dealId/move` | member | body `{ stageId }`: an active stage of the **same pipeline**; `200`; the same stage is a no-op `200`; `404 Deal / Stage not found`, `409 Stage belongs to another pipeline` |
+| `DELETE /deals/:dealId` | admin+ | soft delete, `204`; contact, company and stage are untouched |
+| `POST /deals/:dealId/restore` | admin+ | optional body `{ stageId }` (an active stage of the same pipeline); without it the deal returns to the stage it was deleted from. `200`; `404 Deal / Stage not found`, `409 Stage belongs to another pipeline`, `409 Pipeline is deleted`, `409 Stage is deleted` |
+
+- **Money:** `amountMinor` is an integer number of **minor units** of `currency` (USD/EUR: cents, 2 decimals; JPY: none; scaling is the
+  client's job), `0 .. 999999999999999` (10^15 - 1, so it is a safe JSON number), and `currency` is an upper-case ISO 4217 code (`USD`,
+  `EUR`, `UAH`; `usd` is `400`, the list comes from Node's ICU). They are set **together or not at all** (`{ amountMinor: null,
+  currency: null }` clears both). There is no conversion and no sums (milestone 9).
+- **View:** `{ id, title, pipelineId, pipeline { id, name }, stageId, stage { id, name, type }, status, amountMinor, currency, contactId,
+  contact { id, firstName, lastName }, companyId, company { id, name }, expectedCloseDate (YYYY-MM-DD), notes, createdAt, updatedAt,
+  deletedAt }`. A deleted contact or company is `null` (its id stays); in the trash `stage`/`pipeline` are objects even when deleted.
+- **Integrity (ADR 0007, ADR 0008):** a deal can only reference a stage (with its pipeline), contact and company of its own workspace
+  (composite foreign keys). A stage or a pipeline with an **active deal** cannot be deleted (`409 Stage has deals` / `409 Pipeline has
+  deals`; deleted deals do not count). Creating, moving and restoring a deal take the pipeline's advisory lock **shared**, deleting a
+  stage or pipeline takes it **exclusive**, so a deal can never end up in a deleted stage; deal writes of one pipeline do not wait for
+  each other. The lock key is read in SQL from a row of the caller's workspace, so a foreign id takes no lock.
+- **Not in this slice:** history of moves, owner, products, probability, sums per stage, currency conversion, moving between
+  pipelines, bulk operations.
+- An invalid UUID in `:dealId` is `404 Deal not found` (never `400`).
 
 ## Development checks
 

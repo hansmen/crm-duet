@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { pipelineStagesLock } from '../../src/common/advisory-locks.js';
 import { CreatePipelineBody, CreateStageBody, ReorderStagesBody, UpdatePipelineBody } from '../../src/pipelines/pipelines.schemas.js';
 import { PipelinesService } from '../../src/pipelines/pipelines.service.js';
 import { StagesService } from '../../src/pipelines/stages.service.js';
@@ -297,5 +298,108 @@ describe('pipelines and stages races against PostgreSQL (CRM-037, ADR 0008)', ()
       onlyHttp(results);
       await expectInvariants();
     }
+  });
+});
+
+/**
+ * CRM-040 S0 (AC0.1, D3): the lock key is read in SQL from a row of the caller's own workspace; an unknown or foreign id
+ * gives NULL and takes NO lock, so it can neither queue behind nor hold up the writers of a pipeline it does not own.
+ */
+describe('pipelineStagesLock takes no lock for a foreign or unknown id (CRM-040 S0, AC0.1)', () => {
+  let prisma: PrismaService;
+  let stages: StagesService;
+  let pipelines: PipelinesService;
+  let a: string;
+  let b: string;
+  let pA: string;
+  let pB: string;
+  let sA: string;
+  let sB: string;
+
+  beforeAll(() => {
+    prisma = createTestPrisma();
+    stages = new StagesService(prisma);
+    pipelines = new PipelinesService(prisma);
+  });
+  afterAll(async () => {
+    await prisma.onModuleDestroy();
+  });
+  beforeEach(async () => {
+    await resetDatabase(prisma);
+    a = (await prisma.workspace.create({ data: { name: 'A' } })).id;
+    b = (await prisma.workspace.create({ data: { name: 'B' } })).id;
+    const A = await seedPipeline(prisma, a, 'Main', ['X', 'Y']);
+    const B = await seedPipeline(prisma, b, 'Main', ['X', 'Y']);
+    pA = A.id;
+    pB = B.id;
+    sA = A.stages[0]!.id;
+    sB = B.stages[0]!.id;
+    await prisma.deal.create({ data: { workspaceId: a, pipelineId: pA, stageId: sA, title: 'D' } });
+  });
+
+  /** Locks of the 6137 space held by the transaction after `take` ran inside it: `[mode]` per key. */
+  async function held(take: (tx: PrismaService) => Promise<unknown>): Promise<string[]> {
+    return prisma.$transaction(async (tx) => {
+      await take(tx as unknown as PrismaService);
+      const rows = await tx.$queryRaw<{ mode: string }[]>`
+        SELECT mode FROM pg_locks WHERE locktype = 'advisory' AND classid = 6137 AND pid = pg_backend_pid() ORDER BY mode`;
+      return rows.map((r) => r.mode);
+    });
+  }
+  const dealId = async () => (await prisma.deal.findFirstOrThrow({ where: { workspaceId: a } })).id;
+
+  it('an id of the workspace takes the key (exclusive by default, shared on request), whichever source names the pipeline', async () => {
+    const d = await dealId();
+    expect(await held((tx) => pipelineStagesLock(tx, a, { pipelineId: pA }))).toEqual(['ExclusiveLock']);
+    expect(await held((tx) => pipelineStagesLock(tx, a, { stageId: sA }, 'exclusive'))).toEqual(['ExclusiveLock']);
+    expect(await held((tx) => pipelineStagesLock(tx, a, { dealId: d }, 'shared'))).toEqual(['ShareLock']);
+    // one key per pipeline: the three sources lock the SAME key (taking two of them is one lock, not two)
+    expect(await held(async (tx) => {
+      await pipelineStagesLock(tx, a, { pipelineId: pA }, 'shared');
+      await pipelineStagesLock(tx, a, { stageId: sA }, 'shared');
+      await pipelineStagesLock(tx, a, { dealId: d }, 'shared');
+    })).toEqual(['ShareLock']);
+  });
+
+  it('a pipeline, stage or deal id of ANOTHER workspace, an unknown id, takes no lock at all', async () => {
+    const dB = await prisma.deal.create({ data: { workspaceId: b, pipelineId: pB, stageId: sB, title: 'B' } });
+    for (const mode of ['exclusive', 'shared'] as const) {
+      expect(await held((tx) => pipelineStagesLock(tx, a, { pipelineId: pB }, mode))).toEqual([]);
+      expect(await held((tx) => pipelineStagesLock(tx, a, { stageId: sB }, mode))).toEqual([]);
+      expect(await held((tx) => pipelineStagesLock(tx, a, { dealId: dB.id }, mode))).toEqual([]);
+      expect(await held((tx) => pipelineStagesLock(tx, a, { pipelineId: '99999999-0000-4000-8000-000000000000' }, mode))).toEqual([]);
+    }
+  });
+
+  it('a request with a foreign pipeline id does not wait for the writers of that pipeline (it is a plain 404)', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+    // the owner of pB holds its key EXCLUSIVE, as a long stage write would
+    const holder = prisma.$transaction(async (tx) => {
+      await pipelineStagesLock(tx as unknown as PrismaService, b, { pipelineId: pB });
+      locked();
+      await gate;
+    });
+    await lockTaken;
+    const timeout = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('waited for a foreign lock')), 3_000))]);
+    try {
+      await expect(timeout(stages.create({ workspaceId: a, role: 'admin' }, pB, CreateStageBody.parse({ name: 'Hack' })))).rejects.toEqual(new NotFoundException('Pipeline not found'));
+      await expect(timeout(pipelines.remove({ workspaceId: a, role: 'admin' }, pB))).rejects.toEqual(new NotFoundException('Pipeline not found'));
+    } finally {
+      release();
+      await holder;
+    }
+    expect(await prisma.stage.count({ where: { pipelineId: pB } })).toBe(2);
+    expect((await prisma.pipeline.findUniqueOrThrow({ where: { id: pB } })).deletedAt).toBeNull();
+  });
+
+  it('DELETE of a pipeline with a deal is 409 Pipeline has deals; of a stage with a deal 409 Stage has deals; both leave the rows', async () => {
+    const ctx: WorkspaceContext = { workspaceId: a, role: 'admin' };
+    await expect(pipelines.remove(ctx, pA)).rejects.toEqual(new ConflictException('Pipeline has deals'));
+    await expect(stages.remove(ctx, pA, sA)).rejects.toEqual(new ConflictException('Stage has deals'));
+    expect((await prisma.pipeline.findUniqueOrThrow({ where: { id: pA } })).deletedAt).toBeNull();
+    expect((await prisma.stage.findUniqueOrThrow({ where: { id: sA } })).deletedAt).toBeNull();
   });
 });

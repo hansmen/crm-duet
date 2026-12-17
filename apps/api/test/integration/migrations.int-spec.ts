@@ -33,6 +33,7 @@ describe('migrations (S2)', () => {
       '_prisma_migrations',
       'companies',
       'contacts',
+      'deals',
       'memberships',
       'pipelines',
       'refresh_tokens',
@@ -89,6 +90,19 @@ describe('migrations (S2)', () => {
         delete_rule: 'NO ACTION',
       },
       { constraint_name: 'contacts_workspace_id_fkey', delete_rule: 'CASCADE' },
+      {
+        constraint_name: 'deals_workspace_id_company_id_fkey',
+        delete_rule: 'NO ACTION',
+      },
+      {
+        constraint_name: 'deals_workspace_id_contact_id_fkey',
+        delete_rule: 'NO ACTION',
+      },
+      { constraint_name: 'deals_workspace_id_fkey', delete_rule: 'CASCADE' },
+      {
+        constraint_name: 'deals_workspace_id_pipeline_id_stage_id_fkey',
+        delete_rule: 'NO ACTION',
+      },
       { constraint_name: 'memberships_user_id_fkey', delete_rule: 'CASCADE' },
       {
         constraint_name: 'memberships_workspace_id_fkey',
@@ -241,12 +255,6 @@ describe('migrations (S2)', () => {
       expect(
         await prisma.stage.count({ where: { workspaceId: fresh.id } }),
       ).toBe(6);
-    });
-
-    it('creates no deals table (CRM-040)', async () => {
-      const [{ n }] = await prisma.$queryRaw<[{ n: number }]>`
-        SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'deals'`;
-      expect(n).toBe(0);
     });
   });
 });

@@ -75,7 +75,7 @@ describe('StagesService tenant guard (T5, ADR 0007/0008, AC11.21)', () => {
     const h = setup();
     h.queryRaw.mockResolvedValue([{ pipelineFound: true, underLimit: true, nameFree: true, stage: stageJson }]);
     await h.service.create(admin, P, CreateStageBody.parse({ name: 'X' }));
-    h.queryRaw.mockResolvedValue([{ pipelineFound: true, stageFound: true, notLast: true }]);
+    h.queryRaw.mockResolvedValue([{ pipelineFound: true, stageFound: true, noDeals: true, notLast: true }]);
     await h.service.remove(admin, P, S);
     h.queryRaw.mockResolvedValue([{ pipelineFound: true, stageFound: true, underLimit: true, nameFree: true, stage: stageJson }]);
     await h.service.restore(admin, P, S);
@@ -85,9 +85,12 @@ describe('StagesService tenant guard (T5, ADR 0007/0008, AC11.21)', () => {
     expect(h.transaction).toHaveBeenCalledTimes(5);
     // the lock is the FIRST element of every batch, keyed by the workspace AND the pipeline (security review #2)
     expect(h.executeRaw).toHaveBeenCalledTimes(5);
-    for (const [strings, ...values] of h.executeRaw.mock.calls as [TemplateStringsArray, ...unknown[]][]) {
-      expect(strings.join('?')).toContain("hashtext(?::uuid::text || ':' || ?::uuid::text)");
-      expect(values).toEqual([6137, WS, P]);
+    for (const [sql] of h.executeRaw.mock.calls as [Prisma.Sql][]) {
+      // CRM-040 S0: the key is read in SQL from the pipeline's OWN row of this workspace; EXCLUSIVE for stage writes
+      expect(sql.strings.join('?')).toBe(
+        "SELECT pg_advisory_xact_lock(?, hashtext(?::uuid::text || ':' || (SELECT id FROM pipelines WHERE workspace_id = ?::uuid AND id = ?::uuid)::text))",
+      );
+      expect(sql.values).toEqual([6137, WS, WS, P]);
     }
     for (const [ops, options] of h.transaction.mock.calls) {
       expect(ops).toHaveLength(2);
@@ -150,13 +153,15 @@ describe('StagesService facts -> errors', () => {
     expect(lastSql(h).values).toEqual(expect.arrayContaining([WS, P, 'X', 2]));
   });
 
-  it('remove: pipeline 404, stage 404, last-stage 409', async () => {
+  it('remove: pipeline 404, stage 404, "has deals" 409 before last-stage 409 (AC6.3)', async () => {
     const h = setup();
-    const facts = (f: object) => h.queryRaw.mockResolvedValue([{ pipelineFound: true, stageFound: true, notLast: true, ...f }]);
+    const facts = (f: object) => h.queryRaw.mockResolvedValue([{ pipelineFound: true, stageFound: true, noDeals: true, notLast: true, ...f }]);
     facts({ pipelineFound: false });
     await expect(h.service.remove(admin, P, S)).rejects.toEqual(new NotFoundException('Pipeline not found'));
     facts({ stageFound: false });
     await expect(h.service.remove(admin, P, S)).rejects.toEqual(new NotFoundException('Stage not found'));
+    facts({ noDeals: false, notLast: false });
+    await expect(h.service.remove(admin, P, S)).rejects.toEqual(new ConflictException('Stage has deals'));
     facts({ notLast: false });
     await expect(h.service.remove(admin, P, S)).rejects.toEqual(new ConflictException('Pipeline must keep at least one stage'));
     facts({});

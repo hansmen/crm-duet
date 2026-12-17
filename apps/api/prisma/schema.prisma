@@ -56,6 +56,7 @@ model Workspace {
   contacts    Contact[]
   pipelines   Pipeline[]
   stages      Stage[]
+  deals       Deal[]
 
   @@map("workspaces")
 }
@@ -124,8 +125,9 @@ model Company {
   // NULL = active.
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
   contacts    Contact[]
+  deals       Deal[]
 
-  // Target of the composite foreign key contacts(workspace_id, company_id) (ADR 0007).
+  // Target of the composite foreign keys contacts(workspace_id, company_id) and deals(workspace_id, company_id) (ADR 0007).
   @@unique([workspaceId, id])
   // workspace_id leads every index; deleted_at is a filter, not an index column (ADR 0006).
   @@index([workspaceId, createdAt, id])
@@ -160,7 +162,11 @@ model Contact {
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // NULL = active.
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deals       Deal[]
 
+  // Target of the composite foreign key deals(workspace_id, contact_id) (CRM-040, ADR 0007). The generated
+  // `workspaceId_id` unique input is never used (findUnique is banned for soft-delete models).
+  @@unique([workspaceId, id])
   @@unique([workspaceId, email], where: { deletedAt: null }, map: "contacts_workspace_id_email_active_key")
   // workspace_id leads every index; deleted_at is a filter, not an index column (ADR 0006).
   @@index([workspaceId, createdAt, id])
@@ -223,11 +229,59 @@ model Stage {
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // NULL = active.
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deals       Deal[]
 
-  // Target of the future composite foreign key deals(workspace_id, stage_id) (CRM-040).
+  // Target of the composite foreign key deals(workspace_id, pipeline_id, stage_id) (CRM-040, ADR 0007): a deal can never
+  // sit in a stage of another workspace or of another pipeline than its own `pipeline_id`. The generated
+  // `workspaceId_pipelineId_id` and `workspaceId_id` unique inputs are never used (findUnique is banned).
+  @@unique([workspaceId, pipelineId, id])
   @@unique([workspaceId, id])
   // DEFERRABLE INITIALLY IMMEDIATE in the migration; it also serves "stages of a pipeline by position".
   @@unique([workspaceId, pipelineId, position], map: "stages_workspace_id_pipeline_id_position_key")
   @@unique([workspaceId, pipelineId, name], where: { deletedAt: null }, map: "stages_workspace_id_pipeline_id_name_active_key")
   @@map("stages")
+}
+
+// Tenant table, soft-deletable (ADR 0006, ADR 0007): every query filters by workspaceId and deletedAt (scoped()).
+// Constraints Prisma cannot express, added by hand in the migration (drift does not see them; schema.int-spec checks
+// them): deals_amount_minor_check (0..10^15-1), deals_currency_check (3 upper-case letters), deals_amount_currency_check
+// (amount and currency are set together or not at all). Do not drop them in a later migration.
+// pipelineId is denormalized on purpose (CRM-040 D1): the composite FK (workspace_id, pipeline_id, stage_id) ->
+// stages(workspace_id, pipeline_id, id) makes "the stage belongs to the pipeline" a database invariant; the pipeline
+// filter, the `noDeals` fact and the lock key need no join. A stage never changes its pipeline, so neither does a deal.
+// All three relations are ON DELETE NO ACTION: Prisma's default for an optional relation (SetNull) would also null the
+// NOT NULL workspace_id. status is not stored: it is the type of the stage (D8).
+model Deal {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId       String    @map("workspace_id") @db.Uuid
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pipelineId        String    @map("pipeline_id") @db.Uuid
+  stageId           String    @map("stage_id") @db.Uuid
+  stage             Stage     @relation(fields: [workspaceId, pipelineId, stageId], references: [workspaceId, pipelineId, id], onDelete: NoAction, onUpdate: NoAction)
+  title             String
+  // Minor units of the currency (cents; JPY has none). 0..999 999 999 999 999 (< 2^53), a JSON number in the API.
+  amountMinor       BigInt?   @map("amount_minor")
+  currency          String?
+  contactId         String?   @map("contact_id") @db.Uuid
+  contact           Contact?  @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  companyId         String?   @map("company_id") @db.Uuid
+  company           Company?  @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  expectedCloseDate DateTime? @map("expected_close_date") @db.Date
+  notes             String?
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // NULL = active.
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  // workspace_id leads every index; deleted_at is a filter, not an index column (ADR 0006).
+  @@index([workspaceId, createdAt, id])
+  @@index([workspaceId, updatedAt, id])
+  @@index([workspaceId, title, id])
+  @@index([workspaceId, amountMinor, id])
+  @@index([workspaceId, expectedCloseDate, id])
+  // filters, the `noDeals` facts of stages/pipelines, and the referencing side of the stage foreign key
+  @@index([workspaceId, pipelineId, stageId])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, companyId])
+  @@map("deals")
 }

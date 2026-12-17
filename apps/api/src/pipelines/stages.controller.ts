@@ -135,7 +135,10 @@ export class StagesController {
   @ApiNoContentResponse({ description: 'Deleted' })
   @ApiForbiddenResponse({ description: ROLE_OR_CSRF })
   @ApiNotFoundResponse({ description: STAGE_NOT_FOUND })
-  @ApiConflictResponse({ description: 'The last active stage of a pipeline cannot be deleted' })
+  @ApiConflictResponse({
+    description:
+      'An active deal sits in the stage (`Stage has deals`; move or delete the deals first), or it is the last active stage of the pipeline',
+  })
   async remove(
     @CurrentWorkspace() ws: WorkspaceContext,
     @Param('pipelineId', PIPELINE_ID) pipelineId: string,

@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { workspacePipelinesLock } from '../common/advisory-locks.js';
+import { pipelineStagesLock, workspacePipelinesLock } from '../common/advisory-locks.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { scoped } from '../common/soft-delete.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -9,11 +9,14 @@ import type { WorkspaceContext } from '../workspaces/workspace-context.js';
 import { DEFAULT_PIPELINE, stageArrays } from './default-pipeline.js';
 import {
   createPipelineSql,
+  deletePipelineSql,
   restorePipelineSql,
   type CreatePipelineResult,
+  type DeletePipelineResult,
   type RestorePipelineResult,
 } from './pipeline-statements.js';
 import {
+  PIPELINE_HAS_DEALS_MESSAGE,
   PIPELINE_LIMIT_MESSAGE,
   PIPELINE_NAME_MESSAGE,
   PIPELINE_NAME_UNIQUE,
@@ -107,15 +110,21 @@ export class PipelinesService {
   }
 
   /**
-   * Soft delete. The stages are not touched (BR10), so after a restore their positions are still dense. No lock:
-   * fewer active pipelines or a freed name cannot break the limit or the uniqueness.
+   * Soft delete. The stages are not touched (BR10), so after a restore their positions are still dense. Batch
+   * `[pipelineStagesLock (exclusive), deletePipelineSql]`: refused with 409 while an active deal sits in any stage of the
+   * pipeline; deal writers hold the same key shared, so a deal cannot slip in between the fact and the update (CRM-040).
    */
   async remove(ctx: WorkspaceContext, id: string): Promise<void> {
-    const { count } = await this.prisma.pipeline.updateMany({
-      where: { ...scoped(ctx.workspaceId), id },
-      data: { deletedAt: new Date() },
-    });
-    if (count !== 1) throw pipelineNotFound();
+    const [, rows] = await this.prisma.$transaction(
+      [
+        pipelineStagesLock(this.prisma, ctx.workspaceId, { pipelineId: id }),
+        this.prisma.$queryRaw<DeletePipelineResult[]>(deletePipelineSql(ctx.workspaceId, id, new Date())),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+    const f = rows[0]!;
+    if (!f.found) throw pipelineNotFound();
+    if (!f.noDeals) throw new ConflictException(PIPELINE_HAS_DEALS_MESSAGE);
   }
 
   async restore(ctx: WorkspaceContext, id: string): Promise<PipelineView> {

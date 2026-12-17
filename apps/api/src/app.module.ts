@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
 import { ContactsModule } from './contacts/contacts.module.js';
+import { DealsModule } from './deals/deals.module.js';
 import { PipelinesModule } from './pipelines/pipelines.module.js';
 import { validateEnv } from './config/env.schema.js';
 import { HealthModule } from './health/health.module.js';
@@ -24,6 +25,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module.js';
     CompaniesModule,
     ContactsModule,
     PipelinesModule,
+    DealsModule,
   ],
 })
 export class AppModule {}

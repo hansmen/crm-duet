@@ -34,3 +34,6 @@ export function queryText(max: number) {
     .transform((s) => (s === '' ? undefined : s))
     .optional();
 }
+
+/** Free-form notes of a record (contacts, deals): up to 5000 code points, line breaks and tabs allowed (BR6). */
+export const Notes = plainText({ max: 5000, multiline: true });
