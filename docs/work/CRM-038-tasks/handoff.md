@@ -1,6 +1,6 @@
 # CRM-038 — Handoff
 
-[CRM-038] [@orchestrator] [MERGED] — PR #15 (milestone 7, slice 4: tasks). Lean mode.
+[CRM-038] [@orchestrator] [MERGED] — PR #15, merge commit 2d9f78d (milestone 7, slice 4: tasks). Lean mode.
 
 ## Що зроблено
 - S0 (борг CRM-040): `moveDealSql` не повертає застарілий знімок (сервіс перечитує → актуальний рядок або 404); restore ∥ restore → 404 замість 500; `withRefs` угод довантажує видалені стадії/пайплайни в будь-якому стані.
