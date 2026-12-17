@@ -47,3 +47,15 @@
 **Артефакти:** `qa-report.md`, `tasks-qa.e2e-spec.ts` (не закомічено).
 **Ризики:** R1/R2 недетерміновані щодо реалізації обох гілок (прийнято). **Дефектів немає.**
 **Next:** @security-reviewer ∥ @code-reviewer; новий файл треба закомітити виконавцю/оркестратору.
+
+## [CRM-038] [@code-reviewer] [APPROVED] — 2026-12-17
+
+**Зроблено:** рев'ю `git diff origin/main...HEAD` @437e582 (код + чекліст security, економний режим) → `docs/work/CRM-038-tasks/code-review.md`; PR #15 review COMMENT (`[APPROVED]`).
+**Перевірено:** S0 (`moveDealSql`/`restoreDealSql` під EvalPlanQual — немає застарілих 200 і 500; `withRefs` угод), міграція vs schema (складені FK, ручне `SET NULL ("assignee_id")`, індекси, PG 17), `isForeignKeyViolation` (лише `tasks_assignee_fkey`), ізоляція T1–T10/T5 (усі виклики scoped, membership — за `workspaceId`), фільтри `me`/`none`/`overdue`/вікно, ролі, mass assignment, проекція без N+1 і витоків. `[security]` — знахідок немає.
+**Знахідки:** blocker 0, major 0, minor 0, nit 3 — `stages.service.ts:47` JSDoc 202 символи (нітпік CRM-040 не закрито), голий блок `{}` у `DealsService.withRefs`, зайве `f."stageFound"` у `moveDealSql`. Не блокують.
+**Перевірки:** тести/сервер не запускав (арбітр — CI). Коміт QA `55ba852` (після рев'юйованого 437e582: лише `tasks-qa.e2e-spec.ts` + документи) не рев'юїв.
+**Ризики:** ручний column list у FK має пережити майбутні регенерації міграцій (захищено `schema.int-spec`).
+**Next:** оркестратор — коміт/пуш артефактів рев'ю, CI, мердж; нітпіки — за бажанням у тому ж PR або в «Відкладено».
+
+## [CRM-038] [@orchestrator] [APPROVED] — 2026-12-17
+QA pass, code+security review APPROVED (0 blocker/major/minor). Nit 1 (довгий JSDoc у `stages.service.ts`) виправлено оркестратором. Nit 2 (голий блок `{}` у `DealsService.withRefs`) і nit 3 (зайве `f."stageFound"` у гілці знімка `moveDealSql`) — відкладено першим кроком CRM-039.

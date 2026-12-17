@@ -285,3 +285,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 12:02 | [CRM-038] [@code-reviewer] [IN-PROGRESS] рев'ю PR #15 (код + security, економний режим)
 2026-12-17 | [CRM-038] [@qa-engineer] [IN-PROGRESS] матриця 26 AC, прогалини → tasks-qa.e2e-spec, запуск лише свого + int гонок
 2026-12-17 | [CRM-038] [@qa-engineer] [APPROVED] 26 AC покрито, +6 тестів tasks-qa.e2e-spec, свій файл + 2 int гонок 20/20 зелені, дефектів немає → next: @security-reviewer ∥ @code-reviewer
+2026-12-17 12:04 | [CRM-038] [@code-reviewer] [APPROVED] код+security PR #15 @437e582: blocker/major/minor 0, nit 3 (stages.service.ts:47 довгий JSDoc, голий блок у deals withRefs, зайвий stageFound у moveDealSql); PR review COMMENT опубліковано → next: @orchestrator (коміт/пуш артефактів, мердж після CI)
