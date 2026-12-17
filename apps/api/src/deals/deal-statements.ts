@@ -7,6 +7,11 @@ import { Prisma } from '../generated/prisma/client.js';
  * COMMITTED), changes data only when every fact allows it, and returns one row: the facts plus the deal JSON.
  * Every table is filtered by `workspace_id = ws` and an explicit `deleted_at` state. The deal columns are camelCase
  * aliases; `amountMinor` is a JSON number (safe, < 2^53, D5) and the date is `YYYY-MM-DD`.
+ *
+ * CRM-039: create and move also write the activity event of the change (`ev` CTE, the SAME statement, hence atomic and
+ * exactly one event per actual change). PostgreSQL runs every data-modifying CTE even when the final SELECT does not read
+ * it; the composite foreign key `activities(workspace_id, deal_id)` is checked at the end of the statement, when the
+ * inserted deal row already exists. `created_at` of an event is `clock_timestamp()` (after the row lock, D10).
  */
 
 /** A deal as returned by the statements (JSON). */
@@ -79,10 +84,10 @@ export interface NewDeal {
  * stage, never from the client), linked to an active contact / company of the workspace; the insert is gated by all
  * three facts.
  */
-export function createDealSql(ws: string, b: NewDeal, now: Date): Prisma.Sql {
+export function createDealSql(ws: string, b: NewDeal, now: Date, actorId: string): Prisma.Sql {
   return Prisma.sql`
     WITH st AS (
-      SELECT id, pipeline_id FROM stages
+      SELECT id, pipeline_id, name FROM stages
       WHERE workspace_id = ${ws}::uuid AND id = ${b.stageId}::uuid AND deleted_at IS NULL
         AND EXISTS (SELECT 1 FROM pipelines WHERE workspace_id = ${ws}::uuid AND id = stages.pipeline_id AND deleted_at IS NULL)
     ), facts AS (
@@ -100,6 +105,11 @@ export function createDealSql(ws: string, b: NewDeal, now: Date): Prisma.Sql {
       FROM st, facts f
       WHERE f."stageFound" AND f."contactFound" AND f."companyFound"
       RETURNING ${DEAL_RETURNING}
+    ), ev AS (
+      INSERT INTO activities (workspace_id, type, payload, author_id, deal_id, contact_id, company_id, created_at, updated_at)
+      SELECT ${ws}::uuid, 'deal_created'::activity_type, jsonb_build_object('stage', jsonb_build_object('id', st.id, 'name', st.name)),
+             ${actorId}::uuid, ins.id, ins."contactId", ins."companyId", clock_timestamp(), clock_timestamp()
+      FROM ins, st
     )
     SELECT f."stageFound", f."contactFound", f."companyFound", (SELECT row_to_json(ins) FROM ins) AS deal
     FROM facts f`;
@@ -107,34 +117,50 @@ export function createDealSql(ws: string, b: NewDeal, now: Date): Prisma.Sql {
 
 /**
  * POST /deals/:id/move: an active deal goes to an active stage of the SAME pipeline. A move into the stage the deal is
- * already in (by the snapshot) is a successful no-op (the row is returned unchanged, `updated_at` too).
- * `deal` is NULL when every fact allows the move but the UPDATE did not happen because a concurrent writer changed the
- * row after the snapshot (EvalPlanQual: deleted, or already in the target stage); the snapshot row `d` is stale then, so
- * the service re-reads the deal (CRM-038 AC0.1).
+ * already in is a successful no-op (the row is returned unchanged, `updated_at` too, and NO event).
+ * `d` reads the deal `FOR UPDATE` (CRM-039 spike): a concurrent writer of the row is waited for and `d` is the FRESH
+ * version, so "the stage before" of the event is the real one and the facts are those of the locked row. A change writes
+ * exactly one `deal_stage_changed` event (`ev`) with a snapshot of both stage names; the stage "before" may have been
+ * deleted since, hence `fst` reads it in any state. `deal` is NULL only if the row vanished between the lock and the
+ * UPDATE (cannot happen while we hold the lock; the service still re-reads as a safeguard).
  */
-export function moveDealSql(ws: string, dealId: string, stageId: string, now: Date): Prisma.Sql {
+export function moveDealSql(ws: string, dealId: string, stageId: string, now: Date, actorId: string): Prisma.Sql {
   return Prisma.sql`
     WITH d AS (
       SELECT ${DEAL_COLUMNS} FROM deals
       WHERE workspace_id = ${ws}::uuid AND id = ${dealId}::uuid AND deleted_at IS NULL
+      FOR UPDATE
     ), st AS (
-      SELECT id, pipeline_id FROM stages
+      SELECT id, pipeline_id, name FROM stages
       WHERE workspace_id = ${ws}::uuid AND id = ${stageId}::uuid AND deleted_at IS NULL
         AND EXISTS (SELECT 1 FROM pipelines WHERE workspace_id = ${ws}::uuid AND id = stages.pipeline_id AND deleted_at IS NULL)
+    ), fst AS (
+      SELECT id, name FROM stages
+      WHERE workspace_id = ${ws}::uuid AND id = (SELECT "stageId" FROM d) AND deleted_at IS NULL
+      UNION ALL
+      SELECT id, name FROM stages
+      WHERE workspace_id = ${ws}::uuid AND id = (SELECT "stageId" FROM d) AND deleted_at IS NOT NULL
     ), facts AS (
       SELECT EXISTS (SELECT 1 FROM d) AS "dealFound",
              EXISTS (SELECT 1 FROM st) AS "stageFound",
              EXISTS (SELECT 1 FROM d, st WHERE d."pipelineId" = st.pipeline_id) AS "samePipeline"
     ), upd AS (
       UPDATE deals SET stage_id = st.id, updated_at = ${now}::timestamptz
-      FROM st, facts f
-      WHERE deals.workspace_id = ${ws}::uuid AND deals.id = ${dealId}::uuid AND deals.deleted_at IS NULL
+      FROM st, facts f, d
+      WHERE deals.workspace_id = ${ws}::uuid AND deals.id = d.id AND deals.deleted_at IS NULL
         AND f."dealFound" AND f."stageFound" AND f."samePipeline" AND deals.stage_id <> st.id
       RETURNING ${DEAL_RETURNING}
+    ), ev AS (
+      INSERT INTO activities (workspace_id, type, payload, author_id, deal_id, contact_id, company_id, created_at, updated_at)
+      SELECT ${ws}::uuid, 'deal_stage_changed'::activity_type,
+             jsonb_build_object('fromStage', jsonb_build_object('id', fst.id, 'name', fst.name),
+                                'toStage', jsonb_build_object('id', st.id, 'name', st.name)),
+             ${actorId}::uuid, upd.id, upd."contactId", upd."companyId", clock_timestamp(), clock_timestamp()
+      FROM upd, st, fst
     )
     SELECT f."dealFound", f."stageFound", f."samePipeline",
            COALESCE((SELECT row_to_json(upd) FROM upd),
-                    (SELECT row_to_json(d) FROM d WHERE f."stageFound" AND d."stageId" = (SELECT id FROM st))) AS deal
+                    (SELECT row_to_json(d) FROM d WHERE d."stageId" = (SELECT id FROM st))) AS deal
     FROM facts f`;
 }
 

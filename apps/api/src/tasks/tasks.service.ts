@@ -3,6 +3,7 @@ import { escapeLike } from '../common/escape-like.js';
 import type { Page } from '../common/pagination.js';
 import { isForeignKeyViolation } from '../common/prisma-errors.js';
 import { scoped, type RecordState } from '../common/soft-delete.js';
+import { loadTargetRefs } from '../common/target-refs.js';
 import { COMPANY_NOT_FOUND_MESSAGE, CONTACT_NOT_FOUND_MESSAGE, DEAL_NOT_FOUND_MESSAGE } from '../deals/deals.constants.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -202,23 +203,16 @@ export class TasksService {
     const contactIds = ids((r) => r.contactId);
     const companyIds = ids((r) => r.companyId);
     const dealIds = ids((r) => r.dealId);
-    const [members, contacts, companies, deals] = await Promise.all([
+    const [members, { contactById, companyById, dealById }] = await Promise.all([
       userIds.length
         ? this.prisma.membership.findMany({
             where: { workspaceId: ws, userId: { in: userIds } },
             select: { userId: true, user: { select: { email: true } } },
           })
         : [],
-      contactIds.length
-        ? this.prisma.contact.findMany({ where: { ...scoped(ws), id: { in: contactIds } }, select: { id: true, firstName: true, lastName: true } })
-        : [],
-      companyIds.length ? this.prisma.company.findMany({ where: { ...scoped(ws), id: { in: companyIds } }, select: { id: true, name: true } }) : [],
-      dealIds.length ? this.prisma.deal.findMany({ where: { ...scoped(ws), id: { in: dealIds } }, select: { id: true, title: true } }) : [],
+      loadTargetRefs(this.prisma, ws, { contactIds, companyIds, dealIds }),
     ]);
     const memberById = new Map(members.map((m) => [m.userId, { userId: m.userId, email: m.user.email }]));
-    const contactById = new Map(contacts.map((c) => [c.id, c]));
-    const companyById = new Map(companies.map((c) => [c.id, c]));
-    const dealById = new Map(deals.map((d) => [d.id, d]));
     return rows.map((r) => ({
       id: r.id,
       title: r.title,

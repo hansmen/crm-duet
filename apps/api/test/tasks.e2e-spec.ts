@@ -51,6 +51,7 @@ describe('tasks (CRM-038)', () => {
   beforeEach(async () => {
     const both = { in: [fx.A.id, fx.B.id] };
     await prisma.task.deleteMany({ where: { workspaceId: both } });
+    await prisma.activity.deleteMany({ where: { workspaceId: both } }); // events of the deals (FK)
     await prisma.deal.deleteMany({ where: { workspaceId: both } });
     await prisma.contact.deleteMany({ where: { workspaceId: both } });
     await prisma.company.deleteMany({ where: { workspaceId: both } });

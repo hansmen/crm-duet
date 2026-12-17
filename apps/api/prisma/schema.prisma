@@ -41,6 +41,7 @@ model User {
   updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships  Membership[]
   sessions     Session[]
+  activities   Activity[]
 
   @@map("users")
 }
@@ -58,6 +59,7 @@ model Workspace {
   stages      Stage[]
   deals       Deal[]
   tasks       Task[]
+  activities  Activity[]
 
   @@map("workspaces")
 }
@@ -130,6 +132,7 @@ model Company {
   contacts    Contact[]
   deals       Deal[]
   tasks       Task[]
+  activities  Activity[]
 
   // Target of the composite foreign keys contacts(workspace_id, company_id) and deals(workspace_id, company_id) (ADR 0007).
   @@unique([workspaceId, id])
@@ -168,6 +171,7 @@ model Contact {
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
   deals       Deal[]
   tasks       Task[]
+  activities  Activity[]
 
   // Target of the composite foreign key deals(workspace_id, contact_id) (CRM-040, ADR 0007). The generated
   // `workspaceId_id` unique input is never used (findUnique is banned for soft-delete models).
@@ -278,6 +282,7 @@ model Deal {
   // NULL = active.
   deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
   tasks             Task[]
+  activities        Activity[]
 
   // Target of the composite foreign key tasks(workspace_id, deal_id) (CRM-038, ADR 0007). The generated `workspaceId_id`
   // unique input is never used (findUnique is banned for soft-delete models).
@@ -337,4 +342,49 @@ model Task {
   @@index([workspaceId, companyId])
   @@index([workspaceId, dealId])
   @@map("tasks")
+}
+
+enum ActivityType {
+  note
+  deal_created
+  deal_stage_changed
+
+  @@map("activity_type")
+}
+
+// Activities (CRM-039): a user's note, or a system event of a deal written by the SAME SQL statement that changes the
+// deal (deal_created, deal_stage_changed). 1-3 targets, all COMPOSITE foreign keys that carry the workspace_id (ADR 0007).
+// author_id is the note's author / the event's actor; the user row is never deleted in practice, SET NULL is a safety net.
+// Soft delete (ADR 0006) applies to notes only; events are immutable. Feed indexes: ADR 0010 (scanned backwards).
+// Three CHECK constraints are written BY HAND in the migration `add_activities` (db:drift cannot see them; schema.int-spec
+// checks them with pg_get_constraintdef): activities_target_check (>= 1 target), activities_kind_check (note <=> body and
+// no payload; event <=> payload and no body) and activities_payload_check (a JSON object of at most 2048 bytes).
+// A later migration that regenerates the table MUST keep them.
+model Activity {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String       @map("workspace_id") @db.Uuid
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  type        ActivityType
+  // note text (type = note only)
+  body        String?
+  // stage snapshot of an event (type <> note only): { stage } or { fromStage, toStage }
+  payload     Json?
+  authorId    String?      @map("author_id") @db.Uuid
+  author      User?        @relation(fields: [authorId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  contactId   String?      @map("contact_id") @db.Uuid
+  contact     Contact?     @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  companyId   String?      @map("company_id") @db.Uuid
+  company     Company?     @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  dealId      String?      @map("deal_id") @db.Uuid
+  deal        Deal?        @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // NULL = active.
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  // The feed of one target, newest first (ADR 0010); also the referencing side of the composite foreign keys.
+  @@index([workspaceId, contactId, createdAt, id])
+  @@index([workspaceId, companyId, createdAt, id])
+  @@index([workspaceId, dealId, createdAt, id])
+  @@map("activities")
 }

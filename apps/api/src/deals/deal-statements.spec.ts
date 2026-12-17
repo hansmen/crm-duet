@@ -6,13 +6,14 @@ const D = '11111111-1111-4111-8111-111111111111';
 const S = '33333333-3333-4333-8333-333333333333';
 const C = '44444444-4444-4444-8444-444444444444';
 const O = '55555555-5555-4555-8555-555555555555';
+const ME = '23232323-2323-4323-8323-232323232323';
 const NOW = new Date('2026-12-17T10:00:00.000Z');
 const HOSTILE = "x'; DROP TABLE deals;--";
 const NEW: NewDeal = { title: HOSTILE, stageId: S, amountMinor: 999_999_999_999_999, currency: 'USD', contactId: C, companyId: O, expectedCloseDate: '2027-01-31', notes: HOSTILE };
 
 const built: [string, Prisma.Sql, unknown[]][] = [
-  ['createDealSql', createDealSql(WS, NEW, NOW), [WS, S, HOSTILE, '999999999999999', 'USD', C, O, '2027-01-31', NOW]],
-  ['moveDealSql', moveDealSql(WS, D, S, NOW), [WS, D, S, NOW]],
+  ['createDealSql', createDealSql(WS, NEW, NOW, ME), [WS, S, HOSTILE, '999999999999999', 'USD', C, O, '2027-01-31', NOW, ME]],
+  ['moveDealSql', moveDealSql(WS, D, S, NOW, ME), [WS, D, S, NOW, ME]],
   ['restoreDealSql (stage)', restoreDealSql(WS, D, S, NOW), [WS, D, S, NOW]],
   ['restoreDealSql (saved stage)', restoreDealSql(WS, D, null, NOW), [WS, D, null, NOW]],
 ];
@@ -21,7 +22,7 @@ const text = (sql: Prisma.Sql) => sql.strings.join('?');
 /** Every `FROM|JOIN|UPDATE|INSERT INTO <table>` of the tenant tables with the text of its OWN level (nested groups removed). */
 function uses(t: string): { kind: string; table: string; top: string }[] {
   const out: { kind: string; table: string; top: string }[] = [];
-  for (const m of t.matchAll(/\b(FROM|JOIN|UPDATE|INSERT INTO)\s+(deals|stages|pipelines|contacts|companies)\b/g)) {
+  for (const m of t.matchAll(/\b(FROM|JOIN|UPDATE|INSERT INTO)\s+(deals|stages|pipelines|contacts|companies|activities)\b/g)) {
     const from = m.index! + m[0].length;
     let depth = 0;
     let end = t.length;
@@ -46,7 +47,7 @@ function uses(t: string): { kind: string; table: string; top: string }[] {
 describe.each(built)('%s (AC2.5 AC5.x, D2)', (_name, sql, values) => {
   it('binds every value as a parameter: no value in the SQL text; one statement without a semicolon', () => {
     const t = text(sql);
-    for (const v of [WS, D, S, C, O, HOSTILE, '2027-01-31', 'USD']) expect(t).not.toContain(v);
+    for (const v of [WS, D, S, C, O, ME, HOSTILE, '2027-01-31', 'USD']) expect(t).not.toContain(v);
     expect(t).not.toMatch(/\$\{|DROP TABLE|;/);
     for (const v of values) expect(sql.values).toContainEqual(v);
   });
@@ -75,7 +76,7 @@ describe.each(built)('%s (AC2.5 AC5.x, D2)', (_name, sql, values) => {
 });
 
 describe('createDealSql', () => {
-  const t = text(createDealSql(WS, NEW, NOW));
+  const t = text(createDealSql(WS, NEW, NOW, ME));
 
   it('the pipeline comes from the ACTIVE stage of an ACTIVE pipeline, never from the caller; the insert is gated by all three facts', () => {
     expect(t).toMatch(/SELECT \?::uuid, st\.pipeline_id, st\.id, /);
@@ -90,14 +91,25 @@ describe('createDealSql', () => {
 
   it('the amount goes through the driver as a string and is cast to bigint (full precision); nulls stay nulls', () => {
     expect(t).toContain('?::bigint');
-    const empty = createDealSql(WS, { ...NEW, amountMinor: null, currency: null, contactId: null, companyId: null, expectedCloseDate: null, notes: null }, NOW);
+    const empty = createDealSql(WS, { ...NEW, amountMinor: null, currency: null, contactId: null, companyId: null, expectedCloseDate: null, notes: null }, NOW, ME);
     expect(empty.values).toEqual(expect.arrayContaining([null]));
     expect(empty.values.filter((v) => v === null).length).toBe(10); // amount, currency, date, notes + contact and company (each used in the fact and in the insert)
   });
 });
 
+describe('createDealSql event (AC3.1)', () => {
+  const t = text(createDealSql(WS, NEW, NOW, ME));
+
+  it('writes ONE deal_created event from the inserted row (no ins row, no event), with the actor and a snapshot of the stage', () => {
+    expect(t).toMatch(/ev AS \(\s*INSERT INTO activities \(workspace_id, type, payload, author_id, deal_id, contact_id, company_id, created_at, updated_at\)/);
+    expect(t).toContain("'deal_created'::activity_type");
+    expect(t).toContain("jsonb_build_object('stage', jsonb_build_object('id', st.id, 'name', st.name))");
+    expect(t).toMatch(/\?::uuid, ins\.id, ins\."contactId", ins\."companyId", clock_timestamp\(\), clock_timestamp\(\)\s+FROM ins, st/);
+  });
+});
+
 describe('moveDealSql', () => {
-  const t = text(moveDealSql(WS, D, S, NOW));
+  const t = text(moveDealSql(WS, D, S, NOW, ME));
 
   it('gates the update by deal AND stage AND same pipeline, and skips a move into the same stage (no-op keeps updated_at)', () => {
     expect(t).toContain('AND f."dealFound" AND f."stageFound" AND f."samePipeline" AND deals.stage_id <> st.id');
@@ -105,8 +117,22 @@ describe('moveDealSql', () => {
   });
 
   it('returns the updated row, or the snapshot ONLY for the idempotent no-op (already in the target stage); otherwise NULL (AC0.1)', () => {
-    expect(t).toMatch(/COALESCE\(\(SELECT row_to_json\(upd\) FROM upd\),\s+\(SELECT row_to_json\(d\) FROM d WHERE f\."stageFound" AND d\."stageId" = \(SELECT id FROM st\)\)\) AS deal/);
+    expect(t).toMatch(/COALESCE\(\(SELECT row_to_json\(upd\) FROM upd\),\s+\(SELECT row_to_json\(d\) FROM d WHERE d\."stageId" = \(SELECT id FROM st\)\)\) AS deal/);
     expect(t).not.toMatch(/\(SELECT row_to_json\(d\) FROM d\)/);
+  });
+
+  it('AC0.2 the snapshot branch does not repeat the stage fact (the stage subselect is empty when there is none)', () => {
+    expect(t).not.toMatch(/FROM d WHERE f\."stageFound"/);
+  });
+
+  it('AC3.2 reads the deal FOR UPDATE and writes ONE deal_stage_changed event from the changed row, in the same statement', () => {
+    expect(t).toMatch(/WHERE workspace_id = \?::uuid AND id = \?::uuid AND deleted_at IS NULL\s+FOR UPDATE\s+\), st AS/);
+    expect(t).toMatch(/UPDATE deals SET stage_id = st\.id, updated_at = \?::timestamptz\s+FROM st, facts f, d\s+WHERE deals\.workspace_id = \?::uuid AND deals\.id = d\.id/);
+    expect(t).toMatch(/ev AS \(\s*INSERT INTO activities \(workspace_id, type, payload, author_id, deal_id, contact_id, company_id, created_at, updated_at\)/);
+    expect(t).toContain("'deal_stage_changed'::activity_type");
+    expect(t).toMatch(/jsonb_build_object\('fromStage', jsonb_build_object\('id', fst\.id, 'name', fst\.name\),\s+'toStage', jsonb_build_object\('id', st\.id, 'name', st\.name\)\)/);
+    expect(t).toMatch(/upd\.id, upd\."contactId", upd\."companyId", clock_timestamp\(\), clock_timestamp\(\)\s+FROM upd, st, fst/); // no upd row, no event
+    expect(t).toMatch(/fst AS \(\s*SELECT id, name FROM stages\s+WHERE workspace_id = \?::uuid AND id = \(SELECT "stageId" FROM d\)/); // the stage before, even a deleted one
   });
 
   it('changes only stage_id and updated_at; the pipeline never changes', () => {

@@ -36,6 +36,7 @@ describe('deals QA gaps (CRM-040)', () => {
     }
   });
   beforeEach(async () => {
+    await prisma.activity.deleteMany({ where: { workspaceId: { in: [fx.A.id, fx.B.id] } } }); // events of the deals (FK)
     await prisma.deal.deleteMany({ where: { workspaceId: { in: [fx.A.id, fx.B.id] } } });
   });
 

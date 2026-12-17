@@ -1592,5 +1592,133 @@ describe('schema (S1)', () => {
       expect(await prisma.task.count()).toBe(0);
     });
   });
+
+  describe('activities (CRM-039, I2, AC6.2)', () => {
+    const workspace = (name = 'W') => prisma.workspace.create({ data: { name } });
+    const stageOf = async (workspaceId: string) => {
+      const p = await prisma.pipeline.create({ data: { workspaceId, name: 'P' } });
+      return prisma.stage.create({ data: { workspaceId, pipelineId: p.id, name: 'S', position: 0 } });
+    };
+    const dealOf = async (workspaceId: string) => {
+      const stage = await stageOf(workspaceId);
+      return prisma.deal.create({ data: { workspaceId, pipelineId: stage.pipelineId, stageId: stage.id, title: 'D' } });
+    };
+    const insert = (data: Record<string, unknown>) => prisma.activity.create({ data: data as Prisma.ActivityUncheckedCreateInput });
+    const PAYLOAD = { stage: { id: MISSING_ID, name: 'Lead' } };
+
+    it('a note and an event are accepted; defaults: generated id, timestamps, null optional columns', async () => {
+      const w = await workspace();
+      const d = await dealOf(w.id);
+      const note = await insert({ workspaceId: w.id, type: 'note', body: 'Hello', dealId: d.id });
+      expect(note).toMatchObject({ payload: null, authorId: null, contactId: null, companyId: null, deletedAt: null });
+      expect(note.id).toMatch(/^[0-9a-f-]{36}$/);
+      const ev = await insert({ workspaceId: w.id, type: 'deal_created', payload: PAYLOAD, dealId: d.id });
+      expect(ev).toMatchObject({ body: null, payload: PAYLOAD });
+    });
+
+    it('AC6.2 a target of ANOTHER workspace is refused (23503) for the contact, the company and the deal', async () => {
+      const a = await workspace('A');
+      const b = await workspace('B');
+      const contact = await prisma.contact.create({ data: { workspaceId: b.id, firstName: 'C' } });
+      const company = await prisma.company.create({ data: { workspaceId: b.id, name: 'Co' } });
+      const deal = await dealOf(b.id);
+      for (const [label, extra] of [['contact', { contactId: contact.id }], ['company', { companyId: company.id }], ['deal', { dealId: deal.id }]] as const) {
+        const err = await caught(() => insert({ workspaceId: a.id, type: 'note', body: 'x', ...extra }));
+        expect(prismaCode(err), label).toBe('P2003');
+      }
+      expect(await prisma.activity.count()).toBe(0);
+      await expect(insert({ workspaceId: b.id, type: 'note', body: 'x', contactId: contact.id, companyId: company.id, dealId: deal.id })).resolves.toBeTruthy();
+    });
+
+    it('AC6.2 activities_target_check: no target at all is refused (23514)', async () => {
+      const w = await workspace();
+      const err = await caught(() => insert({ workspaceId: w.id, type: 'note', body: 'x' }));
+      expect(sqlState(err)).toBe('23514');
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ['a note without a body', { type: 'note' }],
+      ['a note with a payload', { type: 'note', body: 'x', payload: PAYLOAD }],
+      ['an event with a body', { type: 'deal_created', body: 'x', payload: PAYLOAD }],
+      ['an event without a payload', { type: 'deal_stage_changed' }],
+      ['a payload that is not an object', { type: 'deal_created', payload: [1, 2] }],
+      ['a payload of 3 KB', { type: 'deal_created', payload: { stage: { id: MISSING_ID, name: 'x'.repeat(3000) } } }],
+    ])('AC6.2 kind/payload checks: %s is refused (23514)', async (_n, extra) => {
+      const w = await workspace();
+      const d = await dealOf(w.id);
+      const err = await caught(() => insert({ workspaceId: w.id, dealId: d.id, ...extra }));
+      expect(sqlState(err)).toBe('23514');
+      expect(await prisma.activity.count()).toBe(0);
+    });
+
+    it('AC6.2 the three hand-written CHECKs are in the catalogue (db:drift cannot see them)', async () => {
+      const checks = await prisma.$queryRaw<{ conname: string; def: string }[]>`
+        SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = 'activities'::regclass AND contype = 'c' ORDER BY conname`;
+      expect(checks.map((c) => c.conname)).toEqual(['activities_kind_check', 'activities_payload_check', 'activities_target_check']);
+      const by = Object.fromEntries(checks.map((c) => [c.conname, c.def]));
+      expect(by['activities_target_check']).toContain('num_nonnulls(contact_id, company_id, deal_id) >= 1');
+      expect(by['activities_payload_check']).toContain('jsonb_typeof(payload) = \'object\'');
+      expect(by['activities_payload_check']).toContain('octet_length((payload)::text) <= 2048');
+      expect(by['activities_kind_check']).toContain("type = 'note'");
+    });
+
+    it('the foreign keys: workspace CASCADE, the author SET NULL, the three composite targets NO ACTION', async () => {
+      const fks = await prisma.$queryRaw<{ conname: string; confdeltype: string; confupdtype: string; def: string }[]>`
+        SELECT conname, confdeltype::text AS confdeltype, confupdtype::text AS confupdtype, pg_get_constraintdef(oid) AS def
+        FROM pg_constraint WHERE conrelid = 'activities'::regclass AND contype = 'f' ORDER BY conname`;
+      const by = Object.fromEntries(fks.map((f) => [f.conname, f]));
+      for (const [name, col, target] of [
+        ['activities_workspace_id_contact_id_fkey', 'contact_id', 'contacts'],
+        ['activities_workspace_id_company_id_fkey', 'company_id', 'companies'],
+        ['activities_workspace_id_deal_id_fkey', 'deal_id', 'deals'],
+      ] as const) {
+        expect(by[name], name).toMatchObject({ confdeltype: 'a', confupdtype: 'a' });
+        expect(by[name]!.def).toContain(`FOREIGN KEY (workspace_id, ${col}) REFERENCES ${target}(workspace_id, id)`);
+      }
+      expect(by['activities_workspace_id_fkey']).toMatchObject({ confdeltype: 'c' });
+      expect(by['activities_author_id_fkey']).toMatchObject({ confdeltype: 'n' });
+      expect(by['activities_author_id_fkey']!.def).toContain('REFERENCES users(id)');
+      expect(fks).toHaveLength(5);
+    });
+
+    it('has the primary key and the three feed indexes (workspace_id, <target>, created_at, id), nothing else', async () => {
+      const idx = await prisma.$queryRaw<{ indexname: string; indexdef: string }[]>`
+        SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'activities' ORDER BY indexname`;
+      expect(idx.map((i) => i.indexname)).toEqual([
+        'activities_pkey',
+        'activities_workspace_id_company_id_created_at_id_idx',
+        'activities_workspace_id_contact_id_created_at_id_idx',
+        'activities_workspace_id_deal_id_created_at_id_idx',
+      ]);
+      expect(idx.find((i) => i.indexname.includes('deal_id'))!.indexdef).toContain('(workspace_id, deal_id, created_at, id)');
+    });
+
+    it('created_at is timestamptz(3) (ADR 0010 point 2); the type is the activity_type enum', async () => {
+      const cols = await prisma.$queryRaw<{ column_name: string; data_type: string; datetime_precision: number; udt_name: string }[]>`
+        SELECT column_name, data_type, datetime_precision, udt_name FROM information_schema.columns
+        WHERE table_name = 'activities' AND column_name IN ('created_at', 'type')`;
+      const c = Object.fromEntries(cols.map((x) => [x.column_name, x]));
+      expect(c['created_at']).toMatchObject({ data_type: 'timestamp with time zone', datetime_precision: 3 });
+      expect(c['type']!.udt_name).toBe('activity_type');
+      const labels = await prisma.$queryRaw<{ label: string }[]>`
+        SELECT e.enumlabel AS label FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'activity_type' ORDER BY e.enumsortorder`;
+      expect(labels.map((l) => l.label)).toEqual(['note', 'deal_created', 'deal_stage_changed']);
+    });
+
+    it('deleting the author keeps the activity and nulls author_id; deleting the workspace removes its activities; resetDatabase empties the table', async () => {
+      const w = await workspace();
+      const d = await dealOf(w.id);
+      const u = await prisma.user.create({ data: { email: `u-${randomUUID()}@t.test` } });
+      const n = await insert({ workspaceId: w.id, type: 'note', body: 'x', dealId: d.id, authorId: u.id });
+      await prisma.user.delete({ where: { id: u.id } });
+      expect((await prisma.activity.findFirstOrThrow({ where: { id: n.id } })).authorId).toBeNull();
+      await prisma.workspace.delete({ where: { id: w.id } });
+      expect(await prisma.activity.count()).toBe(0);
+      const w2 = await workspace();
+      await insert({ workspaceId: w2.id, type: 'note', body: 'x', dealId: (await dealOf(w2.id)).id });
+      await resetDatabase(prisma);
+      expect(await prisma.activity.count()).toBe(0);
+    });
+  });
   });
 });

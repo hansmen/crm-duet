@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { DealsService } from '../../src/deals/deals.service.js';
 import { CreateDealBody, MoveDealBody, RestoreDealBody } from '../../src/deals/deals.schemas.js';
@@ -25,6 +26,7 @@ describe('deals races against PostgreSQL (CRM-040, ADR 0008)', () => {
   let pipelines: PipelinesService;
   let ctx: WorkspaceContext;
   let workspaceId: string;
+  let actorId: string;
 
   beforeAll(() => {
     prisma = createTestPrisma();
@@ -38,6 +40,7 @@ describe('deals races against PostgreSQL (CRM-040, ADR 0008)', () => {
   beforeEach(async () => {
     await resetDatabase(prisma);
     workspaceId = (await prisma.workspace.create({ data: { name: 'W' } })).id;
+    actorId = (await prisma.user.create({ data: { email: `actor-${randomUUID()}@race.test` } })).id; // events carry the actor (FK)
     ctx = { workspaceId, role: 'admin' };
   });
 
@@ -62,12 +65,13 @@ describe('deals races against PostgreSQL (CRM-040, ADR 0008)', () => {
     expect(await invariantViolations(prisma)).toEqual([]);
   };
   const fresh = async (names = ['A', 'B', 'C']) => {
+    await prisma.activity.deleteMany({ where: { workspaceId } });
     await prisma.deal.deleteMany({ where: { workspaceId } });
     await prisma.stage.deleteMany({ where: { workspaceId } });
     await prisma.pipeline.deleteMany({ where: { workspaceId } });
     return seedPipeline(prisma, workspaceId, 'Main', names);
   };
-  const newDeal = (stageId: string, title = 'D') => deals.create(ctx, CreateDealBody.parse({ title, stageId }));
+  const newDeal = (stageId: string, title = 'D') => deals.create(ctx, actorId, CreateDealBody.parse({ title, stageId }));
 
   it('R1 DELETE stage || create deal in it: (409 Stage has deals + 201) or (204 + 404 Stage not found)', async () => {
     for (let round = 0; round < ROUNDS; round++) {
@@ -89,7 +93,7 @@ describe('deals races against PostgreSQL (CRM-040, ADR 0008)', () => {
       const p = await fresh();
       const deal = await createDeal(prisma, workspaceId, p.stages[0]!.id);
       const target = p.stages[1]!.id;
-      const [del, move] = await Promise.all([run(stages.remove(ctx, p.id, target)), run(deals.move(ctx, deal.id, MoveDealBody.parse({ stageId: target })))]);
+      const [del, move] = await Promise.all([run(stages.remove(ctx, p.id, target)), run(deals.move(ctx, actorId, deal.id, MoveDealBody.parse({ stageId: target })))]);
       if (del.ok) expectNotFound(move, 'Stage not found');
       else {
         expectConflict(del, 'Stage has deals');
@@ -142,7 +146,7 @@ describe('deals races against PostgreSQL (CRM-040, ADR 0008)', () => {
       expect(await prisma.deal.count({ where: { workspaceId } })).toBe(2);
       const deal = await createDeal(prisma, workspaceId, p.stages[0]!.id);
       const targets = [p.stages[1]!.id, p.stages[2]!.id];
-      const moves = await Promise.all(targets.map((stageId) => run(deals.move(ctx, deal.id, MoveDealBody.parse({ stageId })))));
+      const moves = await Promise.all(targets.map((stageId) => run(deals.move(ctx, actorId, deal.id, MoveDealBody.parse({ stageId })))));
       expect(moves.map((m) => m.ok)).toEqual([true, true]);
       expect(targets).toContain((await prisma.deal.findUniqueOrThrow({ where: { id: deal.id } })).stageId);
       await expectInvariants();
@@ -154,7 +158,7 @@ describe('deals races against PostgreSQL (CRM-040, ADR 0008)', () => {
       const p = await fresh();
       const deal = await createDeal(prisma, workspaceId, p.stages[0]!.id);
       const target = p.stages[1]!.id;
-      const [move, del] = await Promise.all([run(deals.move(ctx, deal.id, MoveDealBody.parse({ stageId: target }))), run(deals.remove(ctx, deal.id))]);
+      const [move, del] = await Promise.all([run(deals.move(ctx, actorId, deal.id, MoveDealBody.parse({ stageId: target }))), run(deals.remove(ctx, deal.id))]);
       expect(del.ok).toBe(true);
       if (move.ok) expect(move.value).toMatchObject({ id: deal.id, stageId: target });
       else expectNotFound(move, 'Deal not found');
@@ -167,7 +171,7 @@ describe('deals races against PostgreSQL (CRM-040, ADR 0008)', () => {
       const p = await fresh();
       const deal = await createDeal(prisma, workspaceId, p.stages[0]!.id);
       const target = p.stages[1]!.id;
-      const moves = await Promise.all([1, 2, 3].map(() => run(deals.move(ctx, deal.id, MoveDealBody.parse({ stageId: target })))));
+      const moves = await Promise.all([1, 2, 3].map(() => run(deals.move(ctx, actorId, deal.id, MoveDealBody.parse({ stageId: target })))));
       for (const m of moves) {
         expect(m.ok).toBe(true);
         if (m.ok) expect(m.value).toMatchObject({ stageId: target, stage: { id: target } });
