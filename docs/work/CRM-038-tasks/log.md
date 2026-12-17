@@ -39,3 +39,11 @@
 **Ризики/нотатки:** Prisma друкує warning SetNull при `generate` (очікувано, задокументовано в схемі); ручний `("assignee_id")` drift не бачить — ловить `schema.int-spec`; майбутня міграція, що перегенерує `tasks_assignee_fkey`, мусить його зберегти. `overdue` порівнює з `now()` застосунку (тести з запасом ≥ 1 год). Не комітив/не пушив.
 
 **Next:** @qa-engineer ∥ @code-reviewer.
+
+## [CRM-038] [@qa-engineer] [APPROVED] — 2026-12-17
+
+**Зроблено:** матриця 26 AC → тест із перевіркою реальних асерт-ів ризикових місць (assignee→null, 404 Assignee, me/none, overdue/межі, status↔completedAt, видалена ціль→null, T5, корзина admin+, S0 гонки) — усе покрито. Прогалини закрито `apps/api/test/tasks-qa.e2e-spec.ts` (+6 тестів).
+**Перевірки:** 3 файли (свій + `tasks-concurrency` + `deals-concurrency`), 20 passed; oxlint/tsc чисто. Evidence не знімався (економний режим).
+**Артефакти:** `qa-report.md`, `tasks-qa.e2e-spec.ts` (не закомічено).
+**Ризики:** R1/R2 недетерміновані щодо реалізації обох гілок (прийнято). **Дефектів немає.**
+**Next:** @security-reviewer ∥ @code-reviewer; новий файл треба закомітити виконавцю/оркестратору.
