@@ -267,3 +267,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-14 11:07 | [CRM-037] [@code-reviewer] [APPROVED] re-review fix round 0c3bfba: m1 (U5 по CTE — 16/16 мутацій ловить), m2 (_count/orderBy, без хибних спрацювань на companies/contacts), m3 (COLLATE und-x-icu), nits, QA I2 закрито; пагінація активних списків узгоджена з ADR 0005/D5; нові: 4 nit; unit 1065/typecheck/lint зелені → next: @orchestrator
 2026-12-14 | [CRM-037] [@orchestrator] [APPROVED] all gates passed (QA pass, security + code re-review APPROVED); handoff.md written; lean process adopted (ORCHESTRATION §2) → next: merge PR #13, then pause (user request)
 2026-12-14 | [CRM-037] [@orchestrator] [MERGED] PR #13 → main 08c29cf → next: CRM-040 (paused by user)
+2026-12-17 | [CRM-040] [@solution-architect] [IN-PROGRESS] design.md угод (spec + модель + API + lock-и + план), економний режим
+2026-12-17 | [CRM-040] [@solution-architect] [DONE] design.md: spec 30 AC + модель (deals, складені FK, CHECK-и) + API 7 маршрутів + lock-и (shared/exclusive 6137, ключ з рядка свого ws — закриває minor 2a) + план для одного виконавця; NEEDS-INPUT немає → next: @backend-developer
