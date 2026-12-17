@@ -432,7 +432,7 @@ describe('stages (CRM-037)', () => {
         stageNotFound(await api('adminA', 'post', `/${id}/restore`));
       }
       pipelineNotFound(await api('adminA', 'delete', `/${qualified.id}`, randomUUID()));
-      pipelineNotFound(await api('adminA', 'post', `/${lead.id}/restore`, other.id.replace(/.$/, '0')));
+      pipelineNotFound(await api('adminA', 'post', `/${lead.id}/restore`, other.id.replace(/.$/, (c) => (c === '0' ? '1' : '0'))));
       expect((await list()).length).toBe(5);
     });
 
