@@ -345,6 +345,37 @@ Deals (CRM-040) live under `/v1/workspaces/:workspaceId/deals` (ADR 0004); every
   pipelines, bulk operations.
 - An invalid UUID in `:dealId` is `404 Deal not found` (never `400`).
 
+## Tasks
+
+Tasks (CRM-038) live under `/v1/workspaces/:workspaceId/tasks` (ADR 0004); every route needs workspace membership. A task is a next
+action ("call back by Friday") with an optional **due date**, an optional **assignee** (a member of the workspace) and optional links to a
+**contact, company and deal** (any combination of the three, or none). Its `status` is `open` or `done` and is **not stored**: `done` is
+`completedAt` being set. Soft delete as in ADR 0006.
+
+| Route | Role | Notes |
+| --- | --- | --- |
+| `GET /tasks` | member (`?deleted=only` admin+) | `200 { items, total, limit, offset }` (ADR 0005). Filters (AND): `q` (substring of the title, case-insensitive, `% _ \` literal), `assigneeId` (a user id, `me` = the caller, `none` = unassigned; an unknown or foreign user is an empty page), `status` (`open`/`done`), `overdue=true` (open tasks with `dueAt` in the past), `dueAfter` (`dueAt >=`) / `dueBefore` (`dueAt <`; ISO date-time **with an offset**; tasks without a due date never match), `contactId`, `companyId`, `dealId` (tasks of an **active** target of the workspace; a deleted, foreign or unknown one is an empty page). `sort` = `dueAt` (default), `createdAt`, `updatedAt`, `title`; `order` = `asc` (default)/`desc`; tasks without `dueAt` are always last; `id` ends the order. `?deleted=only` is the trash |
+| `POST /tasks` | member | body `{ title, description?, dueAt?, assigneeId?, contactId?, companyId?, dealId? }`; `201`; `404 Contact / Company / Deal / Assignee not found` (in that order) for an unknown, foreign or deleted target or a user who is not a member |
+| `GET /tasks/:taskId` | member | `200`; a deleted task is `404` |
+| `PATCH /tasks/:taskId` | member | at least one of `title`, `description`, `dueAt`, `status`, `assigneeId`, `contactId`, `companyId`, `dealId`; an absent key is unchanged, `null` clears (not `title`/`status`); `status: "done"` sets `completedAt` to now (again `done` moves it), `"open"` clears it; `completedAt` in the body is ignored |
+| `DELETE /tasks/:taskId` | admin+ | soft delete, `204`; targets and the assignee are untouched |
+| `POST /tasks/:taskId/restore` | admin+ | `200`; deleted targets do not block (they stay `null` in the view) |
+
+- **View:** `{ id, title, description, status, completedAt, dueAt, assigneeId, assignee { userId, email }, contactId, contact { id,
+  firstName, lastName }, companyId, company { id, name }, dealId, deal { id, title }, createdAt, updatedAt, deletedAt }`. Dates are ISO
+  8601 UTC with milliseconds. A deleted or foreign contact, company or deal is `null` (its id stays and the object comes back when the target is
+  restored).
+- **Assignee:** `assigneeId` is the `userId` of a **member** of the workspace; the caller may assign themselves (`me` is only a list
+  filter). When a member leaves or is removed, their tasks **stay** (active and deleted) and lose only the assignment (`assigneeId: null`);
+  joining again does not bring it back. The database does this (`ON DELETE SET NULL ("assignee_id")` on the composite foreign key to
+  `memberships`; the column list is written by hand in the migration because Prisma cannot express it, `schema.int-spec` checks it). A
+  member who leaves while a task is being created or assigned makes that request `404 Assignee not found`, never a `500`.
+- **Integrity (ADR 0007):** a task can only reference a contact, company, deal and assignee of its own workspace (composite foreign
+  keys). The roles of members do not matter for the assignment (a role change keeps it).
+- **Not in this slice:** priority, reminders, recurring tasks, subtasks, comments, the author of a task, the activity feed (CRM-039),
+  bulk operations.
+- An invalid UUID in `:taskId` is `404 Task not found` (never `400`).
+
 ## Development checks
 
 Run all five checks at once with `pnpm check` (the database must be reachable and `TEST_DATABASE_URL` set) (or `scripts\check.cmd` on Windows), or individually from the repository root.

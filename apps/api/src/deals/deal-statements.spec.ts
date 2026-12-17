@@ -104,8 +104,9 @@ describe('moveDealSql', () => {
     expect(t).toMatch(/EXISTS \(SELECT 1 FROM d, st WHERE d\."pipelineId" = st\.pipeline_id\) AS "samePipeline"/);
   });
 
-  it('returns the updated row, or else the current one (the idempotent no-op also answers)', () => {
-    expect(t).toMatch(/COALESCE\(\(SELECT row_to_json\(upd\) FROM upd\), \(SELECT row_to_json\(d\) FROM d\)\) AS deal/);
+  it('returns the updated row, or the snapshot ONLY for the idempotent no-op (already in the target stage); otherwise NULL (AC0.1)', () => {
+    expect(t).toMatch(/COALESCE\(\(SELECT row_to_json\(upd\) FROM upd\),\s+\(SELECT row_to_json\(d\) FROM d WHERE f\."stageFound" AND d\."stageId" = \(SELECT id FROM st\)\)\) AS deal/);
+    expect(t).not.toMatch(/\(SELECT row_to_json\(d\) FROM d\)/);
   });
 
   it('changes only stage_id and updated_at; the pipeline never changes', () => {
@@ -129,6 +130,11 @@ describe('restoreDealSql', () => {
 
   it('a GIVEN stage must be active to be found; the saved one is always found (its state is the 409)', () => {
     expect(t).toMatch(/EXISTS \(SELECT 1 FROM st WHERE \?::uuid IS NULL OR st\.active\) AS "stageFound"/);
+  });
+
+  it('returns only the row it updated: NULL when a concurrent restore won (AC0.2)', () => {
+    expect(t).toMatch(/\(SELECT row_to_json\(upd\) FROM upd\) AS deal/);
+    expect(t).not.toMatch(/row_to_json\(d\)/);
   });
 
   it('a deleted contact / company is not read at all: it never blocks a restore', () => {

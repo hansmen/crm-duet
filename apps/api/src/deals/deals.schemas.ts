@@ -3,7 +3,7 @@ import { isIsoCurrency } from '../common/currency.js';
 import { PaginationQuery, pageOf } from '../common/pagination.js';
 import { Notes, plainText, queryText } from '../common/text.js';
 import { UuidField } from '../common/uuid.js';
-import { CompanyRef } from '../contacts/contacts.schemas.js';
+import { CompanyRef, ContactRef } from '../contacts/contacts.schemas.js';
 import { StageType } from '../pipelines/pipelines.schemas.js';
 
 /** 10^15 - 1 < 2^53: the largest amount (minor units) that is a safe JSON number (D5). */
@@ -106,7 +106,7 @@ export const DealView = z.object({
   amountMinor: z.int().nullable().meta({ description: 'Minor units of `currency` (cents; JPY has none)' }),
   currency: z.string().nullable(),
   contactId: z.uuid().nullable(),
-  contact: z.object({ id: z.uuid(), firstName: z.string(), lastName: z.string().nullable() }).nullable(),
+  contact: ContactRef.nullable(),
   companyId: z.uuid().nullable(),
   company: CompanyRef.nullable(),
   expectedCloseDate: z.iso.date().nullable(),

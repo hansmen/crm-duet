@@ -1,4 +1,5 @@
 // S1: schema constraints of users / workspaces / memberships, checked against the real test database.
+import { randomUUID } from 'node:crypto';
 import { Prisma } from '../../src/generated/prisma/client.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
 import {
@@ -1351,6 +1352,7 @@ describe('schema (S1)', () => {
         'deals_workspace_id_contact_id_idx',
         'deals_workspace_id_created_at_id_idx',
         'deals_workspace_id_expected_close_date_id_idx',
+        'deals_workspace_id_id_key', // CRM-038: target of tasks(workspace_id, deal_id)
         'deals_workspace_id_pipeline_id_stage_id_idx',
         'deals_workspace_id_title_id_idx',
         'deals_workspace_id_updated_at_id_idx',
@@ -1478,5 +1480,117 @@ describe('schema (S1)', () => {
       await resetDatabase(prisma);
       expect(await prisma.deal.count()).toBe(0);
     });
+
+  describe('tasks (CRM-038, I2)', () => {
+    const workspace = (name = 'W') => prisma.workspace.create({ data: { name } });
+    const member = async (workspaceId: string) => {
+      const u = await prisma.user.create({ data: { email: `u-${randomUUID()}@t.test` } });
+      await prisma.membership.create({ data: { userId: u.id, workspaceId, role: 'member' } });
+      return u.id;
+    };
+    const task = (workspaceId: string, extra: Record<string, unknown> = {}) =>
+      prisma.task.create({ data: { workspaceId, title: 'T', ...extra } });
+    const stageOf = async (workspaceId: string) => {
+      const p = await prisma.pipeline.create({ data: { workspaceId, name: 'P' } });
+      return prisma.stage.create({ data: { workspaceId, pipelineId: p.id, name: 'S', position: 0 } });
+    };
+
+    it('AC8.1 tasks_assignee_fkey is ON DELETE SET NULL ("assignee_id") (the hand-written column list; db:drift cannot see it)', async () => {
+      const [fk] = await prisma.$queryRaw<{ def: string }[]>`
+        SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'tasks_assignee_fkey'`;
+      expect(fk!.def).toContain('FOREIGN KEY (workspace_id, assignee_id) REFERENCES memberships(workspace_id, user_id)');
+      expect(fk!.def).toContain('ON DELETE SET NULL (assignee_id)');
+    });
+
+    it('the other three references are composite FKs ON DELETE/UPDATE NO ACTION, the workspace FK is CASCADE', async () => {
+      const fks = await prisma.$queryRaw<{ conname: string; confdeltype: string; confupdtype: string; def: string }[]>`
+        SELECT conname, confdeltype::text AS confdeltype, confupdtype::text AS confupdtype, pg_get_constraintdef(oid) AS def
+        FROM pg_constraint WHERE conrelid = 'tasks'::regclass AND contype = 'f' ORDER BY conname`;
+      const by = Object.fromEntries(fks.map((f) => [f.conname, f]));
+      for (const [name, col, target] of [
+        ['tasks_workspace_id_contact_id_fkey', 'contact_id', 'contacts'],
+        ['tasks_workspace_id_company_id_fkey', 'company_id', 'companies'],
+        ['tasks_workspace_id_deal_id_fkey', 'deal_id', 'deals'],
+      ] as const) {
+        expect(by[name], name).toMatchObject({ confdeltype: 'a', confupdtype: 'a' });
+        expect(by[name]!.def).toContain(`FOREIGN KEY (workspace_id, ${col}) REFERENCES ${target}(workspace_id, id)`);
+      }
+      expect(by['tasks_workspace_id_fkey']).toMatchObject({ confdeltype: 'c' });
+      expect(fks).toHaveLength(5);
+    });
+
+    it('has the primary key and the eight (workspace_id, ...) indexes, nothing else; deals got the (workspace_id, id) unique key', async () => {
+      const idx = await prisma.$queryRaw<{ indexname: string }[]>`
+        SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename IN ('tasks', 'deals') AND (indexname LIKE 'tasks_%' OR indexname = 'deals_workspace_id_id_key') ORDER BY indexname`;
+      expect(idx.map((i) => i.indexname)).toEqual([
+        'deals_workspace_id_id_key',
+        'tasks_pkey',
+        'tasks_workspace_id_assignee_id_due_at_idx',
+        'tasks_workspace_id_company_id_idx',
+        'tasks_workspace_id_contact_id_idx',
+        'tasks_workspace_id_created_at_id_idx',
+        'tasks_workspace_id_deal_id_idx',
+        'tasks_workspace_id_due_at_id_idx',
+        'tasks_workspace_id_title_id_idx',
+        'tasks_workspace_id_updated_at_id_idx',
+      ]);
+    });
+
+    it('defaults: generated id, timestamps, null optional columns; due_at and completed_at are timestamptz', async () => {
+      const w = await workspace();
+      const t = await task(w.id);
+      expect(t).toMatchObject({ description: null, dueAt: null, completedAt: null, assigneeId: null, contactId: null, companyId: null, dealId: null, deletedAt: null });
+      expect(t.id).toMatch(/^[0-9a-f-]{36}$/);
+      const cols = await prisma.$queryRaw<{ column_name: string; data_type: string }[]>`
+        SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'tasks' AND column_name IN ('due_at', 'completed_at')`;
+      expect(cols.map((c) => c.data_type)).toEqual(['timestamp with time zone', 'timestamp with time zone']);
+    });
+
+    it('a task that references a contact, company, deal or assignee of ANOTHER workspace is refused (23503)', async () => {
+      const a = await workspace('A');
+      const b = await workspace('B');
+      const contact = await prisma.contact.create({ data: { workspaceId: b.id, firstName: 'C' } });
+      const company = await prisma.company.create({ data: { workspaceId: b.id, name: 'Co' } });
+      const stage = await stageOf(b.id);
+      const deal = await prisma.deal.create({ data: { workspaceId: b.id, pipelineId: stage.pipelineId, stageId: stage.id, title: 'D' } });
+      const userB = await member(b.id);
+      for (const [label, extra] of [['contact', { contactId: contact.id }], ['company', { companyId: company.id }], ['deal', { dealId: deal.id }], ['assignee', { assigneeId: userB }]] as const) {
+        expect(prismaCode(await caught(() => task(a.id, extra))), label).toBe('P2003');
+      }
+      expect(await prisma.task.count()).toBe(0);
+      // the same references inside their own workspace are fine
+      await expect(task(b.id, { contactId: contact.id, companyId: company.id, dealId: deal.id, assigneeId: userB })).resolves.toBeTruthy();
+    });
+
+    it('AC8.1 deleting a membership nulls ONLY assignee_id (workspace_id stays), keeps the task and its other columns', async () => {
+      const w = await workspace();
+      const u = await member(w.id);
+      const other = await member(w.id);
+      const t = await task(w.id, { assigneeId: u, title: 'Keep me', dueAt: new Date('2027-01-01T10:00:00Z') });
+      const t2 = await task(w.id, { assigneeId: other });
+      await prisma.membership.delete({ where: { workspaceId_userId: { workspaceId: w.id, userId: u } } });
+      expect(await prisma.task.findFirstOrThrow({ where: { id: t.id } })).toMatchObject({
+        workspaceId: w.id, assigneeId: null, title: 'Keep me', updatedAt: t.updatedAt, dueAt: new Date('2027-01-01T10:00:00Z'),
+      });
+      expect((await prisma.task.findFirstOrThrow({ where: { id: t2.id } })).assigneeId).toBe(other);
+    });
+
+    it('deleting a user (membership cascade) and a workspace behave the same: tasks survive the first, go with the second', async () => {
+      const w = await workspace();
+      const u = await member(w.id);
+      const t = await task(w.id, { assigneeId: u });
+      await prisma.user.delete({ where: { id: u } });
+      expect((await prisma.task.findFirstOrThrow({ where: { id: t.id } })).assigneeId).toBeNull();
+      await prisma.workspace.delete({ where: { id: w.id } });
+      expect(await prisma.task.count()).toBe(0);
+    });
+
+    it('resetDatabase empties tasks', async () => {
+      const w = await workspace();
+      await task(w.id);
+      await resetDatabase(prisma);
+      expect(await prisma.task.count()).toBe(0);
+    });
+  });
   });
 });

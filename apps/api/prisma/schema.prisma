@@ -57,6 +57,7 @@ model Workspace {
   pipelines   Pipeline[]
   stages      Stage[]
   deals       Deal[]
+  tasks       Task[]
 
   @@map("workspaces")
 }
@@ -72,6 +73,8 @@ model Membership {
   role        MembershipRole
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // Tasks assigned to this member; the foreign key nulls only assignee_id when the membership row is deleted (CRM-038 D4).
+  tasks       Task[]
 
   // workspace_id leads, so this unique index also serves lookups by workspace (BR8).
   @@unique([workspaceId, userId])
@@ -126,6 +129,7 @@ model Company {
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
   contacts    Contact[]
   deals       Deal[]
+  tasks       Task[]
 
   // Target of the composite foreign keys contacts(workspace_id, company_id) and deals(workspace_id, company_id) (ADR 0007).
   @@unique([workspaceId, id])
@@ -163,6 +167,7 @@ model Contact {
   // NULL = active.
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
   deals       Deal[]
+  tasks       Task[]
 
   // Target of the composite foreign key deals(workspace_id, contact_id) (CRM-040, ADR 0007). The generated
   // `workspaceId_id` unique input is never used (findUnique is banned for soft-delete models).
@@ -272,7 +277,11 @@ model Deal {
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // NULL = active.
   deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
+  tasks             Task[]
 
+  // Target of the composite foreign key tasks(workspace_id, deal_id) (CRM-038, ADR 0007). The generated `workspaceId_id`
+  // unique input is never used (findUnique is banned for soft-delete models).
+  @@unique([workspaceId, id])
   // workspace_id leads every index; deleted_at is a filter, not an index column (ADR 0006).
   @@index([workspaceId, createdAt, id])
   @@index([workspaceId, updatedAt, id])
@@ -284,4 +293,48 @@ model Deal {
   @@index([workspaceId, contactId])
   @@index([workspaceId, companyId])
   @@map("deals")
+}
+
+// Tasks (CRM-038). A task may point at a contact, a company and a deal (0-3 at once) and at an assignee (a member).
+// status is not stored: done = completed_at IS NOT NULL (D1). All four references are COMPOSITE foreign keys that carry
+// the task's workspace_id (ADR 0007), so a reference to another workspace is impossible.
+// The contact/company/deal relations are ON DELETE NO ACTION (soft delete only). The assignee relation is `SetNull` ON
+// PURPOSE (CRM-038 D4): memberships are deleted physically and the task must survive, losing only its assignee. Prisma
+// prints a warning ("SetNull when a referenced field is required") on every `generate`: expected. Prisma emits a plain
+// `ON DELETE SET NULL`, which would also null the NOT NULL workspace_id, so the migration carries a HAND-WRITTEN column
+// list: `ON DELETE SET NULL ("assignee_id")` (PostgreSQL 15+). Drift does not see it; schema.int-spec checks it with
+// pg_get_constraintdef. A later migration that regenerates tasks_assignee_fkey MUST keep the column list.
+model Task {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String      @map("workspace_id") @db.Uuid
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  dueAt       DateTime?   @map("due_at") @db.Timestamptz(3)
+  // NULL = open, set = done.
+  completedAt DateTime?   @map("completed_at") @db.Timestamptz(3)
+  assigneeId  String?     @map("assignee_id") @db.Uuid
+  assignee    Membership? @relation(fields: [workspaceId, assigneeId], references: [workspaceId, userId], onDelete: SetNull, onUpdate: NoAction, map: "tasks_assignee_fkey")
+  contactId   String?     @map("contact_id") @db.Uuid
+  contact     Contact?    @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  companyId   String?     @map("company_id") @db.Uuid
+  company     Company?    @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  dealId      String?     @map("deal_id") @db.Uuid
+  deal        Deal?       @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // NULL = active.
+  deletedAt   DateTime?   @map("deleted_at") @db.Timestamptz(3)
+
+  // workspace_id leads every index; deleted_at is a filter, not an index column (ADR 0006).
+  @@index([workspaceId, dueAt, id])
+  @@index([workspaceId, createdAt, id])
+  @@index([workspaceId, updatedAt, id])
+  @@index([workspaceId, title, id])
+  // "my tasks", and the referencing side of the membership foreign key (SET NULL when a member leaves)
+  @@index([workspaceId, assigneeId, dueAt])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, companyId])
+  @@index([workspaceId, dealId])
+  @@map("tasks")
 }

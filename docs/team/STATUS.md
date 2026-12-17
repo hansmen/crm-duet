@@ -277,3 +277,12 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 | [CRM-040] [@code-reviewer] [APPROVED] PR #14 c5b0d8a: blocker 0, major 0, minor 3 (stale 200 у move під гонкою, 500 у withRefs під гонкою, PATCH contact check-then-act), nit 3; security — без знахідок зі сценарієм → next: @orchestrator (merge; minor — на розсуд/борг)
 2026-12-17 | [CRM-040] [@orchestrator] [APPROVED] gates passed (QA pass, code+security review APPROVED, 3 minor deferred to CRM-038); handoff.md written → next: merge PR #14
 2026-12-17 | [CRM-040] [@orchestrator] [IN-PROGRESS] CI red: flaky id mutation in stages.e2e AC9.5 (id ending in '0' stayed the same, 1/16) — fixed in test → next: CI, merge PR #14
+2026-12-17 | [CRM-040] [@orchestrator] [MERGED] PR #14 → main 0440dad → next: CRM-038 (tasks, lean mode)
+2026-12-17 | [CRM-038] [@solution-architect] [IN-PROGRESS] brief+spec+design задач (CRUD, прив'язка, виконавець, фільтри) + S0 гонок CRM-040
+2026-12-17 | [CRM-038] [@solution-architect] [DONE] design.md (brief+spec 26 AC + design): задачі з 3 складеними FK цілей, assignee FK→memberships ON DELETE SET NULL (assignee_id) (spike: drift зелений, warning Prisma), S0 move/restore/withRefs угод (+ знайдено 500 у restore∥restore); NEEDS-INPUT немає → next: @backend-developer
+2026-12-17 | [CRM-038] [@backend-developer] [IN-PROGRESS] S0 (CRM-040 debt) → migration add_tasks → src/tasks → tests
+2026-12-17 | [CRM-038] [@backend-developer] [DONE] S0 + міграція add_tasks + src/tasks + тести (unit/e2e/isolation/races) + README; build/typecheck/lint/test(1312)/test:e2e(972)/db:drift зелені → next: @qa-engineer ∥ @code-reviewer
+2026-12-17 12:02 | [CRM-038] [@code-reviewer] [IN-PROGRESS] рев'ю PR #15 (код + security, економний режим)
+2026-12-17 | [CRM-038] [@qa-engineer] [IN-PROGRESS] матриця 26 AC, прогалини → tasks-qa.e2e-spec, запуск лише свого + int гонок
+2026-12-17 | [CRM-038] [@qa-engineer] [APPROVED] 26 AC покрито, +6 тестів tasks-qa.e2e-spec, свій файл + 2 int гонок 20/20 зелені, дефектів немає → next: @security-reviewer ∥ @code-reviewer
+2026-12-17 12:04 | [CRM-038] [@code-reviewer] [APPROVED] код+security PR #15 @437e582: blocker/major/minor 0, nit 3 (stages.service.ts:47 довгий JSDoc, голий блок у deals withRefs, зайвий stageFound у moveDealSql); PR review COMMENT опубліковано → next: @orchestrator (коміт/пуш артефактів, мердж після CI)
