@@ -13,6 +13,8 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { CurrentAuth } from '../auth/current-auth.decorator.js';
+import type { AuthContext } from '../auth/token.service.js';
 import { UuidOrNotFoundPipe } from '../common/uuid-or-not-found.pipe.js';
 import { CurrentWorkspace } from '../workspaces/current-workspace.decorator.js';
 import { MinRole } from '../workspaces/min-role.decorator.js';
@@ -67,14 +69,18 @@ export class DealsController {
   }
 
   @Post()
-  @ApiOperation({ summary: `Create a deal in an active stage (its pipeline follows the stage); any member. ${AMOUNT_NOTE}` })
+  @ApiOperation({ summary: `Create a deal in an active stage (its pipeline follows the stage); any member. Writes a \`deal_created\` activity. ${AMOUNT_NOTE}` })
   @ApiCreatedResponse({ standardSchema: DealView })
   @ApiBadRequestResponse({ description: 'Invalid body' })
   @ApiForbiddenResponse({ description: CSRF })
   @ApiNotFoundResponse({ description: CREATE_NOT_FOUND })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
-  create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateDealBody }) body: CreateDealBody) {
-    return this.deals.create(ws, body);
+  create(
+    @CurrentWorkspace() ws: WorkspaceContext,
+    @CurrentAuth() auth: AuthContext,
+    @Body({ schema: CreateDealBody }) body: CreateDealBody,
+  ) {
+    return this.deals.create(ws, auth.userId, body);
   }
 
   @Get(':dealId')
@@ -105,7 +111,7 @@ export class DealsController {
 
   @Post(':dealId/move')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Move an active deal to an active stage of the SAME pipeline (any member); the same stage is a no-op' })
+  @ApiOperation({ summary: 'Move an active deal to an active stage of the SAME pipeline (any member); writes a `deal_stage_changed` activity; the same stage is a no-op (no activity)' })
   @ApiParam(DEAL_ID_DOC)
   @ApiOkResponse({ standardSchema: DealView })
   @ApiBadRequestResponse({ description: 'Invalid body' })
@@ -114,10 +120,11 @@ export class DealsController {
   @ApiConflictResponse({ description: 'The stage belongs to another pipeline (`Stage belongs to another pipeline`)' })
   move(
     @CurrentWorkspace() ws: WorkspaceContext,
+    @CurrentAuth() auth: AuthContext,
     @Param('dealId', DEAL_ID) id: string,
     @Body({ schema: MoveDealBody }) body: MoveDealBody,
   ) {
-    return this.deals.move(ws, id, body);
+    return this.deals.move(ws, auth.userId, id, body);
   }
 
   @Delete(':dealId')

@@ -3,6 +3,7 @@ import { PaginationQuery, pageOf } from '../common/pagination.js';
 import { Notes, plainText, queryText } from '../common/text.js';
 import { UuidField } from '../common/uuid.js';
 import { CompanyRef, ContactRef } from '../contacts/contacts.schemas.js';
+import { DealRef } from '../deals/deals.schemas.js';
 
 /** Absent = no change (PATCH) or null (create); `null` = clear. */
 const optional = <T extends z.ZodType>(t: T) => t.nullable().optional();
@@ -89,7 +90,7 @@ export const TaskView = z.object({
   companyId: z.uuid().nullable(),
   company: CompanyRef.nullable(),
   dealId: z.uuid().nullable(),
-  deal: z.object({ id: z.uuid(), title: z.string() }).nullable(),
+  deal: DealRef.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   deletedAt: z.iso.datetime().nullable(),

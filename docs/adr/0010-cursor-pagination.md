@@ -29,10 +29,14 @@ format), no new secret or dependency.
    opaque to clients (documented as "pass `nextCursor` back unchanged"). Decoding is strict: valid base64url, JSON
    object with exactly these keys, `v === 1`, `t` an ISO datetime, `i` a UUID; anything else is a **400**
    `cursor: Invalid cursor`. The version field allows a later format change without ambiguity.
-5. **Page query.** `WHERE <filter> AND (created_at < t OR (created_at = t AND id < i))` (the expanded form of
-   `(created_at, id) < (t, i)`, expressible with Prisma `OR`), `ORDER BY created_at DESC, id DESC`, `LIMIT limit + 1`.
-   The extra row only says whether a next page exists. Each feed filter has an index
-   `(workspace_id, <filter column>, created_at, id)` that PostgreSQL scans backwards.
+5. **Page query.** `WHERE <filter> AND (created_at, id) < (t, i)`, `ORDER BY created_at DESC, id DESC`,
+   `LIMIT limit + 1`. The extra row only says whether a next page exists. Each feed filter has an index
+   `(workspace_id, <filter column>, created_at, id)` that PostgreSQL scans backwards. The comparison MUST be written as
+   the SQL row comparison: the expanded form `created_at < t OR (created_at = t AND id < i)` (what a Prisma `OR` produces)
+   is only a *filter* for the planner — measured on 10 000 rows (CRM-039): the backward scan read and discarded 4 999 rows
+   before the cursor, i.e. O(offset) — while the row comparison is an *index condition* (`Index Cond: ROW(created_at, id)
+   < ROW(...)`) and costs O(limit). So a feed page is one `$queryRaw` statement with bound parameters (`feedSql`), still
+   built from the workspace and the soft-delete state like every other query.
 6. **Response.** `{ items: T[], nextCursor: string | null, limit: number }` (`cursorPageOf(item)` next to `pageOf`).
    `nextCursor` encodes the last returned row and is `null` on the last page. No `total`.
 7. **No signature.** The cursor is a position, not a capability: every page query is still built from `scoped()` and
@@ -47,7 +51,7 @@ format), no new secret or dependency.
 
 - **Offset (ADR 0005)**: O(offset) and duplicates on concurrent inserts at the head — exactly the timeline's workload.
 - **Prisma `cursor:` option**: needs a unique field, looks the cursor row up (fails or jumps when that row is
-  soft-deleted) and still uses `skip: 1`; the explicit keyset `where` is simpler and independent of the row's state.
+  soft-deleted) and still uses `skip: 1`; the explicit keyset condition is simpler and independent of the row's state.
 - **HMAC-signed or encrypted cursor**: hides the position and prevents tampering, but adds a secret, rotation and a
   failure mode, and protects nothing that tenant scoping does not already protect (point 7).
 - **Plain `?before=<createdAt>&beforeId=<uuid>`**: transparent but freezes the format into the public contract; the
@@ -56,8 +60,9 @@ format), no new secret or dependency.
 
 ## Consequences
 
-- New shared code: `src/common/cursor.ts` (`CursorQuery`, `encodeCursor`, `decodeCursor`, `keysetWhere`,
-  `cursorPageOf`, `CursorPage<T>`) with unit tests (round trip, every malformed variant → 400, tie on `created_at`).
+- New shared code: `src/common/cursor.ts` (`CursorQuery`, `encodeCursor`, `decodeCursor`, `sliceCursorPage`,
+  `cursorPageOf`, `CursorPage<T>`) with unit tests (round trip, every malformed variant → 400, tie on `created_at`); the
+  keyset condition itself lives in the feed's SQL statement (point 5).
 - Feeds must keep `created_at` immutable and at millisecond precision; adding a sort option later means a new cursor
   version.
 - The `api-contract` skill points to this ADR for feeds; ADR 0005 stays the rule for ordinary lists.

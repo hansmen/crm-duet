@@ -372,9 +372,39 @@ action ("call back by Friday") with an optional **due date**, an optional **assi
   member who leaves while a task is being created or assigned makes that request `404 Assignee not found`, never a `500`.
 - **Integrity (ADR 0007):** a task can only reference a contact, company, deal and assignee of its own workspace (composite foreign
   keys). The roles of members do not matter for the assignment (a role change keeps it).
-- **Not in this slice:** priority, reminders, recurring tasks, subtasks, comments, the author of a task, the activity feed (CRM-039),
-  bulk operations.
+- **Not in this slice:** priority, reminders, recurring tasks, subtasks, comments, the author of a task, activity events of tasks (CRM-039 only
+  covers deals), bulk operations.
 - An invalid UUID in `:taskId` is `404 Task not found` (never `400`).
+
+## Activity
+
+The activity timeline (CRM-039) lives under `/v1/workspaces/:workspaceId/activities` (ADR 0004); every route needs workspace membership.
+An **activity** is a **note** written by a member, or a **system event of a deal** written by the API itself: `deal_created` (the stage the
+deal started in) and `deal_stage_changed` (from stage, to stage). The event is written by the **same SQL statement** as the change, so a
+deal change always has exactly one event and a rejected change has none (a move into the stage the deal is already in is a no-op without an
+event). Events of tasks, contacts and companies, field edits, and delete/restore of deals are **not** recorded (that is the audit log, M9).
+
+| Route | Role | Notes |
+| --- | --- | --- |
+| `GET /activities` | member (`?deleted=only` admin+) | the feed of **exactly one** of `contactId`, `companyId`, `dealId` (an **active** target of the workspace; a deleted, foreign or unknown one is an empty page). Newest first (`createdAt desc, id desc`), **cursor pagination** (ADR 0010): `limit` 1-100 (default 20), `cursor`; `200 { items, nextCursor, limit }` — no `total`, no `offset`. A deal event is in the feed of the deal **and** of the contact and company the deal had at that moment |
+| `POST /activities` | member | note `{ body, contactId?, companyId?, dealId? }` — `body` 1-5000 characters, **at least one** target (any combination); `201`; `404 Contact / Company / Deal not found` (in that order); `type`, `authorId` etc. in the body are ignored (the author is the caller) |
+| `PATCH /activities/:activityId` | author only | `{ body }`; targets never change; another member, an admin and even the owner get `403`; a system event is `409 System activities cannot be changed` |
+| `DELETE /activities/:activityId` | author, or admin+ | soft delete of a note, `204`; another member `403`; a system event `409` |
+| `POST /activities/:activityId/restore` | admin+ | `200`; the note comes back with its old fields |
+
+- **Cursor:** pass the `nextCursor` of a page back as `cursor`, **unchanged** (it is opaque; an invalid one is `400 cursor: Invalid cursor`).
+  `nextCursor: null` is the last page. A note added while you page shows at the head on a reload and is never a duplicate in a later page; a
+  deleted row disappears; a row is never returned twice in one walk. The page is one index range scan, so a deep page costs the same as the
+  first (the keyset is written as a SQL row comparison, which PostgreSQL turns into an index condition; see ADR 0010).
+- **View:** `{ id, type, body, payload, authorId, author { userId, email }, contactId, contact { id, firstName, lastName }, companyId,
+  company { id, name }, dealId, deal { id, title }, createdAt, updatedAt, deletedAt }`. A note has `body` and `payload: null`; an event has
+  `body: null` and `payload` = `{ stage: { id, name } }` or `{ fromStage, toStage }` — a **snapshot**, a later rename of a stage does not change it.
+  `author` is `null` when the author is no longer a member (`authorId` stays, the email is not shown). A deleted target is `null` with its id kept.
+- **Integrity (ADR 0007):** an activity can only point at a contact, company and deal of its own workspace (composite foreign keys); three
+  hand-written `CHECK`s keep the shape (at least one target; a note has a body and no payload, an event the reverse; the payload is an object of at
+  most 2 KB). `db:drift` cannot see them; `schema.int-spec` checks them.
+- **Not in this slice:** events for deals created before this release (no backfill), mentions, attachments, a workspace-wide feed, search.
+- An invalid UUID in `:activityId` is `404 Activity not found` (never `400`).
 
 ## Development checks
 

@@ -118,3 +118,7 @@ export const DealView = z.object({
 export type DealView = z.infer<typeof DealView>;
 export const DealList = pageOf(DealView);
 export type DealList = z.infer<typeof DealList>;
+
+/** The deal as other resources show it (tasks, activities): the active deal's id and title. */
+export const DealRef = z.object({ id: z.uuid(), title: z.string() });
+export type DealRef = z.infer<typeof DealRef>;

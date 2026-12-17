@@ -53,6 +53,11 @@ const SELECT = {
 
 type PrismaDeal = Prisma.DealGetPayload<{ select: typeof SELECT }>;
 
+const STAGE_SELECT = { id: true, name: true, type: true } as const;
+const PIPELINE_SELECT = { id: true, name: true } as const;
+type StageRef = Prisma.StageGetPayload<{ select: typeof STAGE_SELECT }>;
+type PipelineRef = Prisma.PipelineGetPayload<{ select: typeof PIPELINE_SELECT }>;
+
 const dealNotFound = () => new NotFoundException(DEAL_NOT_FOUND_MESSAGE);
 const stageNotFound = () => new NotFoundException(STAGE_NOT_FOUND_MESSAGE);
 const contactNotFound = () => new NotFoundException(CONTACT_NOT_FOUND_MESSAGE);
@@ -135,7 +140,7 @@ export class DealsService {
     return (await this.withRefs(ctx, [fromPrisma(row)]))[0]!;
   }
 
-  async create(ctx: WorkspaceContext, b: CreateDealBody): Promise<DealView> {
+  async create(ctx: WorkspaceContext, actorId: string, b: CreateDealBody): Promise<DealView> {
     const [, rows] = await this.batch(
       pipelineStagesLock(this.prisma, ctx.workspaceId, { stageId: b.stageId }, 'shared'),
       this.prisma.$queryRaw<CreateDealResult[]>(
@@ -152,6 +157,7 @@ export class DealsService {
             notes: b.notes ?? null,
           },
           new Date(),
+          actorId,
         ),
       ),
     );
@@ -190,10 +196,10 @@ export class DealsService {
     return (await this.withRefs(ctx, rows.map(fromPrisma)))[0]!;
   }
 
-  async move(ctx: WorkspaceContext, id: string, b: MoveDealBody): Promise<DealView> {
+  async move(ctx: WorkspaceContext, actorId: string, id: string, b: MoveDealBody): Promise<DealView> {
     const [, rows] = await this.batch(
       pipelineStagesLock(this.prisma, ctx.workspaceId, { dealId: id }, 'shared'),
-      this.prisma.$queryRaw<MoveDealResult[]>(moveDealSql(ctx.workspaceId, id, b.stageId, new Date())),
+      this.prisma.$queryRaw<MoveDealResult[]>(moveDealSql(ctx.workspaceId, id, b.stageId, new Date(), actorId)),
     );
     const f = rows[0]!;
     if (!f.dealFound) throw dealNotFound();
@@ -201,7 +207,8 @@ export class DealsService {
     if (!f.samePipeline) throw new ConflictException(OTHER_PIPELINE_MESSAGE);
     let deal = f.deal;
     if (deal === null) {
-      // The facts allowed the move but a concurrent writer got there first (deleted / already moved): the actual row.
+      // Safeguard only: the statement locks the row (FOR UPDATE), so a concurrent writer cannot get between the facts and
+      // the update; if the row is nevertheless gone or changed, answer with the actual row.
       const row = await this.prisma.deal.findFirst({ where: { ...scoped(ctx.workspaceId), id }, select: SELECT });
       if (!row) throw dealNotFound();
       deal = fromPrisma(row);
@@ -261,11 +268,9 @@ export class DealsService {
     const pipelineIds = ids((r) => r.pipelineId);
     const contactIds = ids((r) => r.contactId);
     const companyIds = ids((r) => r.companyId);
-    const stageSelect = { id: true, name: true, type: true } as const;
-    const pipelineSelect = { id: true, name: true } as const;
     const [stages, pipelines, contacts, companies] = await Promise.all([
-      stageIds.length ? this.prisma.stage.findMany({ where: { ...scoped(ws), id: { in: stageIds } }, select: stageSelect }) : [],
-      pipelineIds.length ? this.prisma.pipeline.findMany({ where: { ...scoped(ws), id: { in: pipelineIds } }, select: pipelineSelect }) : [],
+      stageIds.length ? this.prisma.stage.findMany({ where: { ...scoped(ws), id: { in: stageIds } }, select: STAGE_SELECT }) : [],
+      pipelineIds.length ? this.prisma.pipeline.findMany({ where: { ...scoped(ws), id: { in: pipelineIds } }, select: PIPELINE_SELECT }) : [],
       contactIds.length
         ? this.prisma.contact.findMany({ where: { ...scoped(ws), id: { in: contactIds } }, select: { id: true, firstName: true, lastName: true } })
         : [],
@@ -273,22 +278,7 @@ export class DealsService {
     ]);
     const stageById = new Map(stages.map((s) => [s.id, s]));
     const pipelineById = new Map(pipelines.map((p) => [p.id, p]));
-    {
-      // A stage/pipeline missing among the active ones is read from the deleted: the trash shows such deals (D9), and an
-      // active deal can meet one deleted between the write and this projection (CRM-038 AC0.3). Still missing -> 500.
-      const missingStages = stageIds.filter((id) => !stageById.has(id));
-      const missingPipelines = pipelineIds.filter((id) => !pipelineById.has(id));
-      const [deletedStages, deletedPipelines] = await Promise.all([
-        missingStages.length
-          ? this.prisma.stage.findMany({ where: { ...scoped(ws, 'deleted'), id: { in: missingStages } }, select: stageSelect })
-          : [],
-        missingPipelines.length
-          ? this.prisma.pipeline.findMany({ where: { ...scoped(ws, 'deleted'), id: { in: missingPipelines } }, select: pipelineSelect })
-          : [],
-      ]);
-      for (const s of deletedStages) stageById.set(s.id, s);
-      for (const p of deletedPipelines) pipelineById.set(p.id, p);
-    }
+    await this.addDeletedStagesAndPipelines(ws, stageIds, pipelineIds, stageById, pipelineById);
     const contactById = new Map(contacts.map((c) => [c.id, c]));
     const companyById = new Map(companies.map((c) => [c.id, c]));
     return rows.map((r) => {
@@ -316,5 +306,31 @@ export class DealsService {
         deletedAt: r.deletedAt === null ? null : iso(r.deletedAt),
       };
     });
+  }
+
+  /**
+   * A stage/pipeline missing among the active ones is read from the deleted: the trash shows such deals (D9), and an
+   * active deal can meet one deleted between the write and this projection (CRM-038 AC0.3). Fills the maps in place;
+   * one that is still missing is left out (the caller answers 500).
+   */
+  private async addDeletedStagesAndPipelines(
+    ws: string,
+    stageIds: string[],
+    pipelineIds: string[],
+    stageById: Map<string, StageRef>,
+    pipelineById: Map<string, PipelineRef>,
+  ): Promise<void> {
+    const missingStages = stageIds.filter((id) => !stageById.has(id));
+    const missingPipelines = pipelineIds.filter((id) => !pipelineById.has(id));
+    const [deletedStages, deletedPipelines] = await Promise.all([
+      missingStages.length
+        ? this.prisma.stage.findMany({ where: { ...scoped(ws, 'deleted'), id: { in: missingStages } }, select: STAGE_SELECT })
+        : [],
+      missingPipelines.length
+        ? this.prisma.pipeline.findMany({ where: { ...scoped(ws, 'deleted'), id: { in: missingPipelines } }, select: PIPELINE_SELECT })
+        : [],
+    ]);
+    for (const s of deletedStages) stageById.set(s.id, s);
+    for (const p of deletedPipelines) pipelineById.set(p.id, p);
   }
 }

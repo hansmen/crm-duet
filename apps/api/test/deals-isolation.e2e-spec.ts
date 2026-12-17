@@ -241,6 +241,7 @@ describe('deals tenant isolation (ADR 0004, ADR 0007, ADR 0008, T1-T10)', () => 
       expect(await prisma.deal.findUniqueOrThrow({ where: { id: created.body.id } })).toMatchObject({ workspaceId: fx.A.id, title: 'T6x' });
       expect([await snapshotDeals(prisma, fx.B.id), await snapshotContacts(prisma, fx.B.id)]).toEqual(beforeB);
       await api(actors.adminA, 'delete', fx.A.id, `/${created.body.id}`).expect(204);
+      await prisma.activity.deleteMany({ where: { dealId: created.body.id } }); // its deal_created event (FK)
       await prisma.deal.delete({ where: { id: created.body.id } });
     });
   });
@@ -255,6 +256,7 @@ describe('deals tenant isolation (ADR 0004, ADR 0007, ADR 0008, T1-T10)', () => 
       expectForbiddenRole(await api(actors.memberA, 'get', fx.A.id, '?deleted=only'));
       await api(actors.adminA, 'get', fx.A.id, '?deleted=only').expect(200);
       await api(actors.ownerA, 'get', fx.A.id, '?deleted=only').expect(200);
+      await prisma.activity.deleteMany({ where: { workspaceId: fx.A.id, dealId: { notIn: [dA, dAdel] } } }); // events of what the member created (FK)
       await prisma.deal.deleteMany({ where: { workspaceId: fx.A.id, id: { notIn: [dA, dAdel] } } }); // what the member created
       await prisma.deal.update({ where: { id: dA }, data: { title: 'Deal of A secret-A', stageId: sA } });
       expect((await snapshotDeals(prisma, fx.A.id) as { id: string }[]).map((d) => d.id).sort()).toEqual([dA, dAdel].sort());

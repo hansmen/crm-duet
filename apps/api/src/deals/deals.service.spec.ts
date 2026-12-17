@@ -7,6 +7,7 @@ import { CreateDealBody, ListDealsQuery, MAX_AMOUNT_MINOR, MoveDealBody, Restore
 import { DealsService, orderOf } from './deals.service.js';
 
 const WS = '8c0e1b9a-1f2d-4c3b-8a4e-5f6a7b8c9d0e';
+const ME = '23232323-2323-4323-8323-232323232323';
 const D = '11111111-1111-4111-8111-111111111111';
 const D2 = '12121212-1212-4212-8212-121212121212';
 const S = '33333333-3333-4333-8333-333333333333';
@@ -65,7 +66,7 @@ describe('DealsService tenant guard (T5, ADR 0006/0007, AC7.2)', () => {
     }],
     ['get', (s) => s.get(member, D), () => undefined],
     ['get with contact and company', (s) => s.get(member, D), (h) => { h.deal.findFirst = { ...row, contactId: C, companyId: O }; }],
-    ['create', (s) => s.create(member, createBody()), (h) => h.queryRaw.mockResolvedValue([{ stageFound: true, contactFound: true, companyFound: true, deal: json }])],
+    ['create', (s) => s.create(member, ME, createBody()), (h) => h.queryRaw.mockResolvedValue([{ stageFound: true, contactFound: true, companyFound: true, deal: json }])],
     ['update', (s) => s.update(member, D, UpdateDealBody.parse({ title: 'X' })), () => undefined],
     ['update with contact and company', (s) => s.update(member, D, UpdateDealBody.parse({ contactId: C, companyId: O })), () => undefined],
     ['update (error path: contact not active)', async (s) => {
@@ -74,7 +75,7 @@ describe('DealsService tenant guard (T5, ADR 0006/0007, AC7.2)', () => {
     ['update (error path: deal missing)', async (s) => {
       await expect(s.update(member, D, UpdateDealBody.parse({ companyId: O }))).rejects.toEqual(new NotFoundException('Deal not found'));
     }, (h) => { h.company.findFirst = null; h.deal.findFirst = null; }],
-    ['move', (s) => s.move(member, D, MoveDealBody.parse({ stageId: S2 })), (h) => h.queryRaw.mockResolvedValue([{ dealFound: true, stageFound: true, samePipeline: true, deal: json }])],
+    ['move', (s) => s.move(member, ME, D, MoveDealBody.parse({ stageId: S2 })), (h) => h.queryRaw.mockResolvedValue([{ dealFound: true, stageFound: true, samePipeline: true, deal: json }])],
     ['remove', (s) => s.remove(admin, D), () => undefined],
     ['restore', (s) => s.restore(admin, D, RestoreDealBody.parse({})), (h) => h.queryRaw.mockResolvedValue([{ dealFound: true, stageFound: true, samePipeline: true, pipelineActive: true, stageActive: true, deal: json }])],
   ];
@@ -204,9 +205,9 @@ describe('DealsService writes', () => {
   it('create/move/restore are the batch [lock SHARED, statement] at READ COMMITTED; the lock is the FIRST element; update/remove/read take none', async () => {
     const h = setup();
     h.queryRaw.mockResolvedValue([{ stageFound: true, contactFound: true, companyFound: true, deal: json }]);
-    await h.service.create(member, createBody());
+    await h.service.create(member, ME, createBody());
     h.queryRaw.mockResolvedValue([{ dealFound: true, stageFound: true, samePipeline: true, deal: json }]);
-    await h.service.move(member, D, MoveDealBody.parse({ stageId: S2 }));
+    await h.service.move(member, ME, D, MoveDealBody.parse({ stageId: S2 }));
     h.queryRaw.mockResolvedValue([{ dealFound: true, stageFound: true, samePipeline: true, pipelineActive: true, stageActive: true, deal: json }]);
     await h.service.restore(admin, D, RestoreDealBody.parse({}));
     expect(h.transaction).toHaveBeenCalledTimes(3);
@@ -240,13 +241,13 @@ describe('DealsService writes', () => {
     const h = setup();
     const facts = (f: object) => h.queryRaw.mockResolvedValue([{ stageFound: true, contactFound: true, companyFound: true, deal: json, ...f }]);
     facts({ stageFound: false, contactFound: false, companyFound: false, deal: null });
-    await expect(h.service.create(member, createBody())).rejects.toEqual(new NotFoundException('Stage not found'));
+    await expect(h.service.create(member, ME, createBody())).rejects.toEqual(new NotFoundException('Stage not found'));
     facts({ contactFound: false, companyFound: false, deal: null });
-    await expect(h.service.create(member, createBody())).rejects.toEqual(new NotFoundException('Contact not found'));
+    await expect(h.service.create(member, ME, createBody())).rejects.toEqual(new NotFoundException('Contact not found'));
     facts({ companyFound: false, deal: null });
-    await expect(h.service.create(member, createBody())).rejects.toEqual(new NotFoundException('Company not found'));
+    await expect(h.service.create(member, ME, createBody())).rejects.toEqual(new NotFoundException('Company not found'));
     facts({ deal: { ...json, amountMinor: MAX_AMOUNT_MINOR, currency: 'USD', expectedCloseDate: '2027-01-31', contactId: C, companyId: O } });
-    const view = await h.service.create(member, createBody({ amountMinor: MAX_AMOUNT_MINOR, currency: 'USD', contactId: C, companyId: O, expectedCloseDate: '2027-01-31', notes: 'n' }));
+    const view = await h.service.create(member, ME, createBody({ amountMinor: MAX_AMOUNT_MINOR, currency: 'USD', contactId: C, companyId: O, expectedCloseDate: '2027-01-31', notes: 'n' }));
     expect(view).toMatchObject({ amountMinor: MAX_AMOUNT_MINOR, expectedCloseDate: '2027-01-31', contact: { id: C }, company: { id: O } });
     expect(lastSql(h).values).toEqual(expect.arrayContaining([WS, S, 'ACME', String(MAX_AMOUNT_MINOR), 'USD', C, O, '2027-01-31', 'n']));
   });
@@ -255,13 +256,13 @@ describe('DealsService writes', () => {
     const h = setup();
     const facts = (f: object) => h.queryRaw.mockResolvedValue([{ dealFound: true, stageFound: true, samePipeline: true, deal: json, ...f }]);
     facts({ dealFound: false, stageFound: false, samePipeline: false });
-    await expect(h.service.move(member, D, MoveDealBody.parse({ stageId: S2 }))).rejects.toEqual(new NotFoundException('Deal not found'));
+    await expect(h.service.move(member, ME, D, MoveDealBody.parse({ stageId: S2 }))).rejects.toEqual(new NotFoundException('Deal not found'));
     facts({ stageFound: false, samePipeline: false });
-    await expect(h.service.move(member, D, MoveDealBody.parse({ stageId: S2 }))).rejects.toEqual(new NotFoundException('Stage not found'));
+    await expect(h.service.move(member, ME, D, MoveDealBody.parse({ stageId: S2 }))).rejects.toEqual(new NotFoundException('Stage not found'));
     facts({ samePipeline: false });
-    await expect(h.service.move(member, D, MoveDealBody.parse({ stageId: S2 }))).rejects.toEqual(new ConflictException('Stage belongs to another pipeline'));
+    await expect(h.service.move(member, ME, D, MoveDealBody.parse({ stageId: S2 }))).rejects.toEqual(new ConflictException('Stage belongs to another pipeline'));
     facts({});
-    await expect(h.service.move(member, D, MoveDealBody.parse({ stageId: S2 }))).resolves.toMatchObject({ id: D });
+    await expect(h.service.move(member, ME, D, MoveDealBody.parse({ stageId: S2 }))).resolves.toMatchObject({ id: D });
     expect(lastSql(h).values).toEqual(expect.arrayContaining([WS, D, S2]));
   });
 
@@ -269,10 +270,10 @@ describe('DealsService writes', () => {
     const h = setup();
     h.queryRaw.mockResolvedValue([{ dealFound: true, stageFound: true, samePipeline: true, deal: null }]);
     h.deal.findFirst = null;
-    await expect(h.service.move(member, D, MoveDealBody.parse({ stageId: S2 }))).rejects.toEqual(new NotFoundException('Deal not found'));
+    await expect(h.service.move(member, ME, D, MoveDealBody.parse({ stageId: S2 }))).rejects.toEqual(new NotFoundException('Deal not found'));
     h.deal.findFirst = { ...row, stageId: S2 };
     h.stage.findMany = [{ ...stageRef, id: S2 }];
-    await expect(h.service.move(member, D, MoveDealBody.parse({ stageId: S2 }))).resolves.toMatchObject({ id: D, stageId: S2 });
+    await expect(h.service.move(member, ME, D, MoveDealBody.parse({ stageId: S2 }))).resolves.toMatchObject({ id: D, stageId: S2 });
   });
 
   it('restore: deal = NULL with every fact true (a concurrent restore won) is a 404 Deal not found (AC0.2)', async () => {

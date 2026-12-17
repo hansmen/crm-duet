@@ -289,3 +289,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 | [CRM-038] [@orchestrator] [MERGED] PR #15 → main 2d9f78d → next: CRM-039 (activity history, lean mode)
 2026-12-17 | [CRM-039] [@solution-architect] [IN-PROGRESS] brief+spec+design історії активностей, ADR 0010 курсорна пагінація
 2026-12-17 | [CRM-039] [@solution-architect] [DONE] design.md (brief+spec 30 AC+design: нотатки + події угод deal_created/deal_stage_changed в тому ж CTE, activities з 3 складеними FK, курсор ADR 0010), spike PG17 FOR UPDATE ок; NEEDS-INPUT немає → next: @backend-developer
+2026-12-17 | [CRM-039] [@backend-developer] [IN-PROGRESS] S0 nits, migration add_activities, activities module, deal events, tests
+2026-12-17 | [CRM-039] [@backend-developer] [DONE] S0 nits, міграція add_activities (+3 ручні CHECK), activities (5 маршрутів, курсор ADR 0010), події в createDealSql/moveDealSql (CTE, move FOR UPDATE), тести unit/e2e/ізоляція T1–T10/гонки R1–R3; 5 перевірок + db:drift зелені → next: @qa-engineer ∥ @code-reviewer

@@ -21,7 +21,7 @@ export async function resetDatabase(prisma: PrismaService): Promise<void> {
   await dropFailureTriggers(prisma);
   await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS crm_test_stage_fault ON stages');
   await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS crm_test_stage_fault()');
-  await prisma.$executeRaw`TRUNCATE TABLE refresh_tokens, sessions, tasks, deals, stages, pipelines, contacts, companies, memberships, users, workspaces CASCADE`;
+  await prisma.$executeRaw`TRUNCATE TABLE refresh_tokens, sessions, activities, tasks, deals, stages, pipelines, contacts, companies, memberships, users, workspaces CASCADE`;
 }
 
 /** SQLSTATE of a failed raw query (Prisma P2010 through the pg driver adapter), e.g. '23505'. */
