@@ -52,3 +52,10 @@ CHECK-и сліпі для drift (`schema.int-spec`); скоуп M/L — S3 ві
 TOCTOU createNote — прийнятно). `[security]` знахідок немає.
 **Ризики:** ті самі, що в log бекенду (CHECK-и сліпі для drift; пізній коміт за ADR 0010 п. 8).
 **Next:** @orchestrator — злиття після зеленого CI і QA; minor/nit — на розсуд (можна follow-up).
+
+## [CRM-039] [@qa-engineer] [APPROVED] — 2026-12-17
+
+**Зроблено:** матриця 30 AC (всі покриті), перевірка ризикових місць; нові `apps/api/test/activities-qa.e2e-spec.ts` (5 тестів); запущено лише його + `activities-concurrency.int-spec` → 14/14. Evidence M7 (9 скріншотів + Swagger) у гілці `evidence`, `CRM-039-M7/` (коміт 45763e2); дані `qa+…crm039@…` з dev-БД видалено, сервер :3100 зупинено.
+**Артефакти:** `docs/work/CRM-039-activity/qa-report.md`, `activities-qa.e2e-spec.ts` (не закомічено).
+**Дефекти:** немає. **Ризики:** без змін (див. log backend-developer). Курсор приймає лише роки 1900–2999 (за задумом).
+**Next:** @code-reviewer ∥ @security-reviewer.

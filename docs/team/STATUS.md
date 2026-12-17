@@ -294,3 +294,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 12:31 | [CRM-039] [@code-reviewer] [IN-PROGRESS] Рев'ю PR #16 (activity feed, events in deals, cursor, ADR 0010) + security checklist
 2026-12-17 12:31 | [CRM-039] [@qa-engineer] [IN-PROGRESS] матриця 30 AC, qa-тести, evidence M7
 2026-12-17 12:32 | [CRM-039] [@code-reviewer] [APPROVED] PR #16 @b097cc8: blocker/major немає, minor 1 (індекс кошика), nit 2; [security] чисто; поправка ADR 0010 п.5 обґрунтована → next: @orchestrator (merge після CI ∥ QA)
+2026-12-17 12:33 | [CRM-039] [@qa-engineer] [APPROVED] 30 AC покрито, +5 e2e (14/14 з int), дефектів немає, evidence M7 в гілці evidence/CRM-039-M7 → next: @code-reviewer, @security-reviewer
