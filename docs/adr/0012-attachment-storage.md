@@ -52,7 +52,7 @@ instance today.
    `ATTACHMENT_UPLOADS_PER_INSTANCE × (ATTACHMENT_MAX_BYTES + 64 KiB)` plus the copy made while hashing. The counters are
    in-process (like the write rate limit, CRM-031 moves both to Redis); with N instances the bound is N times larger.
    A connection that closed while the earlier async guards ran is refused before a slot is taken (its `close` event has
-   already fired), and the body must arrive within 60 s (`req.setTimeout`, slowloris), after which the request is destroyed
+   already fired), and the whole body must arrive within 60 s (an absolute deadline, cleared on the request `end`; slowloris), after which the request is destroyed
    and the slot freed (security re-review). Deployment requirement: a reverse proxy in front of the API must buffer the
    request or forward `Content-Length`; a proxy that streams uploads as chunked gets 411.
    Not done: a per-account byte rate (CRM-043).

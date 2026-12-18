@@ -67,9 +67,20 @@ export class UploadSlotsGuard implements CanActivate {
       if (left <= 0) this.perUser.delete(userId);
       else this.perUser.set(userId, left);
     };
-    res.once('close', release);
-    if (res.destroyed || res.closed || req.socket.destroyed) release();
-    req.setTimeout(UPLOAD_BODY_TIMEOUT_MS, () => req.destroy()); // destroying the socket fires `close` -> release
+    // Absolute deadline for receiving the body (not an idle timeout): cleared once the body has arrived, so a slow
+    // storage write or DB call after that never cuts the request off. Destroying the request fires `close` -> release.
+    const deadline = setTimeout(() => req.destroy(), UPLOAD_BODY_TIMEOUT_MS);
+    deadline.unref();
+    const clear = (): void => clearTimeout(deadline);
+    req.once('end', clear);
+    res.once('close', () => {
+      clear();
+      release();
+    });
+    if (res.destroyed || res.closed || req.socket.destroyed) {
+      clear();
+      release();
+    }
     return true;
   }
 

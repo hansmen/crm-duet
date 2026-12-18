@@ -13,13 +13,12 @@ const storage = { maxBytes: 1024 } as StorageOptions;
 
 function request(state: { resClosed?: boolean; socketDestroyed?: boolean } = {}) {
   const res = Object.assign(new EventEmitter(), { destroyed: false, closed: state.resClosed ?? false, setHeader: vi.fn() });
-  const req = {
+  const req = Object.assign(new EventEmitter(), {
     headers: { 'content-length': '100' },
     auth: { userId: 'u1' },
     socket: { destroyed: state.socketDestroyed ?? false },
-    setTimeout: vi.fn(),
     destroy: vi.fn(),
-  };
+  });
   const context = { switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }) } as unknown as ExecutionContext;
   return { req, res, context };
 }
@@ -34,16 +33,39 @@ describe('UploadSlotsGuard (CRM-008 security re-review M1-r2)', () => {
     expect(guard.inFlight).toBe(0);
   });
 
-  it('releases the slot exactly once on close, and arms a body timeout that destroys the request', () => {
-    const guard = new UploadSlotsGuard(config, storage);
-    const { req, res, context } = request();
-    expect(guard.canActivate(context)).toBe(true);
-    expect(guard.inFlight).toBe(1);
-    expect(req.setTimeout).toHaveBeenCalledWith(UPLOAD_BODY_TIMEOUT_MS, expect.any(Function));
-    (req.setTimeout.mock.calls[0]![1] as () => void)();
-    expect(req.destroy).toHaveBeenCalledOnce();
-    res.emit('close');
-    res.emit('close');
-    expect(guard.inFlight).toBe(0);
+  it('destroys a request whose body did not arrive by the absolute deadline, and releases the slot exactly once on close', () => {
+    vi.useFakeTimers();
+    try {
+      const guard = new UploadSlotsGuard(config, storage);
+      const { req, res, context } = request();
+      expect(guard.canActivate(context)).toBe(true);
+      expect(guard.inFlight).toBe(1);
+      vi.advanceTimersByTime(UPLOAD_BODY_TIMEOUT_MS - 1);
+      expect(req.destroy).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(req.destroy).toHaveBeenCalledOnce();
+      res.emit('close');
+      res.emit('close');
+      expect(guard.inFlight).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the deadline once the body has arrived: a slow handler after that is never cut off', () => {
+    vi.useFakeTimers();
+    try {
+      const guard = new UploadSlotsGuard(config, storage);
+      const { req, res, context } = request();
+      guard.canActivate(context);
+      req.emit('end');
+      vi.advanceTimersByTime(UPLOAD_BODY_TIMEOUT_MS * 5);
+      expect(req.destroy).not.toHaveBeenCalled();
+      expect(guard.inFlight).toBe(1);
+      res.emit('close');
+      expect(guard.inFlight).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

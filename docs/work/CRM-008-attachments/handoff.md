@@ -39,6 +39,6 @@ Deviations from design:
 - From the fix round: index on `attachments.uploader_id`; `ExpectedBucketOwner` / SSE on S3 calls; `O_NOFOLLOW` covers only the last path component (the key pattern keeps the rest safe); slot counters are per process (CRM-031 moves them to Redis); per-account upload byte rate (CRM-043).
 
 ## Fix round 2 (security re-review M1-r2, by the orchestrator)
-- `UploadSlotsGuard`: refuses a request whose connection already closed before taking a slot, re-checks after attaching the `close` listener, and arms a 60 s body timeout (`UPLOAD_BODY_TIMEOUT_MS`) that destroys a slow request (m-r2-1). Unit spec `upload-slots.guard.spec.ts`.
+- `UploadSlotsGuard`: refuses a request whose connection already closed before taking a slot, re-checks after attaching the `close` listener, and arms an absolute 60 s deadline for the body (`UPLOAD_BODY_TIMEOUT_MS`, cleared on request `end`) that destroys a slow request (m-r2-1, round 3 after the re-review: not an idle socket timeout). Unit spec `upload-slots.guard.spec.ts`.
 - ADR 0012 point 8: the above plus the reverse-proxy requirement (buffer or forward `Content-Length`, else 411).
 - Deferred: `LocalDriver.put` file-system errors are not wrapped in `StorageError` (absolute path may reach logs; low risk); `ExpectedBucketOwner`/explicit SSE for S3.
