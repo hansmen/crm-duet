@@ -88,6 +88,24 @@ docker compose ps
 
 Do not use `docker compose down -v` unless you intend to delete the local database and Redis volumes.
 
+#### Redis and Mailpit without Docker
+
+If Docker is not available, run Redis and Mailpit directly on the machine (Debian or Ubuntu shown for Redis):
+
+```bash
+sudo apt-get install -y redis-server
+mkdir -p "$HOME/redis-data"
+redis-server --daemonize yes --dir "$HOME/redis-data"   # keeps dump.rdb out of the repository
+```
+
+Mailpit has no apt package; download the release binary for your platform from <https://github.com/axllent/mailpit/releases>, put it on your `PATH`, and start it:
+
+```bash
+mailpit   # SMTP on localhost:1025, web UI on http://localhost:8025
+```
+
+Point the API at them with these variables in `.env` (names only; values are in `.env.example`): `REDIS_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `MAIL_FROM`, and `PASSWORD_RESET_URL` (the link base used in reset emails). Background work uses `QUEUE_PREFIX`, `QUEUE_WORKER_ENABLED`, `QUEUE_ENQUEUE_TIMEOUT_MS`, `EMAIL_JOB_ATTEMPTS`, and `EMAIL_JOB_BACKOFF_MS`. Set `PASSWORD_RESET_SECRET` to a dedicated value (it falls back to `JWT_REFRESH_SECRET` when unset). Attachments use `STORAGE_DRIVER` (`local` or `s3`), `STORAGE_LOCAL_DIR`, `ATTACHMENT_MAX_BYTES`, `ATTACHMENT_UPLOADS_PER_USER`, `ATTACHMENT_UPLOADS_PER_INSTANCE`, `QUOTA_ATTACHMENTS`, and `QUOTA_ATTACHMENT_BYTES`; the S3 driver reads `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, and `S3_FORCE_PATH_STYLE`, and its AWS credentials come from the SDK's default provider chain, not from `.env`.
+
 ### 4. Create the database schema and demo data
 
 With the Compose PostgreSQL running (or your own server; see [Using your own PostgreSQL](#using-your-own-postgresql)):
@@ -120,9 +138,9 @@ The API listens on port `3000` by default. Verify it at <http://localhost:3000/h
 | --- | --- | --- |
 | NestJS API | <http://localhost:3000> | `GET /health`, `GET /ready`, and Swagger UI at `/docs` |
 | PostgreSQL | `localhost:5432` | Used by the API through Prisma |
-| Redis | `localhost:6379` | Running; not connected to the API yet |
-| Mailpit SMTP | `localhost:1025` | Running; not connected to the API yet |
-| Mailpit web UI | <http://localhost:8025> | View captured email when email integration is added |
+| Redis | `localhost:6379` | BullMQ queues (password reset email job); not part of `/ready` |
+| Mailpit SMTP | `localhost:1025` | Password reset emails are sent here locally |
+| Mailpit web UI | <http://localhost:8025> | View captured emails (for example, password reset links) |
 | MinIO | `localhost:9000` / `localhost:9001` | Not available until its container image is replaced or licensed AIStor is configured |
 
 The API loads `.env` (from the repository root) and validates it at startup; `DATABASE_URL` (a `postgresql://` or `postgres://` URL), `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` are required, including for `test:e2e`, which also needs `TEST_DATABASE_URL` (see below). Compose also reads `.env` for its own service settings.

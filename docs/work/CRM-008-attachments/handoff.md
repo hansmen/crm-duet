@@ -1,5 +1,7 @@
 # CRM-008 handoff (backend-developer → QA ∥ code-reviewer ∥ security-reviewer)
 
+Merged: PR #19 → main `d681485`.
+
 Branch `feature/CRM-008-attachments`, not committed (orchestrator commits). Design: `design.md` (31 AC), ADR 0012 (now accepted), log: `log.md`.
 
 Done (groups):
