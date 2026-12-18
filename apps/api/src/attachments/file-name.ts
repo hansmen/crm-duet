@@ -1,0 +1,27 @@
+import { extensionOf } from './file-type-policy.js';
+import type { AllowedType } from './file-type-policy.js';
+
+// Control (Cc) and format (Cf: bidi overrides, zero-width, BOM, soft hyphen...) characters. Tab and line breaks are Cc too, but they are
+// turned into a space BEFORE this removal. `\u200D` / `\u200C` (joiners) are format characters as well and are removed: a file name does not need them.
+const UNSAFE = /[\p{Cc}\p{Cf}]/gu;
+const MAX_STEM_CODE_POINTS = 200;
+
+const trimEdges = (s: string): string => s.replace(/^[\s.]+|[\s.]+$/gu, '');
+
+/**
+ * The display name of an upload (D5, §4.3). It is never a path: only the part after the last `/` or `\` is used, control and
+ * bidirectional characters are removed, whitespace collapses, the stem is cut to 200 code points, and an extension that does
+ * not belong to the DETECTED type gets the canonical one appended (`x.html` with PNG bytes -> `x.html.png`).
+ * Result: 1..255 code points.
+ */
+export function sanitizeFileName(raw: string, type: AllowedType): string {
+  let name = raw.slice(Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\')) + 1);
+  name = name.normalize('NFC').replace(/[\t\n\v\f\r]+/gu, ' ').replace(UNSAFE, '').replace(/\s+/gu, ' ');
+  name = trimEdges(name);
+  const keep = type.extensions.includes(extensionOf(name));
+  const dot = name.lastIndexOf('.');
+  const stemRaw = keep ? name.slice(0, dot) : name;
+  const ext = keep ? name.slice(dot + 1) : type.canonical;
+  const stem = trimEdges(Array.from(stemRaw).slice(0, MAX_STEM_CODE_POINTS).join(''));
+  return `${stem === '' ? 'file' : stem}.${ext}`;
+}

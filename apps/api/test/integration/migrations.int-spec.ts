@@ -32,6 +32,7 @@ describe('migrations (S2)', () => {
     expect(tables.map((t) => t.table_name)).toEqual([
       '_prisma_migrations',
       'activities',
+      'attachments',
       'companies',
       'contacts',
       'deals',
@@ -98,6 +99,11 @@ describe('migrations (S2)', () => {
         delete_rule: 'NO ACTION',
       },
       { constraint_name: 'activities_workspace_id_fkey', delete_rule: 'CASCADE' },
+      { constraint_name: 'attachments_uploader_id_fkey', delete_rule: 'SET NULL' },
+      { constraint_name: 'attachments_workspace_id_company_id_fkey', delete_rule: 'NO ACTION' },
+      { constraint_name: 'attachments_workspace_id_contact_id_fkey', delete_rule: 'NO ACTION' },
+      { constraint_name: 'attachments_workspace_id_deal_id_fkey', delete_rule: 'NO ACTION' },
+      { constraint_name: 'attachments_workspace_id_fkey', delete_rule: 'CASCADE' },
       {
         constraint_name: 'companies_workspace_id_fkey',
         delete_rule: 'CASCADE',

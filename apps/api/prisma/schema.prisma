@@ -32,16 +32,17 @@ enum StageType {
 }
 
 model User {
-  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   // citext: unique case-insensitively at the database level (BR3); store normalizeEmail() output (BR2).
-  email        String       @unique @db.Citext
+  email               String               @unique @db.Citext
   // Always null until CRM-005 adds sign-up and login (BR10).
-  passwordHash String?      @map("password_hash")
-  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  memberships  Membership[]
-  sessions     Session[]
-  activities   Activity[]
+  passwordHash        String?              @map("password_hash")
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  memberships         Membership[]
+  sessions            Session[]
+  activities          Activity[]
+  attachments         Attachment[]
   passwordResetTokens PasswordResetToken[]
 
   @@map("users")
@@ -61,6 +62,7 @@ model Workspace {
   deals       Deal[]
   tasks       Task[]
   activities  Activity[]
+  attachments Attachment[]
 
   @@map("workspaces")
 }
@@ -134,23 +136,24 @@ model RefreshToken {
 // name is COLLATE "und-x-icu" in the database (added by hand in the migration; Prisma neither generates nor sees it),
 // so ORDER BY name and the name index sort by ICU rules. Do not drop it in a later migration.
 model Company {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId String    @map("workspace_id") @db.Uuid
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String       @map("workspace_id") @db.Uuid
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   name        String
   website     String?
   // citext: case-insensitive equality for the industry filter.
-  industry    String?   @db.Citext
+  industry    String?      @db.Citext
   phone       String?
   notes       String?
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // NULL = active.
-  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(3)
   contacts    Contact[]
   deals       Deal[]
   tasks       Task[]
   activities  Activity[]
+  attachments Attachment[]
 
   // Target of the composite foreign keys contacts(workspace_id, company_id) and deals(workspace_id, company_id) (ADR 0007).
   @@unique([workspaceId, id])
@@ -171,25 +174,26 @@ model Company {
 // a contact can never point at a company of another workspace. workspaceId is shared by both relations; NoAction
 // matters because Prisma's default for an optional relation (SetNull) would also null the NOT NULL workspace_id.
 model Contact {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId String    @map("workspace_id") @db.Uuid
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  firstName   String    @map("first_name")
-  lastName    String?   @map("last_name")
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String       @map("workspace_id") @db.Uuid
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  firstName   String       @map("first_name")
+  lastName    String?      @map("last_name")
   // citext: case-insensitive equality and uniqueness; store the normalized value (Email schema).
-  email       String?   @db.Citext
+  email       String?      @db.Citext
   phone       String?
-  jobTitle    String?   @map("job_title")
+  jobTitle    String?      @map("job_title")
   notes       String?
-  companyId   String?   @map("company_id") @db.Uuid
-  company     Company?  @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  companyId   String?      @map("company_id") @db.Uuid
+  company     Company?     @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // NULL = active.
-  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(3)
   deals       Deal[]
   tasks       Task[]
   activities  Activity[]
+  attachments Attachment[]
 
   // Target of the composite foreign key deals(workspace_id, contact_id) (CRM-040, ADR 0007). The generated
   // `workspaceId_id` unique input is never used (findUnique is banned for soft-delete models).
@@ -279,28 +283,29 @@ model Stage {
 // All three relations are ON DELETE NO ACTION: Prisma's default for an optional relation (SetNull) would also null the
 // NOT NULL workspace_id. status is not stored: it is the type of the stage (D8).
 model Deal {
-  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId       String    @map("workspace_id") @db.Uuid
-  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  pipelineId        String    @map("pipeline_id") @db.Uuid
-  stageId           String    @map("stage_id") @db.Uuid
-  stage             Stage     @relation(fields: [workspaceId, pipelineId, stageId], references: [workspaceId, pipelineId, id], onDelete: NoAction, onUpdate: NoAction)
+  id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId       String       @map("workspace_id") @db.Uuid
+  workspace         Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pipelineId        String       @map("pipeline_id") @db.Uuid
+  stageId           String       @map("stage_id") @db.Uuid
+  stage             Stage        @relation(fields: [workspaceId, pipelineId, stageId], references: [workspaceId, pipelineId, id], onDelete: NoAction, onUpdate: NoAction)
   title             String
   // Minor units of the currency (cents; JPY has none). 0..999 999 999 999 999 (< 2^53), a JSON number in the API.
-  amountMinor       BigInt?   @map("amount_minor")
+  amountMinor       BigInt?      @map("amount_minor")
   currency          String?
-  contactId         String?   @map("contact_id") @db.Uuid
-  contact           Contact?  @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  companyId         String?   @map("company_id") @db.Uuid
-  company           Company?  @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  expectedCloseDate DateTime? @map("expected_close_date") @db.Date
+  contactId         String?      @map("contact_id") @db.Uuid
+  contact           Contact?     @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  companyId         String?      @map("company_id") @db.Uuid
+  company           Company?     @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  expectedCloseDate DateTime?    @map("expected_close_date") @db.Date
   notes             String?
-  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // NULL = active.
-  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(3)
   tasks             Task[]
   activities        Activity[]
+  attachments       Attachment[]
 
   // Target of the composite foreign key tasks(workspace_id, deal_id) (CRM-038, ADR 0007). The generated `workspaceId_id`
   // unique input is never used (findUnique is banned for soft-delete models).
@@ -405,4 +410,34 @@ model Activity {
   @@index([workspaceId, companyId, createdAt, id])
   @@index([workspaceId, dealId, createdAt, id])
   @@map("activities")
+}
+
+model Attachment {
+  id          String    @id @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  // Exactly one target (CHECK attachments_target_check, CRM-008 D1).
+  contactId   String?   @map("contact_id") @db.Uuid
+  contact     Contact?  @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  companyId   String?   @map("company_id") @db.Uuid
+  company     Company?  @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  dealId      String?   @map("deal_id") @db.Uuid
+  deal        Deal?     @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  uploaderId  String?   @map("uploader_id") @db.Uuid
+  uploader    User?     @relation(fields: [uploaderId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  // Display name only (sanitized); the storage key is derived from workspace and id (ADR 0012).
+  fileName    String    @map("file_name")
+  // Detected from the bytes, never taken from the client.
+  contentType String    @map("content_type")
+  sizeBytes   Int       @map("size_bytes")
+  sha256      String    @db.Char(64)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // NULL = active.
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([workspaceId, contactId, createdAt, id])
+  @@index([workspaceId, companyId, createdAt, id])
+  @@index([workspaceId, dealId, createdAt, id])
+  @@map("attachments")
 }

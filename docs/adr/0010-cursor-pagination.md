@@ -65,4 +65,5 @@ format), no new secret or dependency.
   keyset condition itself lives in the feed's SQL statement (point 5).
 - Feeds must keep `created_at` immutable and at millisecond precision; adding a sort option later means a new cursor
   version.
+- Events of one deal are ordered to the millisecond only: with an equal `created_at` the `id` tie-break decides (CRM-041).
 - The `api-contract` skill points to this ADR for feeds; ADR 0005 stays the rule for ordinary lists.

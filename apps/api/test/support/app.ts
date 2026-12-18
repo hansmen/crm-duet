@@ -3,6 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { Redis } from 'ioredis';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
@@ -11,6 +14,8 @@ import { MAIL_TRANSPORT, type MailTransport } from '../../src/mail/mail.transpor
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { QUEUE_OPTIONS, queueOptionsFromConfig, type QueueOptions } from '../../src/queue/queue.options.js';
 import { setupApp } from '../../src/setup-app.js';
+import { STORAGE_OPTIONS, type StorageOptions } from '../../src/storage/storage.driver.js';
+import { storageOptionsFromConfig } from '../../src/storage/storage.options.js';
 
 export interface TestApp {
   app: INestApplication<App>;
@@ -18,6 +23,8 @@ export interface TestApp {
   server: App;
   /** The unique Redis key prefix of this app's queues (removed when the app is closed). */
   queuePrefix: string;
+  /** The temporary directory of this app's attachment storage (CRM-008); removed when the app is closed. */
+  storageRoot: string;
 }
 
 /** The real AppModule with the real HTTP setup, bound to the test database (see setup-test-env.ts). */
@@ -39,6 +46,12 @@ export interface TestAppOptions {
    * Every app gets its own random `prefix` anyway, so test files never see each other's jobs.
    */
   queue?: Partial<QueueOptions>;
+  /**
+   * Overrides of the attachment storage settings (CRM-008), e.g. a small `maxBytes`. Every app gets its OWN temporary
+   * `localDir` (under `os.tmpdir()`, removed on close) unless `localDir` is given; `env` cannot do this for the same
+   * reason as `queue`: StorageModule reads its settings during init.
+   */
+  storage?: Partial<StorageOptions>;
   /** Replaces the SMTP transport (e.g. one that fails on the first attempts). Default: the real SMTP transport (Mailpit). */
   mailTransport?: MailTransport;
   /** Any other `overrideProvider` calls. */
@@ -51,9 +64,14 @@ const neverBlockingStorage = {
 };
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
-  const { throttle = false, env = {}, queue = {}, mailTransport, overrides } = options;
+  const { throttle = false, env = {}, queue = {}, storage = {}, mailTransport, overrides } = options;
   const queuePrefix = queue.prefix ?? `crm-test-${randomBytes(4).toString('hex')}`;
+  const storageRoot = storage.localDir ?? (await mkdtemp(path.join(tmpdir(), 'crm-test-storage-')));
   let builder = Test.createTestingModule({ imports: [AppModule] });
+  builder = builder.overrideProvider(STORAGE_OPTIONS).useFactory({
+    inject: [ConfigService],
+    factory: (config: ConfigService<Env, true>): StorageOptions => ({ ...storageOptionsFromConfig(config), ...storage, localDir: storageRoot }),
+  });
   builder = builder.overrideProvider(QUEUE_OPTIONS).useFactory({
     inject: [ConfigService],
     factory: (config: ConfigService<Env, true>): QueueOptions => ({ ...queueOptionsFromConfig(config), ...queue, prefix: queuePrefix }),
@@ -76,12 +94,13 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   app.close = async () => {
     await close();
     await removeQueueKeys(queuePrefix);
+    if (storage.localDir === undefined) await rm(storageRoot, { recursive: true, force: true });
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
   };
-  return { app, prisma: app.get(PrismaService), server: app.getHttpServer() as App, queuePrefix };
+  return { app, prisma: app.get(PrismaService), server: app.getHttpServer() as App, queuePrefix, storageRoot };
 }
 
 /** Deletes every Redis key under the prefix; best effort (Redis may be down on purpose in a test). */
