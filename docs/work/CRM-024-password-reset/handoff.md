@@ -1,5 +1,7 @@
 # CRM-024 handoff (backend-developer → QA ∥ code-reviewer ∥ security-reviewer)
 
+Merged: PR #18 → main `efedf14`.
+
 Branch `feature/CRM-024-password-reset`, not committed (orchestrator commits). Full report: `log.md`, design: `design.md`.
 
 Done: Redis/BullMQ queue (`src/queue`), SMTP mail (`src/mail`), `POST /v1/auth/password-reset/{request,confirm}`, job
