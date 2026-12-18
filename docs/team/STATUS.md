@@ -305,3 +305,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-18 | [CRM-027,028,030,035] [@backend-developer] [DONE] filter logs Prisma name/code only; no-interactive-$transaction guard test; session cleanup (batched, timer); write rate limit + workspace quotas + contacts q split cap; build/typecheck/lint/test 1455/e2e 1073+1 todo/db:drift green → next: @code-reviewer
 2026-12-18 | [CRM-027,028,030,035] [@code-reviewer] [APPROVED] PR #17: 0 blocker/0 major; minor: restore quota before lookup (409 instead of 404 at the limit), COUNT without partial index, sessions without index on expires_at; nits: Retry-After→timeToBlockExpire, source-scan misses $transaction<T>(, double blank line, cleanup tick at shutdown → next: @orchestrator
 2026-12-18 | [CRM-027,028,030,035] [@orchestrator] [APPROVED] review APPROVED; 2 nits fixed by orchestrator, minors deferred to next ticket S0 → next: CI, merge PR #17
+2026-12-18 | [CRM-027,028,030,035] [@orchestrator] [MERGED] PR #17 → main 27c4fb9
+2026-12-18 | [CRM-024] [@orchestrator] [IN-PROGRESS] M8 slice 1: Redis/BullMQ + Mailpit infra, password reset via queue (docs/work/M8-decisions.md) → next: @architect
