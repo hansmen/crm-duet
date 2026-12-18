@@ -3,7 +3,7 @@ import { join, relative, sep } from 'node:path';
 
 // CRM-027: interactive `$transaction(fn)` is forbidden (see the comment on PrismaService). Only the batch form
 // `$transaction([a, b], opts)` (or a variable holding an array) is allowed.
-export const INTERACTIVE = /\$transaction\(\s*(?:async\b|function\b|\(|[A-Za-z_$][\w$]*\s*=>)/;
+export const INTERACTIVE = /\$transaction(?:<[^>]*>)?\(\s*(?:async\b|function\b|\(|[A-Za-z_$][\w$]*\s*=>)/;
 
 const root = join(import.meta.dirname, '..', '..', 'src');
 

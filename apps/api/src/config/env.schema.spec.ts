@@ -166,7 +166,6 @@ describe('TRUST_PROXY (CRM-023)', () => {
   });
 });
 
-
 describe('write limits, quotas and session cleanup (CRM-027..035)', () => {
   it('AC12 applies defaults', () => {
     const env = validateEnv(valid);
