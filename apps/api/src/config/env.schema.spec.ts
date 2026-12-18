@@ -5,6 +5,8 @@ const valid = {
   JWT_ACCESS_SECRET: 'a'.repeat(32),
   JWT_REFRESH_SECRET: 'b'.repeat(32),
   REDIS_URL: 'redis://localhost:6379',
+  // absolute: the production cases below must not fail on the (relative) default (CRM-008)
+  STORAGE_LOCAL_DIR: '/var/crm/attachments',
 };
 
 describe('validateEnv', () => {
@@ -286,5 +288,50 @@ describe('validateEnv: queue, mail and password reset (CRM-024)', () => {
     ['MAIL_FROM', ''],
   ])('rejects %s=%j', (key, value) => {
     expect(() => validateEnv({ ...valid, [key]: value })).toThrow(new RegExp(key));
+  });
+});
+
+// CRM-008 AC29: attachment storage settings.
+describe('validateEnv: attachment storage (CRM-008, AC29)', () => {
+  const prod = { ...valid, NODE_ENV: 'production', PASSWORD_RESET_URL: 'https://crm.example.com/reset' };
+
+  it('applies the defaults', () => {
+    expect(validateEnv({ ...valid, STORAGE_LOCAL_DIR: undefined })).toMatchObject({
+      STORAGE_DRIVER: 'local',
+      STORAGE_LOCAL_DIR: './storage/attachments',
+      S3_FORCE_PATH_STYLE: false,
+      ATTACHMENT_MAX_BYTES: 10_485_760,
+      QUOTA_ATTACHMENTS: 10_000,
+      QUOTA_ATTACHMENT_BYTES: 1_073_741_824,
+    });
+  });
+
+  it('s3 without bucket and region fails with a readable message', () => {
+    expect(() => validateEnv({ ...valid, STORAGE_DRIVER: 's3' })).toThrow(/S3_BUCKET: is required[\s\S]*S3_REGION: is required/);
+    expect(validateEnv({ ...valid, STORAGE_DRIVER: 's3', S3_BUCKET: 'b', S3_REGION: 'eu-central-1' }).STORAGE_DRIVER).toBe('s3');
+  });
+
+  it('rejects an unknown driver, bad limits and a bad endpoint', () => {
+    for (const [name, value] of [
+      ['STORAGE_DRIVER', 'gcs'],
+      ['ATTACHMENT_MAX_BYTES', '0'],
+      ['ATTACHMENT_MAX_BYTES', '26214401'],
+      ['QUOTA_ATTACHMENTS', '0'],
+      ['QUOTA_ATTACHMENT_BYTES', '1000'],
+      ['S3_ENDPOINT', 'ftp://x'],
+    ] as const) expect(() => validateEnv({ ...valid, [name]: value }), `${name}=${value}`).toThrow(new RegExp(name));
+  });
+
+  it('production: a relative local dir and an http S3 endpoint are errors; messages never echo the value', () => {
+    expect(() => validateEnv({ ...prod, STORAGE_LOCAL_DIR: './files' })).toThrow(/STORAGE_LOCAL_DIR: must be an absolute path/);
+    expect(validateEnv({ ...prod, STORAGE_LOCAL_DIR: '/var/crm/files' }).STORAGE_LOCAL_DIR).toBe('/var/crm/files');
+    const s3 = { ...prod, STORAGE_DRIVER: 's3', S3_BUCKET: 'b', S3_REGION: 'r', STORAGE_LOCAL_DIR: '/x' };
+    expect(() => validateEnv({ ...s3, S3_ENDPOINT: 'http://secret-host.internal:9000' })).toThrow(/S3_ENDPOINT: must be an https/);
+    try {
+      validateEnv({ ...s3, S3_ENDPOINT: 'http://secret-host.internal:9000' });
+    } catch (err) {
+      expect(String(err)).not.toContain('secret-host');
+    }
+    expect(validateEnv({ ...s3, S3_ENDPOINT: 'https://s3.example.com' }).S3_ENDPOINT).toBe('https://s3.example.com');
   });
 });

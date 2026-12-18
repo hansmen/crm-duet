@@ -1,0 +1,31 @@
+# CRM-008 handoff (backend-developer → QA ∥ code-reviewer ∥ security-reviewer)
+
+Branch `feature/CRM-008-attachments`, not committed (orchestrator commits). Design: `design.md` (31 AC), ADR 0012 (now accepted), log: `log.md`.
+
+Done (groups):
+- **S0 CRM-041**: probe → H1 confirmed (tie of `created_at` to the ms, no race in `moveDealSql`); R1 test rebuilt to follow links; D10 / ADR 0010 amended.
+- **DB**: `attachments` table (3 composite FKs, uploader SET NULL, 3 keyset indexes, 5 hand-written CHECKs), migration `20261219100000_add_attachments`, `resetDatabase`.
+- **Storage** (`src/storage`): `StorageDriver`, `LocalDriver` (strict key regex, realpath prefix check, `O_NOFOLLOW`, atomic tmp+fsync+rename, 0600/0700), `S3Driver` (mock-tested only), DI tokens, `storageOptionsFromConfig`.
+- **API** (`src/attachments`): POST (multipart, target in query), GET list / one / content (stream), DELETE (soft), POST restore; type by magic bytes + allowlist, name sanitising, quotas (count and bytes, deleted rows count), compensation `put → insert → delete on failure`.
+- **Config**: `STORAGE_DRIVER`, `STORAGE_LOCAL_DIR`, `S3_*`, `ATTACHMENT_MAX_BYTES`, `QUOTA_ATTACHMENTS`, `QUOTA_ATTACHMENT_BYTES` (+ `.env.example`, `.gitignore` `apps/api/storage/`).
+
+Checks: build ✔ · typecheck ✔ · lint ✔ (0 warnings) · test 1628 ✔ · test:e2e 1194 ✔ + 1 todo · db:drift ✔.
+
+Deviations from design:
+- `@types/multer` / `@types/content-disposition` not added: `content-disposition` 3.x ships its own types (`create`), and the `types` list of `tsconfig` hides the Express.Multer global, so the controller takes a small `UploadedFile` interface instead of `Express.Multer.File`.
+- `memoryStorage` is not imported (`multer` is only a transitive dependency): the default of `MulterModule` without `dest`/`storage` is the in-memory storage.
+- `S3Client` gets plain `requestHandler: { connectionTimeout, requestTimeout }` (not `NodeHttpHandler`, whose package is transitive).
+- Production `STORAGE_LOCAL_DIR` must be absolute even for the default value, so a production start with the local driver must set it explicitly; the shared `valid` env of `env.schema.spec` now sets one.
+- `expectDeletedInvisible` is not used (it needs PATCH); the soft-delete paths are asserted explicitly (AC18, AC20-AC22).
+- Tests: `test/support/setup-test-env.ts` points the default `STORAGE_LOCAL_DIR` into `os.tmpdir()` for suites that build `AppModule` themselves.
+
+## For reviewers (points worth a look)
+- `LocalDriver` path safety and `S3Driver` key checks (`assertStorageKey` in every method); `attachmentKey` is the only key builder.
+- Download headers (`StreamableFile` options + `X-Content-Type-Options`, CSP); the missing-object path is a plain 500 decided before headers.
+- Quota is check-then-insert without lock (accepted, D10); memory per upload ≤ `ATTACHMENT_MAX_BYTES` (accepted R1).
+
+## Deferred
+- CRM-042 (purge of the trash after retention + sweep of orphans, needs the user's Q1), CRM-034 (remove `ws/<id>/` prefix on workspace deletion).
+- S3 against a real/compatible bucket (smoke before production, M10); no antivirus (R5).
+- Nits not done: Windows reserved names in file names; log lines of the upload use Nest `Logger` plain text.
+- `dump.rdb` in the repository root may be modified by a local Redis: do not commit it.

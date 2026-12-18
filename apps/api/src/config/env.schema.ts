@@ -141,6 +141,16 @@ export const envSchema = z
     // Optional dedicated secret for the reset token keys; without it they derive from JWT_REFRESH_SECRET (ADR 0011).
     PASSWORD_RESET_SECRET: z.string().min(32, 'must be at least 32 characters').optional(),
     PASSWORD_RESET_TTL: duration(300, 7200).prefault('30m'),
+    // CRM-008: attachment storage (ADR 0012). AWS credentials are NOT here: the AWS SDK default chain reads them.
+    STORAGE_DRIVER: z.enum(['local', 's3']).prefault('local'),
+    STORAGE_LOCAL_DIR: z.string().min(1, 'must not be empty').max(500).prefault('./storage/attachments'),
+    S3_BUCKET: z.string().min(1, 'must not be empty').max(255).optional(),
+    S3_REGION: z.string().min(1, 'must not be empty').max(64).optional(),
+    S3_ENDPOINT: z.url({ protocol: /^https?$/, hostname: /^.+$/, error: 'must be an http:// or https:// URL' }).optional(),
+    S3_FORCE_PATH_STYLE: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('false'),
+    ATTACHMENT_MAX_BYTES: intEnv(1, 26_214_400, 10_485_760),
+    QUOTA_ATTACHMENTS: intEnv(1, 1_000_000, 10_000),
+    QUOTA_ATTACHMENT_BYTES: intEnv(1_048_576, 1_099_511_627_776, 1_073_741_824),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_ACCESS_TTL >= env.JWT_REFRESH_TTL) {
@@ -159,6 +169,19 @@ export const envSchema = z
     }
     if (env.NODE_ENV === 'production' && !env.PASSWORD_RESET_URL.startsWith('https://')) {
       ctx.addIssue({ code: 'custom', path: ['PASSWORD_RESET_URL'], message: 'must be an https:// URL in production' });
+    }
+    if (env.STORAGE_DRIVER === 's3') {
+      for (const key of ['S3_BUCKET', 'S3_REGION'] as const) {
+        if (env[key] === undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'is required when STORAGE_DRIVER=s3' });
+      }
+    }
+    if (env.NODE_ENV === 'production') {
+      if (env.STORAGE_DRIVER === 'local' && !env.STORAGE_LOCAL_DIR.startsWith('/')) {
+        ctx.addIssue({ code: 'custom', path: ['STORAGE_LOCAL_DIR'], message: 'must be an absolute path in production' });
+      }
+      if (env.S3_ENDPOINT !== undefined && !env.S3_ENDPOINT.startsWith('https://')) {
+        ctx.addIssue({ code: 'custom', path: ['S3_ENDPOINT'], message: 'must be an https:// URL in production' });
+      }
     }
     if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
       ctx.addIssue({

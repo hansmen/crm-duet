@@ -317,3 +317,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-18 | [CRM-024] [@orchestrator] [MERGED] PR #18 → main efedf14 (code+security review APPROVED, QA PASS +17, fix round done, CI green); flaky R1 → CRM-041
 2026-12-18 | [CRM-008] [@orchestrator] [IN-PROGRESS] M8 slice 2: attachments, StorageDriver (local FS + S3), user decision in docs/work/M8-decisions.md; S0 = CRM-041 flaky R1 → next: @architect
 2026-12-18 | [CRM-008] [@solution-architect] [DONE] design.md (spec+design, 31 AC, S0 CRM-041 hypothesis) + ADR 0012 (proposed); Q1 purge → CRM-042 → next: @backend-developer
+2026-12-18 18:13 | [CRM-008] [@backend-developer] [IN-PROGRESS] S0 CRM-041 + migration + StorageDriver + attachments module
+2026-12-18 18:34 | [CRM-008] [@backend-developer] [DONE] S0 CRM-041 (H1 confirmed, test fixed) + attachments: migration, StorageDriver (local+S3), module, quotas, 31 AC tested; build/typecheck/lint ✔, test 1628, e2e 1194, db:drift ✔ → next: @qa-engineer ∥ @code-reviewer ∥ @security-reviewer

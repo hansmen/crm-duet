@@ -1,0 +1,52 @@
+import type { Readable } from 'node:stream';
+
+/** Injection tokens (ADR 0012). Tests replace `STORAGE_OPTIONS` (own temp directory per test file, small size limit). */
+export const STORAGE_DRIVER = Symbol('STORAGE_DRIVER');
+export const STORAGE_OPTIONS = Symbol('STORAGE_OPTIONS');
+
+export interface StorageObjectMeta {
+  contentType: string;
+  /** Lower-case hex SHA-256 of the body. */
+  sha256: string;
+}
+
+/**
+ * Where the bytes of attachments live (ADR 0012). Keys are produced only by `attachmentKey` (never user input);
+ * `delete` is idempotent; `get` of a missing object throws `StorageObjectNotFoundError`.
+ */
+export interface StorageDriver {
+  put(key: string, body: Buffer, meta: StorageObjectMeta): Promise<void>;
+  /** Opens the object; the stream is ready to read, so a missing object fails here, before any HTTP header is sent. */
+  get(key: string): Promise<{ stream: Readable; size?: number }>;
+  delete(key: string): Promise<void>;
+}
+
+export class StorageObjectNotFoundError extends Error {
+  constructor() {
+    super('Storage object not found');
+    this.name = 'StorageObjectNotFoundError';
+  }
+}
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const KEY_PATTERN = new RegExp(`^ws/${UUID}/${UUID}$`);
+
+/** The ONE place that builds a storage key: `ws/<workspaceId>/<attachmentId>` (both lower-case UUIDs). */
+export function attachmentKey(workspaceId: string, attachmentId: string): string {
+  const key = `ws/${workspaceId}/${attachmentId}`;
+  assertStorageKey(key);
+  return key;
+}
+
+/** A key that does not match the strict pattern is a bug of the application (never a client error): throws. */
+export function assertStorageKey(key: string): void {
+  if (typeof key !== 'string' || !KEY_PATTERN.test(key)) throw new Error('Invalid storage key');
+}
+
+export interface StorageOptions {
+  driver: 'local' | 's3';
+  localDir: string;
+  s3: { bucket?: string; region?: string; endpoint?: string; forcePathStyle: boolean };
+  /** Largest accepted file (bytes); also the multer `fileSize` limit. */
+  maxBytes: number;
+}

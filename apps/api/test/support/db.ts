@@ -19,9 +19,11 @@ export async function resetDatabase(prisma: PrismaService): Promise<void> {
   }
   // A killed run may have left a failure trigger behind; it would break unrelated tests.
   await dropFailureTriggers(prisma);
+  await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS crm_test_attachment_fault ON attachments');
+  await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS crm_test_attachment_fault()');
   await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS crm_test_stage_fault ON stages');
   await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS crm_test_stage_fault()');
-  await prisma.$executeRaw`TRUNCATE TABLE password_reset_tokens, refresh_tokens, sessions, activities, tasks, deals, stages, pipelines, contacts, companies, memberships, users, workspaces CASCADE`;
+  await prisma.$executeRaw`TRUNCATE TABLE password_reset_tokens, refresh_tokens, sessions, attachments, activities, tasks, deals, stages, pipelines, contacts, companies, memberships, users, workspaces CASCADE`;
 }
 
 /** SQLSTATE of a failed raw query (Prisma P2010 through the pg driver adapter), e.g. '23505'. */

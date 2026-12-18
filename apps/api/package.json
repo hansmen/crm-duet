@@ -32,6 +32,7 @@
     "db:drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code --config prisma.test.config.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1193.0",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.0.1",
@@ -43,7 +44,9 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "bullmq": "6.7.16",
+    "content-disposition": "3.1.0",
     "cookie-parser": "^1.4.7",
+    "file-type": "22.3.0",
     "helmet": "^9.0.0",
     "ioredis": "6.2.0",
     "nodemailer": "10.6.7",
@@ -62,6 +65,7 @@
     "@types/pg": "8.23.1",
     "@types/supertest": "^7.0.0",
     "@vitest/coverage-v8": "^4.1.2",
+    "aws-sdk-client-mock": "4.1.0",
     "oxlint": "^1.58.0",
     "oxlint-tsgolint": "^7.0.2001",
     "prettier": "^3.4.2",

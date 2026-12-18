@@ -1721,4 +1721,119 @@ describe('schema (S1)', () => {
     });
   });
   });
+
+  describe('attachments (CRM-008, AC30)', () => {
+    const workspace = (name = 'W') => prisma.workspace.create({ data: { name } });
+    const dealOf = async (workspaceId: string) => {
+      const p = await prisma.pipeline.create({ data: { workspaceId, name: 'P' } });
+      const stage = await prisma.stage.create({ data: { workspaceId, pipelineId: p.id, name: 'S', position: 0 } });
+      return prisma.deal.create({ data: { workspaceId, pipelineId: p.id, stageId: stage.id, title: 'D' } });
+    };
+    const SHA = 'a'.repeat(64);
+    const insert = (data: Record<string, unknown>) =>
+      prisma.attachment.create({
+        data: { id: randomUUID(), fileName: 'a.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: SHA, ...data } as Prisma.AttachmentUncheckedCreateInput,
+      });
+
+    it('a valid row is accepted; defaults: timestamps, null deleted_at', async () => {
+      const w = await workspace();
+      const d = await dealOf(w.id);
+      expect(await insert({ workspaceId: w.id, dealId: d.id })).toMatchObject({ deletedAt: null, uploaderId: null, contactId: null, companyId: null });
+    });
+
+    it('a target of ANOTHER workspace is refused (23503) for the contact, the company and the deal', async () => {
+      const a = await workspace('A');
+      const b = await workspace('B');
+      const contact = await prisma.contact.create({ data: { workspaceId: b.id, firstName: 'C' } });
+      const company = await prisma.company.create({ data: { workspaceId: b.id, name: 'Co' } });
+      const deal = await dealOf(b.id);
+      for (const [label, extra] of [['contact', { contactId: contact.id }], ['company', { companyId: company.id }], ['deal', { dealId: deal.id }]] as const) {
+        expect(prismaCode(await caught(() => insert({ workspaceId: a.id, ...extra }))), label).toBe('P2003');
+      }
+      expect(await prisma.attachment.count()).toBe(0);
+    });
+
+    it('attachments_target_check: no target, or two targets, is refused (23514)', async () => {
+      const w = await workspace();
+      const d = await dealOf(w.id);
+      const c = await prisma.contact.create({ data: { workspaceId: w.id, firstName: 'C' } });
+      expect(sqlState(await caught(() => insert({ workspaceId: w.id })))).toBe('23514');
+      expect(sqlState(await caught(() => insert({ workspaceId: w.id, dealId: d.id, contactId: c.id })))).toBe('23514');
+      expect(await prisma.attachment.count()).toBe(0);
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ['size_bytes = 0', { sizeBytes: 0 }],
+      ['a negative size', { sizeBytes: -1 }],
+      ['an upper-case sha256', { sha256: 'A'.repeat(64) }],
+      ['a short sha256', { sha256: 'a'.repeat(63) }],
+      ['a non-hex sha256', { sha256: 'g'.repeat(64) }],
+      ['an empty file name', { fileName: '' }],
+      ['a 256-character file name', { fileName: 'x'.repeat(256) }],
+      ['an empty content type', { contentType: '' }],
+      ['a 101-character content type', { contentType: 'x'.repeat(101) }],
+    ])('CHECK: %s is refused (23514)', async (_n, extra) => {
+      const w = await workspace();
+      const d = await dealOf(w.id);
+      expect(sqlState(await caught(() => insert({ workspaceId: w.id, dealId: d.id, ...extra })))).toBe('23514');
+      expect(await prisma.attachment.count()).toBe(0);
+    });
+
+    it('the five hand-written CHECKs are in the catalogue (db:drift cannot see them)', async () => {
+      const checks = await prisma.$queryRaw<{ conname: string; def: string }[]>`
+        SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = 'attachments'::regclass AND contype = 'c' ORDER BY conname`;
+      expect(checks.map((c) => c.conname)).toEqual([
+        'attachments_content_type_check',
+        'attachments_file_name_check',
+        'attachments_sha256_check',
+        'attachments_size_bytes_check',
+        'attachments_target_check',
+      ]);
+      const by = Object.fromEntries(checks.map((c) => [c.conname, c.def]));
+      expect(by['attachments_target_check']).toContain('num_nonnulls(contact_id, company_id, deal_id) = 1');
+      expect(by['attachments_size_bytes_check']).toContain('size_bytes > 0');
+      expect(by['attachments_sha256_check']).toContain('^[0-9a-f]{64}$');
+      expect(by['attachments_file_name_check']).toContain('char_length(file_name)');
+    });
+
+    it('the foreign keys: workspace CASCADE, the uploader SET NULL, the three composite targets NO ACTION; the indexes', async () => {
+      const fks = await prisma.$queryRaw<{ conname: string; confdeltype: string; confupdtype: string; def: string }[]>`
+        SELECT conname, confdeltype::text AS confdeltype, confupdtype::text AS confupdtype, pg_get_constraintdef(oid) AS def
+        FROM pg_constraint WHERE conrelid = 'attachments'::regclass AND contype = 'f' ORDER BY conname`;
+      const by = Object.fromEntries(fks.map((f) => [f.conname, f]));
+      for (const [name, col, target] of [
+        ['attachments_workspace_id_contact_id_fkey', 'contact_id', 'contacts'],
+        ['attachments_workspace_id_company_id_fkey', 'company_id', 'companies'],
+        ['attachments_workspace_id_deal_id_fkey', 'deal_id', 'deals'],
+      ] as const) {
+        expect(by[name], name).toMatchObject({ confdeltype: 'a', confupdtype: 'a' });
+        expect(by[name]!.def).toContain(`FOREIGN KEY (workspace_id, ${col}) REFERENCES ${target}(workspace_id, id)`);
+      }
+      expect(by['attachments_workspace_id_fkey']).toMatchObject({ confdeltype: 'c' });
+      expect(by['attachments_uploader_id_fkey']).toMatchObject({ confdeltype: 'n' });
+      expect(fks).toHaveLength(5);
+      const idx = await prisma.$queryRaw<{ indexname: string }[]>`SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'attachments' ORDER BY indexname`;
+      expect(idx.map((i) => i.indexname)).toEqual([
+        'attachments_pkey',
+        'attachments_workspace_id_company_id_created_at_id_idx',
+        'attachments_workspace_id_contact_id_created_at_id_idx',
+        'attachments_workspace_id_deal_id_created_at_id_idx',
+      ]);
+    });
+
+    it('deleting the uploader keeps the file row (uploader_id NULL); deleting the workspace removes its attachments; resetDatabase empties the table', async () => {
+      const w = await workspace();
+      const d = await dealOf(w.id);
+      const u = await prisma.user.create({ data: { email: `u-${randomUUID()}@t.test` } });
+      const a = await insert({ workspaceId: w.id, dealId: d.id, uploaderId: u.id });
+      await prisma.user.delete({ where: { id: u.id } });
+      expect((await prisma.attachment.findFirstOrThrow({ where: { id: a.id } })).uploaderId).toBeNull();
+      await prisma.workspace.delete({ where: { id: w.id } });
+      expect(await prisma.attachment.count()).toBe(0);
+      const w2 = await workspace();
+      await insert({ workspaceId: w2.id, dealId: (await dealOf(w2.id)).id });
+      await resetDatabase(prisma);
+      expect(await prisma.attachment.count()).toBe(0);
+    });
+  });
 });

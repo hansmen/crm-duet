@@ -4,6 +4,8 @@ import { AuthModule } from './auth/auth.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
 import { ContactsModule } from './contacts/contacts.module.js';
 import { ActivitiesModule } from './activities/activities.module.js';
+import { AttachmentsModule } from './attachments/attachments.module.js';
+import { StorageModule } from './storage/storage.module.js';
 import { DealsModule } from './deals/deals.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { PipelinesModule } from './pipelines/pipelines.module.js';
@@ -24,6 +26,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module.js';
     }),
     PrismaModule,
     QueueModule,
+    StorageModule,
     MailModule,
     HealthModule,
     AuthModule,
@@ -34,6 +37,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module.js';
     DealsModule,
     TasksModule,
     ActivitiesModule,
+    AttachmentsModule,
   ],
 })
 export class AppModule {}

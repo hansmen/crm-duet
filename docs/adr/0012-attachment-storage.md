@@ -1,6 +1,6 @@
 # ADR 0012: Attachment storage — `StorageDriver` (local filesystem / S3), server-generated keys, streaming through the API
 
-- Status: proposed (CRM-008)
+- Status: accepted (CRM-008, implemented 2026-12-18)
 - Date: 2026-12-18
 - Driver choice (local filesystem for dev/tests, S3 via AWS SDK v3 for production, no cloud bucket now, no MinIO) was
   made by the user: `docs/work/M8-decisions.md` point 3. The rest was decided by the solution architect; the retention

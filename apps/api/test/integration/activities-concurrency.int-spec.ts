@@ -75,12 +75,26 @@ describe('activities races against PostgreSQL (CRM-039, ADR 0008, ADR 0010)', ()
       const moves = await Promise.all(targets.map((stageId) => run(deals.move(ctx, actorId, deal.id, MoveDealBody.parse({ stageId })))));
       expect(moves.map((m) => m.ok)).toEqual([true, true, true]);
       const rows = await events(deal.id);
-      const chain = rows.filter((r) => r.type === 'deal_stage_changed').map((r) => r.payload as Payload);
-      expect(chain).toHaveLength(3);
+      const dump = JSON.stringify(rows.map((r) => [r.createdAt.toISOString(), r.id, r.type, r.payload]));
+      const changed = rows.filter((r) => r.type === 'deal_stage_changed');
+      expect(changed, `round ${round} ${dump}`).toHaveLength(3);
       expect(rows[0]!.type).toBe('deal_created');
-      expect(chain[0]!.fromStage.id).toBe(p.stages[0]!.id);
-      for (let i = 0; i + 1 < chain.length; i++) expect(chain[i]!.toStage.id, `round ${round} link ${i}`).toBe(chain[i + 1]!.fromStage.id);
-      expect(chain.at(-1)!.toStage.id).toBe((await prisma.deal.findUniqueOrThrow({ where: { id: deal.id } })).stageId);
+      // CRM-041: created_at is timestamptz(3), so two events of one deal can tie on the millisecond and the id (random UUID)
+      // then decides the order. The chain is therefore rebuilt by LINKS (each from = the previous to), not by time.
+      let current = p.stages[0]!.id;
+      const used = new Set<string>();
+      const ordered: typeof changed = [];
+      for (let step = 0; step < changed.length; step++) {
+        const next = changed.find((r) => !used.has(r.id) && (r.payload as Payload).fromStage.id === current);
+        expect(next, `round ${round} link ${step} ${dump}`).toBeDefined();
+        used.add(next!.id);
+        ordered.push(next!);
+        current = (next!.payload as Payload).toStage.id;
+      }
+      expect(used.size).toBe(3);
+      expect(current, `round ${round} ${dump}`).toBe((await prisma.deal.findUniqueOrThrow({ where: { id: deal.id } })).stageId);
+      // time never goes backwards along the chain (<=, ties are allowed): this still catches a real inversion
+      for (let i = 0; i + 1 < ordered.length; i++) expect(ordered[i]!.createdAt.getTime(), `round ${round} link ${i} ${dump}`).toBeLessThanOrEqual(ordered[i + 1]!.createdAt.getTime());
       expect(await invariantIA(prisma, created)).toEqual([]);
       expect(await invariantID(prisma)).toEqual([]);
     }
