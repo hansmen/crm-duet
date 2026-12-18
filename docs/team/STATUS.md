@@ -328,3 +328,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-18 | [CRM-008] [@orchestrator] [DONE] fix round 2 (slot leak on early close, body timeout) → next: @security-reviewer (re-review fix diff)
 2026-12-18 18:53 | [CRM-008] [@security-reviewer] [APPROVED] PR #19 re-review 6704233..ca7b7e0: M1-r2 fixed (no slot leak); minor: req.setTimeout is an idle timeout (slowloris up to 300 s still possible; kills legitimate uploads when S3/DB are slow >60 s) → replace with an absolute deadline until req 'end', without re-review → next: @orchestrator
 2026-12-18 | [CRM-008] [@orchestrator] [APPROVED] security re-review APPROVED; minor (idle timeout → absolute body deadline) fixed by orchestrator → next: CI, merge PR #19
+2026-12-18 | [CRM-008] [@orchestrator] [MERGED] PR #19 → main d681485 (M8 complete) → next: @tech-writer PROJECT_STATUS
