@@ -316,3 +316,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-18 | [CRM-024] [@backend-developer] [DONE] fix round PR #18: opaque Message-ID + PASSWORD_RESET_SECRET, SMTP requireTLS in prod, worker/queue/prisma shutdown order, producer fails fast when Redis is down, redis:7.4 pin, nits; build/typecheck/lint/test(1526) green, e2e 1114 pass (+1 flaky R1 outside this ticket) → next: @orchestrator
 2026-12-18 | [CRM-024] [@orchestrator] [MERGED] PR #18 → main efedf14 (code+security review APPROVED, QA PASS +17, fix round done, CI green); flaky R1 → CRM-041
 2026-12-18 | [CRM-008] [@orchestrator] [IN-PROGRESS] M8 slice 2: attachments, StorageDriver (local FS + S3), user decision in docs/work/M8-decisions.md; S0 = CRM-041 flaky R1 → next: @architect
+2026-12-18 | [CRM-008] [@solution-architect] [DONE] design.md (spec+design, 31 AC, S0 CRM-041 hypothesis) + ADR 0012 (proposed); Q1 purge → CRM-042 → next: @backend-developer
