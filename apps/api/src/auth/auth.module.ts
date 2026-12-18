@@ -9,6 +9,8 @@ import { AUTH_RATE_LIMITS, EMAIL_THROTTLER, IP_THROTTLER, emailTracker } from '.
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { PasswordHasher } from './password-hasher.js';
+import { WriteRateLimitGuard } from './write-rate-limit.guard.js';
+import { SessionCleanupService } from './session-cleanup.service.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
 
@@ -38,9 +40,12 @@ import { TokenService } from './token.service.js';
     AuthService,
     TokenService,
     SessionService,
+    SessionCleanupService,
     // Explicit factory: the constructor takes optional Argon2 options, which Nest cannot inject.
     { provide: PasswordHasher, useFactory: () => new PasswordHasher() },
     { provide: APP_GUARD, useClass: AccessTokenGuard },
+    // Must stay AFTER AccessTokenGuard: it needs req.auth (CRM-035).
+    { provide: APP_GUARD, useClass: WriteRateLimitGuard },
   ],
 })
 export class AuthModule {}

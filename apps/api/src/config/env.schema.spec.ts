@@ -166,3 +166,38 @@ describe('TRUST_PROXY (CRM-023)', () => {
   });
 });
 
+
+describe('write limits, quotas and session cleanup (CRM-027..035)', () => {
+  it('AC12 applies defaults', () => {
+    const env = validateEnv(valid);
+    expect(env).toMatchObject({
+      WRITE_RATE_LIMIT: 120,
+      WRITE_RATE_WINDOW_SECONDS: 60,
+      QUOTA_COMPANIES: 10_000,
+      QUOTA_CONTACTS: 50_000,
+      QUOTA_DEALS: 50_000,
+      QUOTA_TASKS: 50_000,
+      SESSION_CLEANUP_ENABLED: true,
+      SESSION_CLEANUP_INTERVAL_MINUTES: 60,
+      SESSION_RETENTION_DAYS: 30,
+    });
+  });
+
+  it('AC12 accepts overrides', () => {
+    const env = validateEnv({ ...valid, WRITE_RATE_LIMIT: '5', QUOTA_TASKS: '2', SESSION_CLEANUP_ENABLED: 'false' });
+    expect([env.WRITE_RATE_LIMIT, env.QUOTA_TASKS, env.SESSION_CLEANUP_ENABLED]).toEqual([5, 2, false]);
+  });
+
+  it.each([
+    ['WRITE_RATE_LIMIT', '0'],
+    ['WRITE_RATE_LIMIT', '100001'],
+    ['WRITE_RATE_WINDOW_SECONDS', '3601'],
+    ['QUOTA_COMPANIES', 'abc'],
+    ['QUOTA_DEALS', '-1'],
+    ['SESSION_CLEANUP_ENABLED', 'yes'],
+    ['SESSION_CLEANUP_INTERVAL_MINUTES', '1441'],
+    ['SESSION_RETENTION_DAYS', '0'],
+  ])('AC12 rejects %s=%s', (name, value) => {
+    expect(() => validateEnv({ ...valid, [name]: value })).toThrow(new RegExp(name));
+  });
+});

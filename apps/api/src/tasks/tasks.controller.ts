@@ -14,6 +14,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/current-auth.decorator.js';
 import type { AuthContext } from '../auth/token.service.js';
+import { WorkspaceQuotaService } from '../common/workspace-quota.service.js';
 import { UuidOrNotFoundPipe } from '../common/uuid-or-not-found.pipe.js';
 import { CurrentWorkspace } from '../workspaces/current-workspace.decorator.js';
 import { MinRole } from '../workspaces/min-role.decorator.js';
@@ -42,7 +43,10 @@ const REFS_NOTE =
 @ApiUnauthorizedResponse({ description: 'Not authenticated' })
 @ApiNotFoundResponse({ description: 'Workspace not found (not a member), or task not found' })
 export class TasksController {
-  constructor(private readonly tasks: TasksService) {}
+  constructor(
+    private readonly tasks: TasksService,
+    private readonly quota: WorkspaceQuotaService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -63,7 +67,8 @@ export class TasksController {
   @ApiForbiddenResponse({ description: CSRF })
   @ApiNotFoundResponse({ description: REFS_NOT_FOUND })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
-  create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateTaskBody }) body: CreateTaskBody) {
+  async create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateTaskBody }) body: CreateTaskBody) {
+    await this.quota.assertRoom(ws.workspaceId, 'tasks');
     return this.tasks.create(ws, body);
   }
 
@@ -112,7 +117,8 @@ export class TasksController {
   @ApiOkResponse({ standardSchema: TaskView })
   @ApiForbiddenResponse({ description: `Insufficient role, or ${CSRF}` })
   @ApiNotFoundResponse({ description: 'Workspace not found (not a member), or task not found (not in the trash)' })
-  restore(@CurrentWorkspace() ws: WorkspaceContext, @Param('taskId', TASK_ID) id: string) {
+  async restore(@CurrentWorkspace() ws: WorkspaceContext, @Param('taskId', TASK_ID) id: string) {
+    await this.quota.assertRoom(ws.workspaceId, 'tasks');
     return this.tasks.restore(ws, id);
   }
 }

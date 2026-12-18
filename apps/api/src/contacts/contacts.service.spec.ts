@@ -303,3 +303,12 @@ describe('ContactsService.update', () => {
     await expect(service.update(member, ID, { email: 'a@b.test' })).rejects.toBe(other);
   });
 });
+
+describe('nameOrEmailMatches split limit (CRM-035)', () => {
+  it('AC13 a q with many spaces gives at most 3 + MAX_NAME_SPLITS conditions', async () => {
+    const { nameOrEmailMatches, MAX_NAME_SPLITS } = await import('./contacts.service.js');
+    const or = nameOrEmailMatches(Array.from({ length: 50 }, () => 'a').join(' ')).OR as unknown[];
+    expect(or).toHaveLength(3 + MAX_NAME_SPLITS);
+    expect((nameOrEmailMatches('ann lee').OR as unknown[]).length).toBe(4);
+  });
+});

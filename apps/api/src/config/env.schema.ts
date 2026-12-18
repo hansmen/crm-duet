@@ -35,6 +35,15 @@ const duration = (min: number, max: number) =>
         .max(max, `must be at most ${max} seconds`),
     );
 
+/** An integer env value in [min, max] with a default; the message never echoes the value. */
+const intEnv = (min: number, max: number, fallback: number) =>
+  z
+    .string()
+    .regex(/^\d+$/, `must be an integer from ${min} to ${max}`)
+    .transform(Number)
+    .pipe(z.number().int().min(min, `must be an integer from ${min} to ${max}`).max(max, `must be an integer from ${min} to ${max}`))
+    .prefault(String(fallback));
+
 /** A comma-separated list of origins, each exactly `scheme://host[:port]` (no path, no trailing slash). */
 const originList = z
   .string()
@@ -85,6 +94,18 @@ export const envSchema = z
       .transform(Number)
       .pipe(z.number().int().min(1, 'must be an integer from 1 to 1000').max(1000, 'must be an integer from 1 to 1000'))
       .prefault('20'),
+    // CRM-035: write rate limit per user on /v1/workspaces/** (POST/PUT/PATCH/DELETE): WRITE_RATE_LIMIT per window.
+    WRITE_RATE_LIMIT: intEnv(1, 100_000, 120),
+    WRITE_RATE_WINDOW_SECONDS: intEnv(1, 3600, 60),
+    // CRM-035: most ACTIVE (not deleted) records per workspace.
+    QUOTA_COMPANIES: intEnv(1, 1_000_000, 10_000),
+    QUOTA_CONTACTS: intEnv(1, 1_000_000, 50_000),
+    QUOTA_DEALS: intEnv(1, 1_000_000, 50_000),
+    QUOTA_TASKS: intEnv(1, 1_000_000, 50_000),
+    // CRM-028: cleanup of old revoked/expired sessions (their refresh tokens go with them).
+    SESSION_CLEANUP_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('true'),
+    SESSION_CLEANUP_INTERVAL_MINUTES: intEnv(1, 1440, 60),
+    SESSION_RETENTION_DAYS: intEnv(1, 3650, 30),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_ACCESS_TTL >= env.JWT_REFRESH_TTL) {

@@ -347,7 +347,9 @@ describe('POST /v1/auth/register (e2e)', () => {
       await dropFailureTriggers(prisma);
     }
     const logged = logs.text();
-    expect(logged).toContain('forced failure'); // the 500 was logged, so the check below is meaningful
+    // the 500 was logged (as name and code only, CRM-030), so the checks below are meaningful
+    expect(logged).toMatch(/Prisma error: PrismaClient\w+ code=\w+/);
+    expect(logged).not.toContain('forced failure');
     expect(logged).not.toContain(secret);
     expect(logged).not.toContain('$argon2');
     expect(logged).not.toContain('passwordHash');

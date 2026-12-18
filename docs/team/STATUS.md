@@ -301,3 +301,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-17 | [CRM-039] [@orchestrator] [MERGED] PR #16 → main 9e83feb (M7 complete)
 2026-12-17 | [CRM-027,028,030,035] [@orchestrator] [IN-PROGRESS] tech-debt batch, one PR (lean mode; user decision) → next: @backend-developer
 2026-12-18 | [M8] [@orchestrator] [DECISION] user: Redis/Mailpit via apt + CI services; first job = password reset (CRM-024); storage = local FS + S3 driver (docs/work/M8-decisions.md)
+2026-12-18 09:00 | [CRM-027,028,030,035] [@backend-developer] [IN-PROGRESS] tech-debt batch: filter log, $transaction guard, session cleanup, write rate limit + quota
+2026-12-18 | [CRM-027,028,030,035] [@backend-developer] [DONE] filter logs Prisma name/code only; no-interactive-$transaction guard test; session cleanup (batched, timer); write rate limit + workspace quotas + contacts q split cap; build/typecheck/lint/test 1455/e2e 1073+1 todo/db:drift green → next: @code-reviewer
