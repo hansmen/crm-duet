@@ -33,7 +33,7 @@ describe('AuthService.register against PostgreSQL (CRM-005)', () => {
     );
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);

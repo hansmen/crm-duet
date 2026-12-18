@@ -27,7 +27,7 @@ describe('MembersService against PostgreSQL (CRM-032)', () => {
     workspaces = new WorkspacesService(prisma, config);
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);

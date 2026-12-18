@@ -19,7 +19,7 @@ describe('CompaniesService races against PostgreSQL (CRM-007)', () => {
     service = new CompaniesService(prisma);
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);

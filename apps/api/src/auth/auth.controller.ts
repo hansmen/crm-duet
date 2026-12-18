@@ -9,7 +9,9 @@ import {
   ApiNoContentResponse,
   ApiTooManyRequestsResponse,
   ApiPayloadTooLargeResponse,
+  ApiAcceptedResponse,
   ApiOkResponse,
+  ApiServiceUnavailableResponse,
   ApiCreatedResponse,
   ApiOperation,
   ApiTags,
@@ -22,6 +24,13 @@ import { ACCESS_COOKIE, REFRESH_COOKIE, clearAuthCookies, setAuthCookies } from 
 import { AuthResult, LoginBody, RegisterBody } from './auth.schemas.js';
 import { AuthService } from './auth.service.js';
 import { CurrentAuth } from './current-auth.decorator.js';
+import { PasswordResetService } from './password-reset/password-reset.service.js';
+import {
+  PASSWORD_RESET_ACCEPTED_MESSAGE,
+  PasswordResetAccepted,
+  PasswordResetConfirmBody,
+  PasswordResetRequestBody,
+} from './password-reset/password-reset.schemas.js';
 import { Public } from './public.decorator.js';
 import type { AuthContext } from './token.service.js';
 
@@ -31,6 +40,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly config: ConfigService<Env, true>,
+    private readonly passwordReset: PasswordResetService,
   ) {}
 
   @Public()
@@ -107,6 +117,42 @@ export class AuthController {
   @ApiTooManyRequestsResponse({ description: 'Too many requests, try again later' })
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.auth.logout(req.cookies?.[REFRESH_COOKIE], req.cookies?.[ACCESS_COOKIE]);
+    clearAuthCookies(res, this.config.get('NODE_ENV', { infer: true }));
+  }
+
+  @Public()
+  @Post('password-reset/request')
+  @AuthRateLimit('passwordResetRequest')
+  @HttpCode(202)
+  @ApiOperation({
+    summary: 'Ask for a password reset link by email (the same answer for every address; the email is sent in the background)',
+  })
+  @ApiAcceptedResponse({ description: 'Accepted; if an account exists, a link is emailed', standardSchema: PasswordResetAccepted })
+  @ApiBadRequestResponse({ description: 'Malformed email' })
+  @ApiForbiddenResponse({ description: 'Cross-origin request rejected (CSRF protection)' })
+  @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
+  @ApiTooManyRequestsResponse({ description: 'Too many requests for this IP or this email, try again later' })
+  @ApiServiceUnavailableResponse({ description: 'The job queue is unavailable, try again later (for every email alike)' })
+  async requestPasswordReset(@Body({ schema: PasswordResetRequestBody }) body: PasswordResetRequestBody): Promise<PasswordResetAccepted> {
+    await this.passwordReset.request(body.email);
+    return { message: PASSWORD_RESET_ACCEPTED_MESSAGE };
+  }
+
+  @Public()
+  @Post('password-reset/confirm')
+  @AuthRateLimit('passwordResetConfirm')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Set a new password with a reset token; revokes every session of the user (clears auth cookies)' })
+  @ApiNoContentResponse({ description: 'Password changed, all sessions revoked; auth cookies are cleared. Sign in again' })
+  @ApiBadRequestResponse({ description: 'Malformed body, or the token is unknown, expired, used or superseded by a newer request' })
+  @ApiForbiddenResponse({ description: 'Cross-origin request rejected (CSRF protection)' })
+  @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
+  @ApiTooManyRequestsResponse({ description: 'Too many requests, try again later' })
+  async confirmPasswordReset(
+    @Body({ schema: PasswordResetConfirmBody }) body: PasswordResetConfirmBody,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.passwordReset.confirm(body.token, body.password);
     clearAuthCookies(res, this.config.get('NODE_ENV', { infer: true }));
   }
 

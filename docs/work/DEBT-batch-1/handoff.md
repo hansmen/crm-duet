@@ -1,5 +1,7 @@
 # DEBT-batch-1 handoff
 
+Merged: PR #17 → main `27c4fb9`.
+
 Done: CRM-030, CRM-027 (guard test, no wrapper), CRM-028 (service + timer), CRM-035 (write rate limit, quotas, `q` split limit). See `log.md`, `design.md`.
 
 Deferred:

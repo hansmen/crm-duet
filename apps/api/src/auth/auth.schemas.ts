@@ -4,7 +4,7 @@ import { Email } from '../common/email.js';
 
 // BR3: 10..128 code points, never trimmed. `.max(512)` is a cheap UTF-16 bound before counting code points
 // (128 code points are at most 256 UTF-16 units).
-const NewPassword = z
+export const NewPassword = z
   .string()
   .max(512, 'must be at most 128 characters')
   .refine((p) => codePoints(p) >= 10, 'must be at least 10 characters')

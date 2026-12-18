@@ -229,3 +229,12 @@ Decided by the solution architect within the options this ADR already allows; de
   plus IP, device cookie or CAPTCHA, shared Redis store). The email key is the address that actually signs in: the
   tracker normalizes (trim, lower case) before checking length, and the schema bounds the raw string at 320
   characters.
+
+## Amendment (CRM-024, 2026-12-18)
+
+Password reset: the token exists only as an HMAC (derived from the request id inside the worker; the database keeps a
+second HMAC of it), is single-use, and only the newest request of a user is valid; TTL 30 minutes. Confirming it changes
+the password and revokes every active session of the user in one SQL statement, and the user signs in again. The
+`request` endpoint does not enumerate accounts: its response and HTTP path are the same for every email, all lookups
+happen in the background job (ADR 0011). Rate limits: request 5 per 15 minutes per IP and 3 per hour per normalized
+email; confirm 10 per 15 minutes per IP. Details: `docs/work/CRM-024-password-reset/design.md`.

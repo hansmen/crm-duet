@@ -20,6 +20,12 @@ export const AUTH_RATE_LIMITS = {
   register: { [IP_THROTTLER]: { limit: 10, ttl: hours(1) } },
   refresh: { [IP_THROTTLER]: { limit: 30, ttl: minutes(1) } },
   logout: { [IP_THROTTLER]: { limit: 30, ttl: minutes(1) } },
+  // CRM-024 D7: per IP and per (normalized) email on request, so a victim's inbox cannot be flooded; confirm per IP.
+  passwordResetRequest: {
+    [IP_THROTTLER]: { limit: 5, ttl: minutes(15) },
+    [EMAIL_THROTTLER]: { limit: 3, ttl: hours(1) },
+  },
+  passwordResetConfirm: { [IP_THROTTLER]: { limit: 10, ttl: minutes(15) } },
 } as const;
 
 export type AuthRateLimitedRoute = keyof typeof AUTH_RATE_LIMITS;
@@ -28,7 +34,7 @@ export type AuthRateLimitedRoute = keyof typeof AUTH_RATE_LIMITS;
 const MAX_EMAIL_LENGTH = 254;
 
 /**
- * Tracker of the email throttler (login only). The guard runs before validation pipes, so the body is
+ * Tracker of the email throttler (login and password reset request). The guard runs before validation pipes, so the body is
  * untrusted. It normalizes exactly like the schema (trim + lower case) and only then checks the length, so
  * the key is the address that actually signs in; anything that is not a string, or is too long even after
  * normalization, falls back to the IP (Zod answers 400 later).
@@ -66,6 +72,6 @@ export function AuthRateLimit(route: AuthRateLimitedRoute): MethodDecorator {
   return applyDecorators(
     UseGuards(AuthThrottlerGuard),
     Throttle(AUTH_RATE_LIMITS[route]),
-    SkipThrottle({ [EMAIL_THROTTLER]: route !== 'login' }),
+    SkipThrottle({ [EMAIL_THROTTLER]: route !== 'login' && route !== 'passwordResetRequest' }),
   ) as MethodDecorator;
 }

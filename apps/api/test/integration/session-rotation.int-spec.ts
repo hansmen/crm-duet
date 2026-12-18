@@ -25,7 +25,7 @@ describe('SessionService against PostgreSQL (CRM-023)', () => {
     service = new SessionService(prisma, tokens, config);
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);

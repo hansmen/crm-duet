@@ -9,6 +9,9 @@ import { AUTH_RATE_LIMITS, EMAIL_THROTTLER, IP_THROTTLER, emailTracker } from '.
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { PasswordHasher } from './password-hasher.js';
+import { PasswordResetProcessor } from './password-reset/password-reset.processor.js';
+import { PasswordResetService } from './password-reset/password-reset.service.js';
+import { ResetTokenCodec } from './password-reset/password-reset.tokens.js';
 import { WriteRateLimitGuard } from './write-rate-limit.guard.js';
 import { SessionCleanupService } from './session-cleanup.service.js';
 import { SessionService } from './session.service.js';
@@ -41,6 +44,15 @@ import { TokenService } from './token.service.js';
     TokenService,
     SessionService,
     SessionCleanupService,
+    PasswordResetService,
+    PasswordResetProcessor,
+    {
+      provide: ResetTokenCodec,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => new ResetTokenCodec(
+          config.get('PASSWORD_RESET_SECRET', { infer: true }) ?? config.get('JWT_REFRESH_SECRET', { infer: true }),
+        ),
+    },
     // Explicit factory: the constructor takes optional Argon2 options, which Nest cannot inject.
     { provide: PasswordHasher, useFactory: () => new PasswordHasher() },
     { provide: APP_GUARD, useClass: AccessTokenGuard },

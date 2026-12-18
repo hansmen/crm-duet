@@ -10,6 +10,18 @@ export const postgresUrl = z.url({
   error: 'must be a postgresql:// or postgres:// URL',
 });
 
+/** A Redis connection URL: `redis://` or `rediss://` with a host. The message never echoes the value (it may hold a password). */
+export const redisUrl = z.url({
+  protocol: /^rediss?$/,
+  hostname: /^.+$/,
+  error: 'must be a redis:// or rediss:// URL',
+});
+
+/** `http(s)://` URL without a fragment (the reset token is appended as `#token=`). The message never echoes the value. */
+const resetUrl = z
+  .url({ protocol: /^https?$/, hostname: /^.+$/, error: 'must be an http:// or https:// URL' })
+  .refine((value) => !value.includes('#'), 'must not contain a fragment (#)');
+
 const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86_400 } as const;
 
 /** "900", "15m", "30d" -> seconds. Units: s, m, h, d; no unit means seconds. */
@@ -106,6 +118,29 @@ export const envSchema = z
     SESSION_CLEANUP_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('true'),
     SESSION_CLEANUP_INTERVAL_MINUTES: intEnv(1, 1440, 60),
     SESSION_RETENTION_DAYS: intEnv(1, 3650, 30),
+    // CRM-024: Redis + BullMQ (ADR 0011). Keys are `<QUEUE_PREFIX>:<queue>:*`.
+    REDIS_URL: redisUrl,
+    QUEUE_PREFIX: z
+      .string()
+      .regex(/^[a-z0-9-]{1,32}$/, 'must be 1-32 characters: a-z, 0-9, -')
+      .prefault('crm'),
+    // The worker runs in this process unless disabled (D8); the producer always works.
+    QUEUE_WORKER_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('true'),
+    QUEUE_ENQUEUE_TIMEOUT_MS: intEnv(100, 10_000, 2000),
+    EMAIL_JOB_ATTEMPTS: intEnv(1, 20, 5),
+    EMAIL_JOB_BACKOFF_MS: intEnv(10, 600_000, 5000),
+    // CRM-024: outgoing email over SMTP (Mailpit locally and in CI).
+    SMTP_HOST: z.string().min(1, 'must not be empty').max(255).prefault('localhost'),
+    SMTP_PORT: intEnv(1, 65_535, 1025),
+    SMTP_SECURE: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('false'),
+    SMTP_USER: z.string().min(1, 'must not be empty').max(255).optional(),
+    SMTP_PASS: z.string().min(1, 'must not be empty').max(255).optional(),
+    MAIL_FROM: z.string().min(1, 'must not be empty').max(200, 'must be at most 200 characters').prefault('CRM <no-reply@crm.local>'),
+    // The reset link is `${PASSWORD_RESET_URL}#token=<token>` (D11); https only in production.
+    PASSWORD_RESET_URL: resetUrl.prefault('http://localhost:5173/reset-password'),
+    // Optional dedicated secret for the reset token keys; without it they derive from JWT_REFRESH_SECRET (ADR 0011).
+    PASSWORD_RESET_SECRET: z.string().min(32, 'must be at least 32 characters').optional(),
+    PASSWORD_RESET_TTL: duration(300, 7200).prefault('30m'),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_ACCESS_TTL >= env.JWT_REFRESH_TTL) {
@@ -114,6 +149,16 @@ export const envSchema = z
         path: ['JWT_ACCESS_TTL'],
         message: 'must be shorter than JWT_REFRESH_TTL',
       });
+    }
+    if ((env.SMTP_USER === undefined) !== (env.SMTP_PASS === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [env.SMTP_USER === undefined ? 'SMTP_USER' : 'SMTP_PASS'],
+        message: 'SMTP_USER and SMTP_PASS must be set together',
+      });
+    }
+    if (env.NODE_ENV === 'production' && !env.PASSWORD_RESET_URL.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', path: ['PASSWORD_RESET_URL'], message: 'must be an https:// URL in production' });
     }
     if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
       ctx.addIssue({

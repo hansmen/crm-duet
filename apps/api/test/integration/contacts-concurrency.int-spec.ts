@@ -27,7 +27,7 @@ describe('ContactsService races against PostgreSQL (CRM-036)', () => {
     companies = new CompaniesService(prisma);
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);

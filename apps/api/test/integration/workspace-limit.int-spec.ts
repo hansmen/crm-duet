@@ -14,7 +14,7 @@ describe('WorkspacesService.create against PostgreSQL (CRM-006)', () => {
     service = new WorkspacesService(prisma, new ConfigService<Env, true>({ MAX_OWNED_WORKSPACES: 20 }));
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);

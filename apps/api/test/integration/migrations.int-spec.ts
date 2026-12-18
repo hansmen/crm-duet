@@ -36,6 +36,7 @@ describe('migrations (S2)', () => {
       'contacts',
       'deals',
       'memberships',
+      'password_reset_tokens',
       'pipelines',
       'refresh_tokens',
       'sessions',
@@ -124,6 +125,7 @@ describe('migrations (S2)', () => {
         constraint_name: 'memberships_workspace_id_fkey',
         delete_rule: 'CASCADE',
       },
+      { constraint_name: 'password_reset_tokens_user_id_fkey', delete_rule: 'CASCADE' },
       {
         constraint_name: 'pipelines_workspace_id_fkey',
         delete_rule: 'CASCADE',

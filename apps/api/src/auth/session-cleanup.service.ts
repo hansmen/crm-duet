@@ -55,7 +55,7 @@ export class SessionCleanupService implements OnApplicationBootstrap, OnModuleDe
     }
   }
 
-  /** Deletes old sessions in batches; returns how many were deleted. */
+  /** Deletes old sessions and expired password reset tokens in batches; returns how many rows were deleted. */
   async cleanup(now: Date = new Date(), batchSize: number = CLEANUP_BATCH_SIZE): Promise<number> {
     const cutoff = new Date(now.getTime() - this.config.get('SESSION_RETENTION_DAYS', { infer: true }) * DAY_MS);
     let total = 0;
@@ -65,6 +65,14 @@ export class SessionCleanupService implements OnApplicationBootstrap, OnModuleDe
           SELECT id FROM sessions
           WHERE (revoked_at IS NOT NULL AND revoked_at < ${cutoff}) OR expires_at < ${cutoff}
           LIMIT ${batchSize})`;
+      total += n;
+      if (n < batchSize) break;
+    }
+    // CRM-024: password reset tokens, deleted SESSION_RETENTION_DAYS after their link expired (used or not); the rows have no other use.
+    for (let i = 0; i < CLEANUP_MAX_BATCHES; i++) {
+      const n = await this.prisma.$executeRaw`
+        DELETE FROM password_reset_tokens WHERE id IN (
+          SELECT id FROM password_reset_tokens WHERE expires_at < ${cutoff} LIMIT ${batchSize})`;
       total += n;
       if (n < batchSize) break;
     }
