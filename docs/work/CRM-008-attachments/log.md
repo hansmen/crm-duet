@@ -33,3 +33,24 @@
   `attachments-concurrency` (4), `schema.int-spec` (+15 для AC30), `migrations.int-spec` та `prisma-fake.spec` оновлені під нову таблицю.
 - Перевірки: build ✔ · typecheck ✔ · lint ✔ (0 warnings) · test 1628 ✔ · test:e2e 1194 ✔ + 1 todo · db:drift ✔.
 → next: @qa-engineer ∥ @code-reviewer ∥ @security-reviewer
+
+## QA
+
+## [CRM-008] [@qa-engineer] [DONE] — 2026-12-18
+
+**Verdict: PASS.** No defects found. 65 new tests in `apps/api/test/attachments-qa.e2e-spec.ts` (only gaps; economy mode — no full suite run).
+
+Gaps found and closed (existing tests covered AC1-AC22 happy paths + T1-T10 isolation):
+- **Forged types (AC5/16/17):** EXE/ELF/shell/PHP/JS/HTML/SVG/plain-zip with image/pdf/docx names and Content-Types, upper-case extensions → 415, nothing stored; PNG/GIF + HTML tail named `.html` → stored as image, `x.html.png`, nosniff/attachment; SVG refused even as `.txt`/`.csv`; HTML text only as text/plain|csv; lying client Content-Type ignored.
+- **Names (AC6/7):** RLO, zero-width/BOM, tab/LF, `../`, `..\`, `C:\`, only dots/spaces/ext, `%2e%2e%2f`, quotes/semicolons, 5000-char and 300-emoji names, `CON.pdf` → clean ≤255 code-point name, key is always `ws/<ws>/<uuid>`, Content-Disposition is one ASCII line whose `filename*` decodes to the stored name. Raw NUL/C1/DEL in the multipart header and names reduced to empty (`.`, `..`, `/`) → clean 400 (parser level), nothing stored.
+- **Download headers (AC16):** all 10 allowed types: type, length, attachment, nosniff, `default-src 'none'; sandbox`, no-store, bytes sha256; 404 carries no file headers; Range never returns more than the file.
+- **Workspace boundary (exit check M8):** user who is owner of A and member of B: B files → 403 via B (delete/restore/trash), 404 via A on all routes; ids never cross after delete/restore; uploads of the same user keep `ws/<A>` vs `ws/<B>`; foreign deal in query → 404, no bytes; already-deleted foreign file → 404 for a member (no existence hint).
+- **Targets (AC8/14/18/22):** contact, company and deal each: deleted target hides all routes + list + trash, upload/restore refused, bytes stay; after restore of the target the live file returns, the deleted one does NOT resurrect and is restorable by admin.
+- **Limits:** size limit-1/limit/limit+1 (413 for any type, also forbidden types), bytes not characters, 1-byte file; quota of ONE file (delete doesn't free, restore not gated, B untouched); byte cap exact / +1 byte, deleted bytes counted; 10 parallel uploads at quota 3 → only 201/409, rows = objects = 201s, no orphans (D10 overshoot tolerance).
+
+Not covered / noted: raw control characters in a multipart filename are rejected by the parser (400) rather than sanitized — safe, differs from design AC6 wording (low). Evidence run needed `prisma migrate deploy` on the dev DB (migration 20261219100000 was not applied there) — environment only.
+
+Checks (own tests only): `attachments-qa.e2e-spec.ts` 65/65, 3 consecutive runs; `test/unit/source-hygiene.spec.ts` 15/15; prettier/oxlint clean on the new file.
+
+**Evidence:** branch `evidence`, commit `b8bb9ef`, folder `CRM-008-M8/` (01 upload+list, 02 download headers+sha256, 03 forged type + traversal name, 04 delete/restore, 05 foreign workspace 404 on all routes, 06 workspace boundary, 90 Swagger). Cookies not shown (jar files); dev-DB test users removed. Not committed to the feature branch.
+Next: @code-reviewer.
