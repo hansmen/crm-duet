@@ -13,6 +13,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { WorkspaceQuotaService } from '../common/workspace-quota.service.js';
 import { UuidOrNotFoundPipe } from '../common/uuid-or-not-found.pipe.js';
 import { CurrentWorkspace } from '../workspaces/current-workspace.decorator.js';
 import { MinRole } from '../workspaces/min-role.decorator.js';
@@ -45,7 +46,10 @@ const EMAIL_CONFLICT = 'Another active contact of the workspace has this email';
 @ApiUnauthorizedResponse({ description: 'Not authenticated' })
 @ApiNotFoundResponse({ description: 'Workspace not found (not a member), or contact not found' })
 export class ContactsController {
-  constructor(private readonly contacts: ContactsService) {}
+  constructor(
+    private readonly contacts: ContactsService,
+    private readonly quota: WorkspaceQuotaService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -67,7 +71,8 @@ export class ContactsController {
   @ApiNotFoundResponse({ description: COMPANY_NOT_FOUND })
   @ApiConflictResponse({ description: EMAIL_CONFLICT })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
-  create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateContactBody }) body: CreateContactBody) {
+  async create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateContactBody }) body: CreateContactBody) {
+    await this.quota.assertRoom(ws.workspaceId, 'contacts');
     return this.contacts.create(ws, body);
   }
 
@@ -115,7 +120,8 @@ export class ContactsController {
   @ApiOkResponse({ standardSchema: ContactView })
   @ApiForbiddenResponse({ description: `Insufficient role, or ${CSRF}` })
   @ApiConflictResponse({ description: `${EMAIL_CONFLICT}; the contact stays deleted` })
-  restore(@CurrentWorkspace() ws: WorkspaceContext, @Param('contactId', CONTACT_ID) id: string) {
+  async restore(@CurrentWorkspace() ws: WorkspaceContext, @Param('contactId', CONTACT_ID) id: string) {
+    await this.quota.assertRoom(ws.workspaceId, 'contacts');
     return this.contacts.restore(ws, id);
   }
 }

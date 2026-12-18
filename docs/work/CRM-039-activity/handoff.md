@@ -1,6 +1,6 @@
 # CRM-039 — Handoff
 
-[CRM-039] [@orchestrator] [MERGED] — PR #16 (milestone 7, slice 5 — last; M7 complete). Lean mode.
+[CRM-039] [@orchestrator] [MERGED] — PR #16 → main `9e83feb` (milestone 7, slice 5 — last; M7 complete). Lean mode.
 
 ## Що зроблено
 - S0 (nits CRM-038): `DealsService.withRefs` → окремий метод, прибрано зайве `stageFound` у `moveDealSql`.

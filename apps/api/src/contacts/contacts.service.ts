@@ -61,6 +61,9 @@ export function orderOf(q: Pick<ListContactsQuery, 'sort' | 'order'>): Prisma.Co
 
 const like = (s: string) => ({ contains: escapeLike(s), mode: 'insensitive' as const });
 
+/** CRM-035: "first last" is tried at the first few spaces only, so one `q` is at most 3 + MAX_NAME_SPLITS ILIKE conditions. */
+export const MAX_NAME_SPLITS = 3;
+
 /**
  * `q` (BR11, design 3.3): case-insensitive substring of firstName, lastName, email or the full name
  * `firstName + ' ' + lastName`, without a generated column. A match inside the full name that crosses the single
@@ -68,8 +71,10 @@ const like = (s: string) => ({ contains: escapeLike(s), mode: 'insensitive' as c
  */
 export function nameOrEmailMatches(q: string): Prisma.ContactWhereInput {
   const or: Prisma.ContactWhereInput[] = [{ firstName: like(q) }, { lastName: like(q) }, { email: like(q) }];
-  for (let i = 0; i < q.length; i++) {
+  let splits = 0;
+  for (let i = 0; i < q.length && splits < MAX_NAME_SPLITS; i++) {
     if (q[i] !== ' ') continue;
+    splits++;
     or.push({
       firstName: { endsWith: escapeLike(q.slice(0, i)), mode: 'insensitive' },
       lastName: { startsWith: escapeLike(q.slice(i + 1)), mode: 'insensitive' },

@@ -15,6 +15,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/current-auth.decorator.js';
 import type { AuthContext } from '../auth/token.service.js';
+import { WorkspaceQuotaService } from '../common/workspace-quota.service.js';
 import { UuidOrNotFoundPipe } from '../common/uuid-or-not-found.pipe.js';
 import { CurrentWorkspace } from '../workspaces/current-workspace.decorator.js';
 import { MinRole } from '../workspaces/min-role.decorator.js';
@@ -54,7 +55,10 @@ const AMOUNT_NOTE =
 @ApiUnauthorizedResponse({ description: 'Not authenticated' })
 @ApiNotFoundResponse({ description: 'Workspace not found (not a member), or deal not found' })
 export class DealsController {
-  constructor(private readonly deals: DealsService) {}
+  constructor(
+    private readonly deals: DealsService,
+    private readonly quota: WorkspaceQuotaService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -75,11 +79,12 @@ export class DealsController {
   @ApiForbiddenResponse({ description: CSRF })
   @ApiNotFoundResponse({ description: CREATE_NOT_FOUND })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
-  create(
+  async create(
     @CurrentWorkspace() ws: WorkspaceContext,
     @CurrentAuth() auth: AuthContext,
     @Body({ schema: CreateDealBody }) body: CreateDealBody,
   ) {
+    await this.quota.assertRoom(ws.workspaceId, 'deals');
     return this.deals.create(ws, auth.userId, body);
   }
 
@@ -154,11 +159,12 @@ export class DealsController {
     description:
       '`Stage belongs to another pipeline`, `Pipeline is deleted` or `Stage is deleted` (restore the pipeline/stage first, or pass another `stageId`); the deal stays deleted',
   })
-  restore(
+  async restore(
     @CurrentWorkspace() ws: WorkspaceContext,
     @Param('dealId', DEAL_ID) id: string,
     @Body({ schema: RestoreDealBody }) body: RestoreDealBody,
   ) {
+    await this.quota.assertRoom(ws.workspaceId, 'deals');
     return this.deals.restore(ws, id, body);
   }
 }

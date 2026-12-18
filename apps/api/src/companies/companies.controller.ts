@@ -12,6 +12,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { WorkspaceQuotaService } from '../common/workspace-quota.service.js';
 import { UuidOrNotFoundPipe } from '../common/uuid-or-not-found.pipe.js';
 import { CurrentWorkspace } from '../workspaces/current-workspace.decorator.js';
 import { MinRole } from '../workspaces/min-role.decorator.js';
@@ -41,7 +42,10 @@ const CSRF = 'cross-origin request rejected (CSRF protection)';
 @ApiUnauthorizedResponse({ description: 'Not authenticated' })
 @ApiNotFoundResponse({ description: 'Workspace not found (not a member), or company not found' })
 export class CompaniesController {
-  constructor(private readonly companies: CompaniesService) {}
+  constructor(
+    private readonly companies: CompaniesService,
+    private readonly quota: WorkspaceQuotaService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -60,7 +64,8 @@ export class CompaniesController {
   @ApiBadRequestResponse({ description: 'Invalid body' })
   @ApiForbiddenResponse({ description: CSRF })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
-  create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateCompanyBody }) body: CreateCompanyBody) {
+  async create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateCompanyBody }) body: CreateCompanyBody) {
+    await this.quota.assertRoom(ws.workspaceId, 'companies');
     return this.companies.create(ws, body);
   }
 
@@ -105,7 +110,8 @@ export class CompaniesController {
   @ApiParam(COMPANY_ID_DOC)
   @ApiOkResponse({ standardSchema: CompanyView })
   @ApiForbiddenResponse({ description: `Insufficient role, or ${CSRF}` })
-  restore(@CurrentWorkspace() ws: WorkspaceContext, @Param('companyId', COMPANY_ID) id: string) {
+  async restore(@CurrentWorkspace() ws: WorkspaceContext, @Param('companyId', COMPANY_ID) id: string) {
+    await this.quota.assertRoom(ws.workspaceId, 'companies');
     return this.companies.restore(ws, id);
   }
 }

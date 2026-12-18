@@ -8,6 +8,30 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
+const SAFE_CODE = /^[A-Za-z0-9_]{1,16}$/;
+const safeCode = (v: unknown): string | undefined => (typeof v === 'string' && SAFE_CODE.test(v) ? v : undefined);
+
+/**
+ * What is logged for an unexpected error. A Prisma error carries query arguments and values (emails, hashes) in its
+ * message, meta and stack, so only its class name and codes are logged (CRM-030): `code`, `meta.code` (raw queries) and
+ * `meta.driverAdapterError.cause.originalCode` (SQLSTATE), each only if it looks like a code.
+ */
+export function describeForLog(exception: unknown): string {
+  if (exception instanceof Error && exception.name.startsWith('PrismaClient')) {
+    const e = exception as { code?: unknown; meta?: { code?: unknown; driverAdapterError?: { cause?: { originalCode?: unknown } } } };
+    const parts = [
+      `Prisma error: ${exception.name}`,
+      ['code', safeCode(e.code)],
+      ['meta.code', safeCode(e.meta?.code)],
+      ['originalCode', safeCode(e.meta?.driverAdapterError?.cause?.originalCode)],
+    ]
+      .map((p) => (typeof p === 'string' ? p : p[1] === undefined ? '' : `${p[0]}=${p[1]}`))
+      .filter(Boolean);
+    return parts.join(' ');
+  }
+  return exception instanceof Error ? (exception.stack ?? exception.name) : String(exception);
+}
+
 /**
  * One error shape for the whole API:
  *   { statusCode, error, message, path, timestamp }
@@ -34,7 +58,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message = (body as { message: string | string[] }).message;
       }
     } else {
-      this.logger.error(exception instanceof Error ? exception.stack : String(exception));
+      this.logger.error(describeForLog(exception));
     }
 
     res.status(status).json({

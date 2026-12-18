@@ -25,7 +25,14 @@ export const POOL_OPTIONS = {
 } as const;
 
 /**
- * Data access layer. Connects lazily on the first query (no $connect() at startup),
+ * Data access layer.
+ *
+ * NO INTERACTIVE TRANSACTIONS (CRM-027): an interactive transaction (a callback passed to `$transaction`) is forbidden; use the batch form
+ * `$transaction([stmt, stmt], opts)`, which runs on one connection in one round trip. An interactive transaction holds
+ * a pooled connection across awaits, and when `query_timeout` fires the client side gives up while the connection can
+ * stay checked out / in a half-open transaction. Guarded by test/unit/no-interactive-transaction.spec.ts.
+ * Need read-then-write? Take an advisory lock inside the batch (ADR 0008).
+ * Connects lazily on the first query (no $connect() at startup),
  * so the API starts without a database and /ready reports it; the pool closes on shutdown.
  */
 @Injectable()
