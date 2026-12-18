@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 
 /**
@@ -149,6 +150,9 @@ export const envSchema = z
     S3_ENDPOINT: z.url({ protocol: /^https?$/, hostname: /^.+$/, error: 'must be an http:// or https:// URL' }).optional(),
     S3_FORCE_PATH_STYLE: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('false'),
     ATTACHMENT_MAX_BYTES: intEnv(1, 26_214_400, 10_485_760),
+    // Uploads being READ at the same time (they are buffered in memory): per user -> 429, per instance -> 503.
+    ATTACHMENT_UPLOADS_PER_USER: intEnv(1, 100, 2),
+    ATTACHMENT_UPLOADS_PER_INSTANCE: intEnv(1, 1000, 8),
     QUOTA_ATTACHMENTS: intEnv(1, 1_000_000, 10_000),
     QUOTA_ATTACHMENT_BYTES: intEnv(1_048_576, 1_099_511_627_776, 1_073_741_824),
   })
@@ -176,7 +180,7 @@ export const envSchema = z
       }
     }
     if (env.NODE_ENV === 'production') {
-      if (env.STORAGE_DRIVER === 'local' && !env.STORAGE_LOCAL_DIR.startsWith('/')) {
+      if (env.STORAGE_DRIVER === 'local' && !isAbsolute(env.STORAGE_LOCAL_DIR)) {
         ctx.addIssue({ code: 'custom', path: ['STORAGE_LOCAL_DIR'], message: 'must be an absolute path in production' });
       }
       if (env.S3_ENDPOINT !== undefined && !env.S3_ENDPOINT.startsWith('https://')) {

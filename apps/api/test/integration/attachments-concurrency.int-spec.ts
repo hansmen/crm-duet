@@ -80,14 +80,18 @@ describe('attachments races against PostgreSQL (CRM-008, ADR 0006)', () => {
     }
   });
 
-  it("a member's DELETE of somebody else's file races a restore: 403 or 404, never a 500", async () => {
+  it('restore || restore of a deleted file: exactly one 200 and one 404; and a member who is not the uploader gets 403 on a file that is active', async () => {
     for (let round = 0; round < ROUNDS; round++) {
       const a = await file();
-      const other = { workspaceId, role: 'member' } as WorkspaceContext;
-      const [del, res] = await Promise.all([run(service.remove(other, randomUUID(), a.id)), run(service.restore(adminCtx, a.id))]);
-      expect(del.ok).toBe(false);
+      await service.remove(adminCtx, adminId, a.id);
+      const [x, y] = await Promise.all([run(service.restore(adminCtx, a.id)), run(service.restore(adminCtx, a.id))]);
+      expect([x.ok, y.ok].filter(Boolean)).toHaveLength(1);
+      const failed = x.ok ? y : x;
+      expect(!failed.ok && failed.error).toBeInstanceOf(NotFoundException);
+      expect((await prisma.attachment.findUniqueOrThrow({ where: { id: a.id } })).deletedAt).toBeNull();
+      const [del, again] = await Promise.all([run(service.remove(ctx, randomUUID(), a.id)), run(service.restore(adminCtx, a.id))]);
       expect(!del.ok && del.error).toBeInstanceOf(ForbiddenException);
-      expect(!res.ok && res.error).toBeInstanceOf(NotFoundException); // it is active: nothing to restore
+      expect(!again.ok && again.error).toBeInstanceOf(NotFoundException); // it is active: nothing to restore
     }
   });
 

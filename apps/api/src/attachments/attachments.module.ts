@@ -4,6 +4,7 @@ import { STORAGE_OPTIONS, type StorageOptions } from '../storage/storage.driver.
 import { WorkspaceMembershipGuard } from '../workspaces/workspace-membership.guard.js';
 import { AttachmentsController } from './attachments.controller.js';
 import { AttachmentsService } from './attachments.service.js';
+import { UploadSlotsGuard } from './upload-slots.guard.js';
 
 @Module({
   imports: [
@@ -17,6 +18,6 @@ import { AttachmentsService } from './attachments.service.js';
     }),
   ],
   controllers: [AttachmentsController],
-  providers: [AttachmentsService, WorkspaceMembershipGuard],
+  providers: [AttachmentsService, WorkspaceMembershipGuard, UploadSlotsGuard],
 })
 export class AttachmentsModule {}

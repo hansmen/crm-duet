@@ -1,9 +1,9 @@
 import { extensionOf } from './file-type-policy.js';
 import type { AllowedType } from './file-type-policy.js';
 
-/** C0 (tab, line breaks and form feed become a space first), DEL, C1, and the invisible / bidirectional controls that disguise a name (RLO...). */
-// oxlint-disable-next-line no-control-regex -- the control characters are exactly what is matched (and removed)
-const UNSAFE = /[\u0000-\u0008\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu;
+// Control (Cc) and format (Cf: bidi overrides, zero-width, BOM, soft hyphen...) characters. Tab and line breaks are Cc too, but they are
+// turned into a space BEFORE this removal. `\u200D` / `\u200C` (joiners) are format characters as well and are removed: a file name does not need them.
+const UNSAFE = /[\p{Cc}\p{Cf}]/gu;
 const MAX_STEM_CODE_POINTS = 200;
 
 const trimEdges = (s: string): string => s.replace(/^[\s.]+|[\s.]+$/gu, '');
@@ -16,7 +16,7 @@ const trimEdges = (s: string): string => s.replace(/^[\s.]+|[\s.]+$/gu, '');
  */
 export function sanitizeFileName(raw: string, type: AllowedType): string {
   let name = raw.slice(Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\')) + 1);
-  name = name.normalize('NFC').replace(UNSAFE, '').replace(/\s+/gu, ' ');
+  name = name.normalize('NFC').replace(/[\t\n\v\f\r]+/gu, ' ').replace(UNSAFE, '').replace(/\s+/gu, ' ');
   name = trimEdges(name);
   const keep = type.extensions.includes(extensionOf(name));
   const dot = name.lastIndexOf('.');

@@ -10,6 +10,7 @@ import {
   Res,
   StreamableFile,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -27,6 +28,9 @@ import {
   ApiParam,
   ApiPayloadTooLargeResponse,
   ApiProduces,
+  ApiResponse,
+  ApiServiceUnavailableResponse,
+  ApiTooManyRequestsResponse,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnsupportedMediaTypeResponse,
@@ -42,6 +46,7 @@ import type { WorkspaceContext } from '../workspaces/workspace-context.js';
 import { WorkspaceScoped } from '../workspaces/workspace-scoped.decorator.js';
 import { ATTACHMENT_NOT_FOUND_MESSAGE } from './attachments.constants.js';
 import { AttachmentPage, AttachmentView, ListAttachmentsQuery, UploadQuery } from './attachments.schemas.js';
+import { UploadSlotsGuard } from './upload-slots.guard.js';
 import { AttachmentsService, type UploadedFile as UploadedFileInfo } from './attachments.service.js';
 
 const ATTACHMENT_ID = new UuidOrNotFoundPipe(ATTACHMENT_NOT_FOUND_MESSAGE);
@@ -68,6 +73,8 @@ export class AttachmentsController {
   constructor(private readonly attachments: AttachmentsService) {}
 
   @Post()
+  // the guard runs BEFORE the interceptor reads (and buffers) the body: Content-Length pre-check and the upload slots
+  @UseGuards(UploadSlotsGuard)
   @UseInterceptors(FileInterceptor('file'))
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
@@ -78,7 +85,10 @@ export class AttachmentsController {
   @ApiBadRequestResponse({ description: 'No `file` part, an extra part or field, an empty file, or not exactly one target in the query' })
   @ApiForbiddenResponse({ description: CSRF })
   @ApiNotFoundResponse({ description: TARGET_NOT_FOUND })
-  @ApiPayloadTooLargeResponse({ description: 'The file is larger than the limit' })
+  @ApiPayloadTooLargeResponse({ description: 'The file (`Content-Length`, checked before the body is read) is larger than the limit' })
+  @ApiResponse({ status: 411, description: '`Content-Length` is missing (chunked uploads are not accepted)' })
+  @ApiTooManyRequestsResponse({ description: 'The user already has ATTACHMENT_UPLOADS_PER_USER uploads in progress' })
+  @ApiServiceUnavailableResponse({ description: 'The instance is busy (ATTACHMENT_UPLOADS_PER_INSTANCE); see `Retry-After`' })
   @ApiUnsupportedMediaTypeResponse({ description: '`Unsupported file type` (decided by the content)' })
   @ApiConflictResponse({ description: '`Workspace limit reached: …` (number of files or total bytes, deleted files included)' })
   upload(
@@ -127,7 +137,20 @@ export class AttachmentsController {
       disposition: contentDisposition(file.fileName, { type: 'attachment' }),
     }).setErrorHandler((err, response) => {
       this.logger.warn(`Download of attachment ${id} failed while streaming: ${err.name}`);
-      response.destroy?.(err);
+      const res = response as unknown as Response;
+      if (!res.headersSent) {
+        // nothing of the file was sent yet: the regular 500 of the exception filter, without the file's headers
+        for (const h of ['Content-Disposition', 'Content-Length', 'Content-Type', 'Content-Security-Policy', 'X-Content-Type-Options']) res.removeHeader(h);
+        res.status(500).json({
+          statusCode: 500,
+          error: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error',
+          path: res.req?.url,
+          timestamp: new Date().toISOString(),
+        });
+      } else if (!res.destroyed) {
+        res.destroy(err); // part of the body is out: the only honest answer is a broken connection
+      }
     });
   }
 

@@ -24,8 +24,16 @@ Deviations from design:
 - Download headers (`StreamableFile` options + `X-Content-Type-Options`, CSP); the missing-object path is a plain 500 decided before headers.
 - Quota is check-then-insert without lock (accepted, D10); memory per upload ≤ `ATTACHMENT_MAX_BYTES` (accepted R1).
 
+## Fix round 1 (PR #19 reviews) — done
+- **Security MAJOR (memory):** `UploadSlotsGuard` (route guard, runs before multer reads the body): `Content-Length` pre-check (missing 411, malformed 400, > max + 64 KiB 413), then per-user slots `ATTACHMENT_UPLOADS_PER_USER` (2, over: 429) and per-instance `ATTACHMENT_UPLOADS_PER_INSTANCE` (8, over: 503, both with `Retry-After`); the slot is released once on response `close` (also for an aborted request). ADR 0012 point 8. e2e `attachments-slots.e2e-spec.ts` (3rd parallel upload → 429, slot freed after an abort, instance limit, 411/413). `attachments-qa` parallel-quota test lifts the slots by env (it sends 10 parallel uploads of one user).
+- **m1:** `S3Driver` throws `StorageError` (SDK `name` + HTTP status only); the service logs the same; ADR 0012 point 9. **m2:** CRM-043 added to BACKLOG (not implemented). **m3/M3:** stored size ≠ row size → 500 before headers, only the id logged.
+- **M1:** R1 counts `deal_created` by filter instead of `rows[0]`. **M2:** a stream error before the first chunk → regular JSON 500 without the file's headers; after → `destroy` (checks `res.destroyed`); e2e for both. **M4:** the uploader view is read before `put` and the response is built from memory (no query after the insert). **M5:** third AC23 test is now restore ∥ restore (one 200, one 404) plus the 403 case.
+- **Nits:** `path.isAbsolute` in env schema; directory `fsync` after `rename`; one `node:crypto` import; file-name filter is `\p{Cc}\p{Cf}` (so ZWJ/ZWNJ and soft hyphen are removed from names too); `S3Client.destroy()` on shutdown.
+- Checks: build ✔ · typecheck ✔ · lint ✔ (0 warnings) · test 1633 ✔ · test:e2e 1267 ✔ + 1 todo · db:drift ✔.
+
 ## Deferred
 - CRM-042 (purge of the trash after retention + sweep of orphans, needs the user's Q1), CRM-034 (remove `ws/<id>/` prefix on workspace deletion).
 - S3 against a real/compatible bucket (smoke before production, M10); no antivirus (R5).
 - Nits not done: Windows reserved names in file names; log lines of the upload use Nest `Logger` plain text.
 - `dump.rdb` in the repository root may be modified by a local Redis: do not commit it.
+- From the fix round: index on `attachments.uploader_id`; `ExpectedBucketOwner` / SSE on S3 calls; `O_NOFOLLOW` covers only the last path component (the key pattern keeps the rest safe); slot counters are per process (CRM-031 moves them to Redis); per-account upload byte rate (CRM-043).

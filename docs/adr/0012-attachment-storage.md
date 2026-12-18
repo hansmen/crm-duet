@@ -43,6 +43,18 @@ instance today.
 7. **Soft delete keeps the bytes** (restore must work). Quotas per workspace count rows and bytes **including** soft-deleted
    rows, because their bytes still occupy storage. Physical removal after a retention period is a separate decision of the
    user (ADR 0006 point 8) and a separate ticket (CRM-042).
+8. **Memory is bounded by upload slots (security review, fix round).** Uploads are buffered in memory (multer), so the
+   number of uploads being READ at once is limited by a route guard that runs before the body is read: per user
+   `ATTACHMENT_UPLOADS_PER_USER` (default 2, over it: 429) and per instance `ATTACHMENT_UPLOADS_PER_INSTANCE` (default 8,
+   over it: 503 with `Retry-After`). Before a slot is taken `Content-Length` is checked: missing (chunked) 411, malformed 400,
+   above the file limit + 64 KiB of multipart framing 413. The slot is released on the response `close` event (fires for a
+   finished and for an aborted request), exactly once. Worst case memory per instance is therefore
+   `ATTACHMENT_UPLOADS_PER_INSTANCE × (ATTACHMENT_MAX_BYTES + 64 KiB)` plus the copy made while hashing. The counters are
+   in-process (like the write rate limit, CRM-031 moves both to Redis); with N instances the bound is N times larger.
+   Not done: a per-account byte rate (CRM-043).
+9. **Storage errors are reduced before they leave the driver:** `S3Driver` throws `StorageError` carrying only the SDK error
+   `name` and HTTP status (no message, stack, request id, bucket, ARN or key), so neither logs nor responses can leak them.
+   A download whose stored size differs from the row is refused before any header is sent.
 
 ## Alternatives
 

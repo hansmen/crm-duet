@@ -54,3 +54,7 @@ Checks (own tests only): `attachments-qa.e2e-spec.ts` 65/65, 3 consecutive runs;
 
 **Evidence:** branch `evidence`, commit `b8bb9ef`, folder `CRM-008-M8/` (01 upload+list, 02 download headers+sha256, 03 forged type + traversal name, 04 delete/restore, 05 foreign workspace 404 on all routes, 06 workspace boundary, 90 Swagger). Cookies not shown (jar files); dev-DB test users removed. Not committed to the feature branch.
 Next: @code-reviewer.
+
+## 2026-12-18 [CRM-008] [@backend-developer] DONE — fix round 1 (PR #19)
+Security major (upload slots + Content-Length pre-check), m1, m3, code M1-M5 and nits: see `handoff.md` «Fix round 1». test 1633, e2e 1267 + 1 todo, build/typecheck/lint/db:drift ✔.
+→ next: @security-reviewer (re-review fix diff)

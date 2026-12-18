@@ -890,7 +890,7 @@ describe('parallel uploads at the quota boundary (D10: check-then-insert, an ove
   const QUOTA = 3;
   const PARALLEL = 10;
   beforeAll(async () => {
-    c = await start({ env: { QUOTA_ATTACHMENTS: String(QUOTA) } });
+    c = await start({ env: { QUOTA_ATTACHMENTS: String(QUOTA), ATTACHMENT_UPLOADS_PER_USER: '20', ATTACHMENT_UPLOADS_PER_INSTANCE: '20' } }); // 10 parallel uploads of one user: lift the upload slots (CRM-008 fix round)
   });
   afterAll(() => stop(c));
 

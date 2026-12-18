@@ -303,6 +303,8 @@ describe('validateEnv: attachment storage (CRM-008, AC29)', () => {
       ATTACHMENT_MAX_BYTES: 10_485_760,
       QUOTA_ATTACHMENTS: 10_000,
       QUOTA_ATTACHMENT_BYTES: 1_073_741_824,
+      ATTACHMENT_UPLOADS_PER_USER: 2,
+      ATTACHMENT_UPLOADS_PER_INSTANCE: 8,
     });
   });
 
@@ -317,6 +319,8 @@ describe('validateEnv: attachment storage (CRM-008, AC29)', () => {
       ['ATTACHMENT_MAX_BYTES', '0'],
       ['ATTACHMENT_MAX_BYTES', '26214401'],
       ['QUOTA_ATTACHMENTS', '0'],
+      ['ATTACHMENT_UPLOADS_PER_USER', '0'],
+      ['ATTACHMENT_UPLOADS_PER_INSTANCE', '1001'],
       ['QUOTA_ATTACHMENT_BYTES', '1000'],
       ['S3_ENDPOINT', 'ftp://x'],
     ] as const) expect(() => validateEnv({ ...valid, [name]: value }), `${name}=${value}`).toThrow(new RegExp(name));

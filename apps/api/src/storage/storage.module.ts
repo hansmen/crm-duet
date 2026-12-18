@@ -1,4 +1,4 @@
-import { Global, Logger, Module } from '@nestjs/common';
+import { Global, Inject, Logger, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LocalDriver } from './local.driver.js';
 import { S3Driver } from './s3.driver.js';
@@ -27,4 +27,10 @@ import { storageOptionsFromConfig } from './storage.options.js';
   ],
   exports: [STORAGE_OPTIONS, STORAGE_DRIVER],
 })
-export class StorageModule {}
+export class StorageModule implements OnApplicationShutdown {
+  constructor(@Inject(STORAGE_DRIVER) private readonly driver: StorageDriver) {}
+
+  onApplicationShutdown(): void {
+    if (this.driver instanceof S3Driver) this.driver.destroy();
+  }
+}

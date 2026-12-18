@@ -3,7 +3,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { S3Driver } from './s3.driver.js';
-import { attachmentKey, StorageObjectNotFoundError } from './storage.driver.js';
+import { attachmentKey, StorageError, StorageObjectNotFoundError } from './storage.driver.js';
 
 describe('S3Driver (CRM-008 AC28, mocked client: no network)', () => {
   const s3 = mockClient(S3Client);
@@ -53,11 +53,18 @@ describe('S3Driver (CRM-008 AC28, mocked client: no network)', () => {
     expect(s3.commandCalls(DeleteObjectCommand)[0]!.args[0].input).toEqual({ Bucket: 'bucket-1', Key: key });
   });
 
-  it('other SDK errors surface (not swallowed) and a key that is not ours never reaches the SDK', async () => {
-    s3.on(PutObjectCommand).rejects(new Error('AccessDenied'));
-    await expect(driver.put(key, Buffer.from('x'), { contentType: 'a/b', sha256: 'a'.repeat(64) })).rejects.toThrow('AccessDenied');
-    s3.on(GetObjectCommand).rejects(Object.assign(new Error('boom'), { name: 'InternalError' }));
-    await expect(driver.get(key)).rejects.toThrow('boom');
+  it('SDK errors surface as StorageError with the name and HTTP status ONLY (no message, ARN, key or stack of the SDK); a key that is not ours never reaches the SDK', async () => {
+    const sdk = Object.assign(new Error('User arn:aws:iam::123456789012:user/x is not allowed on arn:aws:s3:::bucket-1/secret-key'), { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } });
+    s3.on(PutObjectCommand).rejects(sdk);
+    const err = await driver.put(key, Buffer.from('x'), { contentType: 'a/b', sha256: 'a'.repeat(64) }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StorageError);
+    expect((err as StorageError).message).toBe('Storage put failed: AccessDenied (HTTP 403)');
+    expect((err as StorageError).httpStatusCode).toBe(403);
+    expect(JSON.stringify(err) + String((err as Error).stack)).not.toMatch(/arn:|123456789012|secret-key|bucket-1/);
+    s3.on(GetObjectCommand).rejects(Object.assign(new Error('boom'), { name: 'InternalError', $metadata: { httpStatusCode: 500 } }));
+    await expect(driver.get(key)).rejects.toThrow('Storage get failed: InternalError (HTTP 500)');
+    s3.on(DeleteObjectCommand).rejects(new Error('x'));
+    await expect(driver.delete(key)).rejects.toThrow('Storage delete failed: Error');
     s3.reset();
     await expect(driver.get('../x')).rejects.toThrow('Invalid storage key');
     await expect(driver.delete('x')).rejects.toThrow('Invalid storage key');

@@ -41,6 +41,7 @@ export class LocalDriver implements StorageDriver {
         await handle.close();
       }
       await rename(tmp, file);
+      await syncDirectory(path.dirname(file));
     } catch (err) {
       if (created) await unlink(tmp).catch(() => undefined);
       throw err;
@@ -75,5 +76,18 @@ export class LocalDriver implements StorageDriver {
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
+  }
+}
+
+/** Makes the rename durable: the directory entry is flushed too (best effort where a directory cannot be opened for fsync). */
+async function syncDirectory(dir: string): Promise<void> {
+  let handle;
+  try {
+    handle = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY);
+    await handle.sync();
+  } catch {
+    // not supported on this platform / file system: the rename itself already succeeded
+  } finally {
+    await handle?.close();
   }
 }

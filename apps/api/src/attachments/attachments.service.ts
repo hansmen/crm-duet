@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, UnsupportedMediaTypeException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { scoped, type RecordState } from '../common/soft-delete.js';
 import type { Page } from '../common/pagination.js';
@@ -8,14 +8,13 @@ import type { Env } from '../config/env.schema.js';
 import { COMPANY_NOT_FOUND_MESSAGE, CONTACT_NOT_FOUND_MESSAGE, DEAL_NOT_FOUND_MESSAGE } from '../deals/deals.constants.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { attachmentKey, STORAGE_DRIVER, StorageObjectNotFoundError, type StorageDriver } from '../storage/storage.driver.js';
+import { attachmentKey, STORAGE_DRIVER, StorageError, StorageObjectNotFoundError, type StorageDriver } from '../storage/storage.driver.js';
 import { hasRole } from '../workspaces/min-role.decorator.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
 import { ATTACHMENT_NOT_FOUND_MESSAGE } from './attachments.constants.js';
 import type { AttachmentView, ListAttachmentsQuery, UploadQuery } from './attachments.schemas.js';
 import { sanitizeFileName } from './file-name.js';
 import { detectAllowedType } from './file-type-policy.js';
-import { createHash } from 'node:crypto';
 
 const SELECT = {
   id: true,
@@ -74,6 +73,8 @@ export class AttachmentsService {
     await this.assertTargetActive(ws, targetKey, targetId);
     await this.assertQuota(ws, file.buffer.length);
 
+    // read BEFORE anything is stored: after the insert the view is built from memory, so a failure there cannot leave a row behind a 500 (a retry would duplicate the file)
+    const uploader = await this.memberViews(ws, [userId]);
     const id = randomUUID();
     const key = attachmentKey(ws, id);
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');
@@ -98,7 +99,7 @@ export class AttachmentsService {
       throw err;
     }
     this.logger.log(`Attachment ${id} stored in workspace ${ws}: ${row.sizeBytes} bytes, ${row.contentType}`);
-    return (await this.views(ws, [row]))[0]!;
+    return toView(row, uploader);
   }
 
   async list(ctx: WorkspaceContext, q: ListAttachmentsQuery): Promise<Page<AttachmentView>> {
@@ -125,13 +126,21 @@ export class AttachmentsService {
   async content(ctx: WorkspaceContext, id: string): Promise<{ stream: Readable; fileName: string; contentType: string; sizeBytes: number }> {
     const row = await this.findVisible(ctx.workspaceId, id);
     if (!row) throw notFound();
+    let opened: Awaited<ReturnType<StorageDriver['get']>>;
     try {
-      const { stream } = await this.driver.get(attachmentKey(ctx.workspaceId, row.id));
-      return { stream, fileName: row.fileName, contentType: row.contentType, sizeBytes: row.sizeBytes };
+      opened = await this.driver.get(attachmentKey(ctx.workspaceId, row.id));
     } catch (err) {
-      this.logger.error(`Attachment ${row.id} of workspace ${ctx.workspaceId}: ${err instanceof StorageObjectNotFoundError ? 'the stored object is missing' : `storage error ${errorName(err)}`}`);
+      // only the error class (and an HTTP status for S3) is logged: never a stack, key, bucket or ARN
+      this.logger.error(`Attachment ${row.id} of workspace ${ctx.workspaceId}: ${err instanceof StorageObjectNotFoundError ? 'the stored object is missing' : `storage error ${describeStorageError(err)}`}`);
       throw new Error('Attachment object is not readable');
     }
+    if (opened.size !== undefined && opened.size !== row.sizeBytes) {
+      // the object is not what the row describes: never send it under the row's headers
+      opened.stream.destroy();
+      this.logger.error(`Attachment ${row.id} of workspace ${ctx.workspaceId}: the stored object has a different size than the row`);
+      throw new Error('Attachment object is not readable');
+    }
+    return { stream: opened.stream, fileName: row.fileName, contentType: row.contentType, sizeBytes: row.sizeBytes };
   }
 
   /** The uploader, or admin / owner, deletes (soft delete, D9); the bytes stay. */
@@ -204,26 +213,37 @@ export class AttachmentsService {
 
   /** Views of a page with one membership query (the uploader must still be a member, else `uploader: null`). */
   private async views(ws: string, rows: Row[]): Promise<AttachmentView[]> {
-    const userIds = [...new Set(rows.flatMap((r) => r.uploaderId ?? []))];
+    const byId = await this.memberViews(ws, [...new Set(rows.flatMap((r) => r.uploaderId ?? []))]);
+    return rows.map((r) => toView(r, byId));
+  }
+
+  private async memberViews(ws: string, userIds: string[]): Promise<Map<string, { userId: string; email: string }>> {
     const members = userIds.length
       ? await this.prisma.membership.findMany({ where: { workspaceId: ws, userId: { in: userIds } }, select: { userId: true, user: { select: { email: true } } } })
       : [];
-    const byId = new Map(members.map((m) => [m.userId, { userId: m.userId, email: m.user.email }]));
-    return rows.map((r) => ({
-      id: r.id,
-      fileName: r.fileName,
-      contentType: r.contentType,
-      sizeBytes: r.sizeBytes,
-      sha256: r.sha256,
-      contactId: r.contactId,
-      companyId: r.companyId,
-      dealId: r.dealId,
-      uploaderId: r.uploaderId,
-      uploader: r.uploaderId ? (byId.get(r.uploaderId) ?? null) : null,
-      createdAt: r.createdAt.toISOString(),
-      deletedAt: r.deletedAt?.toISOString() ?? null,
-    }));
+    return new Map(members.map((m) => [m.userId, { userId: m.userId, email: m.user.email }]));
   }
 }
 
+const toView = (r: Row, uploaders: Map<string, { userId: string; email: string }>): AttachmentView => ({
+  id: r.id,
+  fileName: r.fileName,
+  contentType: r.contentType,
+  sizeBytes: r.sizeBytes,
+  sha256: r.sha256,
+  contactId: r.contactId,
+  companyId: r.companyId,
+  dealId: r.dealId,
+  uploaderId: r.uploaderId,
+  uploader: r.uploaderId ? (uploaders.get(r.uploaderId) ?? null) : null,
+  createdAt: r.createdAt.toISOString(),
+  deletedAt: r.deletedAt?.toISOString() ?? null,
+});
+
 const errorName = (e: unknown): string => (e instanceof Error ? e.name : 'unknown error');
+
+/** `name` and, for an AWS SDK error, the HTTP status: nothing else of the error (message, stack, request ids, ARNs, keys) is logged. */
+const describeStorageError = (e: unknown): string => {
+  const status = (e as { httpStatusCode?: unknown } | null)?.httpStatusCode;
+  return e instanceof StorageError ? e.message.replace(/^Storage \w+ failed: /, '') : typeof status === 'number' ? `${errorName(e)} (HTTP ${status})` : errorName(e);
+};

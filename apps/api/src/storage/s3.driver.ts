@@ -1,6 +1,6 @@
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { Readable } from 'node:stream';
-import { assertStorageKey, StorageObjectNotFoundError, type StorageDriver, type StorageObjectMeta } from './storage.driver.js';
+import { assertStorageKey, StorageError, StorageObjectNotFoundError, type StorageDriver, type StorageObjectMeta } from './storage.driver.js';
 
 export interface S3DriverOptions {
   bucket: string;
@@ -8,6 +8,13 @@ export interface S3DriverOptions {
   endpoint?: string;
   forcePathStyle?: boolean;
 }
+
+/** The SDK error reduced to `StorageError` (name + HTTP status only). */
+const sanitize = (operation: string, err: unknown): StorageError => {
+  const e = err as { name?: unknown; $metadata?: { httpStatusCode?: unknown } } | null;
+  const status = e?.$metadata?.httpStatusCode;
+  return new StorageError(operation, typeof e?.name === 'string' && /^[A-Za-z0-9_.]{1,64}$/.test(e.name) ? e.name : 'Error', typeof status === 'number' ? status : undefined);
+};
 
 const isNotFound = (err: unknown): boolean => {
   const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
@@ -37,18 +44,27 @@ export class S3Driver implements StorageDriver {
       });
   }
 
+  /** Releases the sockets of the client (application shutdown). */
+  destroy(): void {
+    this.client.destroy();
+  }
+
   async put(key: string, body: Buffer, meta: StorageObjectMeta): Promise<void> {
     assertStorageKey(key);
-    await this.client.send(
-      new PutObjectCommand({
-        Bucket: this.options.bucket,
-        Key: key,
-        Body: body,
-        ContentType: meta.contentType,
-        ContentLength: body.length,
-        ChecksumSHA256: Buffer.from(meta.sha256, 'hex').toString('base64'),
-      }),
-    );
+    try {
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.options.bucket,
+          Key: key,
+          Body: body,
+          ContentType: meta.contentType,
+          ContentLength: body.length,
+          ChecksumSHA256: Buffer.from(meta.sha256, 'hex').toString('base64'),
+        }),
+      );
+    } catch (err) {
+      throw sanitize('put', err);
+    }
   }
 
   async get(key: string) {
@@ -61,12 +77,16 @@ export class S3Driver implements StorageDriver {
     } catch (err) {
       if (err instanceof StorageObjectNotFoundError) throw err;
       if (isNotFound(err)) throw new StorageObjectNotFoundError();
-      throw err;
+      throw sanitize('get', err);
     }
   }
 
   async delete(key: string): Promise<void> {
     assertStorageKey(key);
-    await this.client.send(new DeleteObjectCommand({ Bucket: this.options.bucket, Key: key }));
+    try {
+      await this.client.send(new DeleteObjectCommand({ Bucket: this.options.bucket, Key: key }));
+    } catch (err) {
+      throw sanitize('delete', err);
+    }
   }
 }

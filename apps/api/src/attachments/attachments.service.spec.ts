@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { expectScopedCalls, guardedPrisma, type PrismaCall } from '../../test/support/prisma-fake.js';
 import { ELF, PDF } from '../../test/support/attachments.js';
 import type { Env } from '../config/env.schema.js';
-import { attachmentKey, StorageObjectNotFoundError, type StorageDriver } from '../storage/storage.driver.js';
+import { attachmentKey, StorageError, StorageObjectNotFoundError, type StorageDriver } from '../storage/storage.driver.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
 import { ListAttachmentsQuery, UploadQuery } from './attachments.schemas.js';
 import { AttachmentsService } from './attachments.service.js';
@@ -179,6 +179,56 @@ describe('compensation and logs (D8, D15, AC11)', () => {
     }
     expect(lines.join('\n')).toMatch(/Attachment [0-9a-f-]{36} stored in workspace .*application\/pdf/);
     expect(lines.join('\n')).not.toContain('secret-name');
+  });
+});
+
+describe('download size check and the view of an upload (fix round)', () => {
+  it('a stored object of another size than the row is refused before any header; the stream is destroyed and only the id is logged', async () => {
+    const h = setup();
+    const stream = Readable.from([PDF]);
+    h.driver.get.mockResolvedValue({ stream, size: PDF.length + 1 });
+    h.attachment.findFirst = { ...row, fileName: 'secret-name.pdf' };
+    const lines: string[] = [];
+    const spy = vi.spyOn(Logger.prototype, 'error').mockImplementation((msg: unknown) => void lines.push(String(msg)));
+    try {
+      await expect(h.service.content(member, ID)).rejects.toThrow('Attachment object is not readable');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(stream.destroyed).toBe(true);
+    expect(lines.join('\n')).toContain(ID);
+    expect(lines.join('\n')).not.toContain('secret-name');
+  });
+
+  it('an unknown size (undefined) is accepted; the exact size passes', async () => {
+    const h = setup();
+    h.driver.get.mockResolvedValue({ stream: Readable.from([PDF]) });
+    await expect(h.service.content(member, ID)).resolves.toMatchObject({ sizeBytes: PDF.length });
+  });
+
+  it('the uploader is read BEFORE the object is stored and the view is built from memory: a failing membership read leaves nothing behind, and there is one read only', async () => {
+    const h = setup();
+    const view = await h.service.upload(member, ME, upq({ dealId: D }), file);
+    expect(view.uploader).toEqual({ userId: ME, email: 'me@x.test' });
+    expect(h.calls.filter((c) => c.model === 'membership')).toHaveLength(1);
+    const failing = setup();
+    failing.calls.length = 0;
+    (failing as unknown as { service: { memberViews: () => Promise<never> } }).service.memberViews = () => Promise.reject(new Error('db down'));
+    await expect(failing.service.upload(member, ME, upq({ dealId: D }), file)).rejects.toThrow('db down');
+    expect(failing.driver.put).not.toHaveBeenCalled();
+  });
+
+  it('S3 errors are logged as name and HTTP status only', async () => {
+    const h = setup();
+    h.driver.get.mockRejectedValue(new StorageError('get', 'AccessDenied', 403));
+    const lines: string[] = [];
+    const spy = vi.spyOn(Logger.prototype, 'error').mockImplementation((msg: unknown) => void lines.push(String(msg)));
+    try {
+      await expect(h.service.content(member, ID)).rejects.toThrow();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(lines.join('\n')).toContain('storage error AccessDenied (HTTP 403)');
   });
 });
 

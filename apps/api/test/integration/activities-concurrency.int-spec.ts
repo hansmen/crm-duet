@@ -78,7 +78,8 @@ describe('activities races against PostgreSQL (CRM-039, ADR 0008, ADR 0010)', ()
       const dump = JSON.stringify(rows.map((r) => [r.createdAt.toISOString(), r.id, r.type, r.payload]));
       const changed = rows.filter((r) => r.type === 'deal_stage_changed');
       expect(changed, `round ${round} ${dump}`).toHaveLength(3);
-      expect(rows[0]!.type).toBe('deal_created');
+      // not `rows[0]`: the created event can tie with the first move on the millisecond too (same class as CRM-041)
+      expect(rows.filter((r) => r.type === 'deal_created'), `round ${round} ${dump}`).toHaveLength(1);
       // CRM-041: created_at is timestamptz(3), so two events of one deal can tie on the millisecond and the id (random UUID)
       // then decides the order. The chain is therefore rebuilt by LINKS (each from = the previous to), not by time.
       let current = p.stages[0]!.id;

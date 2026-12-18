@@ -28,6 +28,21 @@ export class StorageObjectNotFoundError extends Error {
   }
 }
 
+/**
+ * A failure of the storage backend, reduced to what is safe to log: the SDK error `name` and the HTTP status. The original error
+ * (message, stack, request ids, bucket, ARN, key) is dropped on purpose; it never reaches the logs or a response.
+ */
+export class StorageError extends Error {
+  constructor(
+    operation: string,
+    errorName: string,
+    readonly httpStatusCode?: number,
+  ) {
+    super(`Storage ${operation} failed: ${errorName}${httpStatusCode === undefined ? '' : ` (HTTP ${httpStatusCode})`}`);
+    this.name = 'StorageError';
+  }
+}
+
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const KEY_PATTERN = new RegExp(`^ws/${UUID}/${UUID}$`);
 

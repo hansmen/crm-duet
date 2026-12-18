@@ -24,6 +24,7 @@
 | CRM-024 | Password reset (non-enumerating, токени лише як хеш, лист через Mailpit) | feature | 5 | done | PR #18; P1; відкладено з CRM-005 (roadmap §5); потребує SMTP/Mailpit; exit check M5 не вимагає |
 | CRM-041 | Flaky `activities-concurrency.int-spec` R1 (two moves into different stages): failed 2/5 in full local e2e runs, green alone and in CI; find the cause (event order ties under load or a real race in `moveDealSql`) | tech | 8 | done | size: S; found in CRM-024 |
 | CRM-042 | Purge корзини вкладень після строку утримання (N днів) + sweep сиріт у сховищі (BullMQ job scheduler) | tech | 8 | todo | size: S/M; **видалення даних — потребує рішення користувача** (Q1 у design CRM-008, рекомендація 30 днів) |
+| CRM-043 | Ліміт швидкості завантажень на акаунт (байти за вікно, а не лише паралельність; зараз 2 одночасно на користувача і 8 на інстанс); лічильники в Redis разом із CRM-031 | tech | 8 | todo | size: S; з security-review CRM-008 (m2); не реалізовано |
 | CRM-025 | Підтвердження email | feature | 5 | todo | P2; roadmap §5 відкладає до стабільного базового auth; усуне enumeration через register |
 | CRM-026 | 2FA (TOTP) | feature | — | todo | P2; roadmap: пізній майлстоун; не починати до завершення майлстоунів 6–7 |
 | CRM-020 | Пул БД: `query_timeout`/`statement_timeout`/`keepAlive`, обмеження віку in-flight `/ready` | tech | 4 | done | size: S; code review PR #4 minor #1 |
@@ -50,4 +51,4 @@
 | CRM-010 | `scripts/setup.cmd`: прибрати `pnpm add`, замінити на `pnpm install --frozen-lockfile` | tech | 2 | done | devops; code review CRM-001, minor #1 |
 | CRM-011 | Додати `engines.node` (`>=22.12`) у `package.json` | tech | 2 | done | Можна разом з CRM-003; code review CRM-001, minor #2 |
 
-Наступний вільний ID: **CRM-041**
+Наступний вільний ID: **CRM-044**

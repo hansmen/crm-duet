@@ -14,6 +14,7 @@ describe('sanitizeFileName (CRM-008 AC6, §4.3)', () => {
     ['mixed separators', 'a/b\\c.pdf', PDF, 'c.pdf'],
     ['bidi override does not hide an .exe', 'invoice\u202Efdp.exe', PDF, 'invoicefdp.exe.pdf'],
     ['control and zero-width characters', 'a\u0000b\u0007c\u200Bd\uFEFFe.pdf', PDF, 'abcde.pdf'],
+    ['soft hyphen and other format characters (Cf)', 'a\u00ADb\u2060c\u061Cd.pdf', PDF, 'abcd.pdf'],
     ['C1 control', 'a\u0085b.pdf', PDF, 'ab.pdf'],
     ['spaces and dots at the edges', ' .hidden.pdf. ', PDF, 'hidden.pdf'],
     ['inner whitespace collapses (also tab and newline)', 'a  b\t\nc.pdf', PDF, 'a b c.pdf'],
