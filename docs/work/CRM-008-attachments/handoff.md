@@ -37,3 +37,8 @@ Deviations from design:
 - Nits not done: Windows reserved names in file names; log lines of the upload use Nest `Logger` plain text.
 - `dump.rdb` in the repository root may be modified by a local Redis: do not commit it.
 - From the fix round: index on `attachments.uploader_id`; `ExpectedBucketOwner` / SSE on S3 calls; `O_NOFOLLOW` covers only the last path component (the key pattern keeps the rest safe); slot counters are per process (CRM-031 moves them to Redis); per-account upload byte rate (CRM-043).
+
+## Fix round 2 (security re-review M1-r2, by the orchestrator)
+- `UploadSlotsGuard`: refuses a request whose connection already closed before taking a slot, re-checks after attaching the `close` listener, and arms a 60 s body timeout (`UPLOAD_BODY_TIMEOUT_MS`) that destroys a slow request (m-r2-1). Unit spec `upload-slots.guard.spec.ts`.
+- ADR 0012 point 8: the above plus the reverse-proxy requirement (buffer or forward `Content-Length`, else 411).
+- Deferred: `LocalDriver.put` file-system errors are not wrapped in `StorageError` (absolute path may reach logs; low risk); `ExpectedBucketOwner`/explicit SSE for S3.

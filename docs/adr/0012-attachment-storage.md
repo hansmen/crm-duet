@@ -51,6 +51,10 @@ instance today.
    finished and for an aborted request), exactly once. Worst case memory per instance is therefore
    `ATTACHMENT_UPLOADS_PER_INSTANCE × (ATTACHMENT_MAX_BYTES + 64 KiB)` plus the copy made while hashing. The counters are
    in-process (like the write rate limit, CRM-031 moves both to Redis); with N instances the bound is N times larger.
+   A connection that closed while the earlier async guards ran is refused before a slot is taken (its `close` event has
+   already fired), and the body must arrive within 60 s (`req.setTimeout`, slowloris), after which the request is destroyed
+   and the slot freed (security re-review). Deployment requirement: a reverse proxy in front of the API must buffer the
+   request or forward `Content-Length`; a proxy that streams uploads as chunked gets 411.
    Not done: a per-account byte rate (CRM-043).
 9. **Storage errors are reduced before they leave the driver:** `S3Driver` throws `StorageError` carrying only the SDK error
    `name` and HTTP status (no message, stack, request id, bucket, ARN or key), so neither logs nor responses can leak them.
