@@ -19,6 +19,16 @@ describe('ResetTokenCodec (CRM-024 AC-S1)', () => {
     expect(new ResetTokenCodec('t'.repeat(40)).tokenFor(ID_A)).not.toBe(codec.tokenFor(ID_A));
   });
 
+  it('gives an opaque, stable Message-ID key that does not contain the request id or the token', () => {
+    const key = codec.messageKeyFor(ID_A);
+    expect(key).toMatch(/^[0-9a-f]{32}$/);
+    expect(codec.messageKeyFor(ID_A)).toBe(key);
+    expect(codec.messageKeyFor(ID_B)).not.toBe(key);
+    expect(new ResetTokenCodec('t'.repeat(40)).messageKeyFor(ID_A)).not.toBe(key);
+    expect(key).not.toContain(ID_A.replaceAll('-', ''));
+    expect(codec.hash(codec.tokenFor(ID_A))).not.toContain(key);
+  });
+
   it('stores a 64-hex HMAC that is not the token, is stable and differs from the token key (K_tok != K_hash)', () => {
     const token = codec.tokenFor(ID_A);
     const hash = codec.hash(token);

@@ -3,7 +3,7 @@ import { buildResetEmail, fromDomain, resetLink } from './password-reset.email.j
 const TOKEN = 'A'.repeat(43);
 const base = {
   to: 'alice@acme.test',
-  requestId: '0b6f4f2e-6d0b-4b8e-9d0a-1a2b3c4d5e6f',
+  messageKey: 'abc123def456abc123def456abc123de',
   token: TOKEN,
   baseUrl: 'https://crm.example.com/reset-password',
   ttlMinutes: 30,
@@ -25,7 +25,7 @@ describe('password reset email', () => {
       from: 'CRM <no-reply@crm.local>',
       to: 'alice@acme.test',
       subject: 'Reset your CRM password',
-      messageId: '<pwreset-0b6f4f2e-6d0b-4b8e-9d0a-1a2b3c4d5e6f@crm.local>',
+      messageId: '<pwreset-abc123def456abc123def456abc123de@crm.local>',
     });
     expect(buildResetEmail(base).messageId).toBe(mail.messageId);
     expect(mail.text).toContain('valid for 30 minutes');

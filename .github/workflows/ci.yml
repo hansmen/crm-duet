@@ -36,7 +36,7 @@ jobs:
 
       # Queues (BullMQ, ADR 0011) and captured outgoing mail for the password reset tests (CRM-024).
       redis:
-        image: redis:7-alpine
+        image: redis:7.4-alpine
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"

@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type { Env } from '../config/env.schema.js';
@@ -36,7 +36,7 @@ export const POOL_OPTIONS = {
  * so the API starts without a database and /ready reports it; the pool closes on shutdown.
  */
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleDestroy {
+export class PrismaService extends PrismaClient implements OnApplicationShutdown {
   constructor(config: ConfigService<Env, true>) {
     super({
       adapter: new PrismaPg({
@@ -48,7 +48,11 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     });
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /**
+   * `onApplicationShutdown`, not `onModuleDestroy`: it runs after every module's destroy hook, so the queue worker
+   * (which finishes its active job through Prisma) is closed before the pool (CRM-024).
+   */
+  async onApplicationShutdown(): Promise<void> {
     await this.$disconnect();
   }
 }

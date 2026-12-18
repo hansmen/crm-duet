@@ -25,7 +25,10 @@ export class QueueService implements OnModuleDestroy {
 
   constructor(@Inject(QUEUE_OPTIONS) private readonly options: QueueOptions) {
     this.queue = new Queue(EMAIL_QUEUE, {
-      connection: { url: options.redisUrl },
+      // enableOfflineQueue: false -> while Redis is unreachable `add` rejects at once instead of waiting in memory, so a
+      // request that got a 503 can never turn into an email after Redis comes back. (A connection that is up but
+      // slow is still bounded by the timeout below.)
+      connection: { url: options.redisUrl, enableOfflineQueue: false },
       prefix: options.prefix,
       defaultJobOptions: buildJobOptions(options),
     });
@@ -39,21 +42,28 @@ export class QueueService implements OnModuleDestroy {
   }
 
   /**
-   * Adds a job and resolves once Redis has it. While Redis is unreachable `Queue.add` neither resolves nor rejects
-   * (spike, ADR 0011), so the call is bounded by QUEUE_ENQUEUE_TIMEOUT_MS. An `add` that completes after the
-   * timeout is harmless: the caller got a 503, the job is a new request id nobody will use (the newest wins).
+   * Adds a job and resolves once Redis has it, within QUEUE_ENQUEUE_TIMEOUT_MS in total. BullMQ's `add` waits for the
+   * connection and never gives up (spike, ADR 0011), and a call that was already waiting would complete when Redis
+   * comes back: the caller got a 503, yet an email would still be sent. So the connection is awaited first, under the
+   * deadline, and `add` is only called once it is ready; the producer connection also has no offline queue, so a
+   * command fails at once instead of waiting in memory if the connection drops in between. Only a connection that is
+   * up but slow can still finish an `add` after the deadline; that is harmless (a fresh request id, the newest wins).
    * The same `jobId` twice is a no-op.
    */
   async add(name: string, data: object, jobId: string): Promise<void> {
-    const pending = this.queue.add(name, data, { jobId });
     let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
+    const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new QueueUnavailableError()), this.options.enqueueTimeoutMs);
     });
+    const ready = this.queue.waitUntilReady();
+    ready.catch(() => undefined);
+    let pending: Promise<unknown> | undefined;
     try {
-      await Promise.race([pending, timeout]);
+      await Promise.race([ready, deadline]);
+      pending = this.queue.add(name, data, { jobId });
+      await Promise.race([pending, deadline]);
     } catch (err) {
-      pending.catch(() => undefined); // a late rejection must not become an unhandled rejection
+      pending?.catch(() => undefined); // a late rejection must not become an unhandled rejection
       if (err instanceof QueueUnavailableError) throw err;
       this.logger.warn(`Enqueue failed: ${errorLabel(err)}`);
       throw new QueueUnavailableError();

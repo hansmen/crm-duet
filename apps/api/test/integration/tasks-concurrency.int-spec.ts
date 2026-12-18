@@ -28,7 +28,7 @@ describe('tasks races against PostgreSQL (CRM-038, D6)', () => {
     tasks = new TasksService(prisma);
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);

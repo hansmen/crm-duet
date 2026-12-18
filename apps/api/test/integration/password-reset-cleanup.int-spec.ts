@@ -19,7 +19,7 @@ describe('password_reset_tokens against PostgreSQL (CRM-024)', () => {
     prisma = createTestPrisma();
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);

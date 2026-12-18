@@ -31,7 +31,13 @@ describe('PasswordResetService.request', () => {
     await service.request('exists@acme.test');
     await service.request('nobody@nowhere.test');
 
-    expect(Object.values(prisma).flatMap((v) => (typeof v === 'object' ? Object.values(v) : [v])).every((fn) => (fn as ReturnType<typeof vi.fn>).mock.calls.length === 0)).toBe(true);
+    const prismaCalls = [
+      prisma.passwordResetToken.findUnique,
+      prisma.user.findUnique,
+      prisma.$queryRaw,
+      prisma.$executeRaw,
+    ].map((fn) => fn.mock.calls.length);
+    expect(prismaCalls).toEqual([0, 0, 0, 0]);
     expect(queue.add).toHaveBeenCalledTimes(2);
     const [[name1, data1, id1], [, data2]] = queue.add.mock.calls as [[string, Record<string, unknown>, string], [string, Record<string, unknown>]];
     expect(name1).toBe(JOB_PASSWORD_RESET);

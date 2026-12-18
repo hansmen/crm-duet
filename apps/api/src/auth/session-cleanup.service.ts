@@ -68,7 +68,7 @@ export class SessionCleanupService implements OnApplicationBootstrap, OnModuleDe
       total += n;
       if (n < batchSize) break;
     }
-    // CRM-024: password reset tokens (a used or unused row is useless once its link expired).
+    // CRM-024: password reset tokens, deleted SESSION_RETENTION_DAYS after their link expired (used or not); the rows have no other use.
     for (let i = 0; i < CLEANUP_MAX_BATCHES; i++) {
       const n = await this.prisma.$executeRaw`
         DELETE FROM password_reset_tokens WHERE id IN (

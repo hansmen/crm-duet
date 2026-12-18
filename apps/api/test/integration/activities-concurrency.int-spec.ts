@@ -35,7 +35,7 @@ describe('activities races against PostgreSQL (CRM-039, ADR 0008, ADR 0010)', ()
     activities = new ActivitiesService(prisma);
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);

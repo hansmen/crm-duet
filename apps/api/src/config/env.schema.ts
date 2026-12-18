@@ -138,6 +138,8 @@ export const envSchema = z
     MAIL_FROM: z.string().min(1, 'must not be empty').max(200, 'must be at most 200 characters').prefault('CRM <no-reply@crm.local>'),
     // The reset link is `${PASSWORD_RESET_URL}#token=<token>` (D11); https only in production.
     PASSWORD_RESET_URL: resetUrl.prefault('http://localhost:5173/reset-password'),
+    // Optional dedicated secret for the reset token keys; without it they derive from JWT_REFRESH_SECRET (ADR 0011).
+    PASSWORD_RESET_SECRET: z.string().min(32, 'must be at least 32 characters').optional(),
     PASSWORD_RESET_TTL: duration(300, 7200).prefault('30m'),
   })
   .superRefine((env, ctx) => {

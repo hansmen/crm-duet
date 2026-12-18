@@ -15,6 +15,8 @@ export interface JobContext {
 export type JobHandler = (job: JobContext) => Promise<void>;
 
 const ERROR_LOG_INTERVAL_MS = 30_000;
+/** How long shutdown waits for the active job before the worker is closed with force. */
+const CLOSE_TIMEOUT_MS = 10_000;
 
 /**
  * Runs the `email` queue worker in this process (D8), unless QUEUE_WORKER_ENABLED is false. Processors register a
@@ -26,8 +28,9 @@ export class WorkerHost implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(WorkerHost.name);
   private readonly handlers = new Map<string, JobHandler>();
   private worker: Worker | undefined;
-  private connected = false;
   private lastErrorLogAt = 0;
+  private active = 0;
+  private onIdle: (() => void) | undefined;
 
   constructor(@Inject(QUEUE_OPTIONS) private readonly options: QueueOptions) {}
 
@@ -47,15 +50,17 @@ export class WorkerHost implements OnApplicationBootstrap, OnModuleDestroy {
       async (job) => {
         const handler = this.handlers.get(job.name);
         if (!handler) throw new Error(`No handler for job ${job.name}`);
-        await handler({ id: job.id, name: job.name, data: job.data as unknown, attemptsMade: job.attemptsMade });
+        this.active += 1;
+        try {
+          await handler({ id: job.id, name: job.name, data: job.data as unknown, attemptsMade: job.attemptsMade });
+        } finally {
+          this.active -= 1;
+          if (this.active === 0) this.onIdle?.();
+        }
       },
       { connection: { url: this.options.redisUrl }, prefix: this.options.prefix },
     );
-    worker.on('ready', () => {
-      this.connected = true;
-    });
     worker.on('error', (err) => {
-      this.connected = false;
       const now = Date.now();
       if (now - this.lastErrorLogAt < ERROR_LOG_INTERVAL_MS) return;
       this.lastErrorLogAt = now;
@@ -68,11 +73,28 @@ export class WorkerHost implements OnApplicationBootstrap, OnModuleDestroy {
     this.worker = worker;
   }
 
-  /** Waits for the active job; with Redis down a graceful close never finishes, so that case is forced (AC-J7). */
+  /**
+   * Waits for the job in progress (at most CLOSE_TIMEOUT_MS), then closes the worker with force. BullMQ's graceful
+   * `Worker.close()` cannot be used for this: with Redis down it never returns, and a forced close issued while it is
+   * pending never returns either. With nothing running (idle, or Redis down) shutdown is immediate (AC-J7). A job cut
+   * off by the timeout is recovered by BullMQ as stalled and retried; every job is idempotent.
+   */
   async onModuleDestroy(): Promise<void> {
     const worker = this.worker;
     this.worker = undefined;
     if (!worker) return;
-    await worker.close(!this.connected).catch(() => undefined);
+    if (this.active > 0) {
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([
+        new Promise<void>((resolve) => {
+          this.onIdle = resolve;
+        }),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, CLOSE_TIMEOUT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
+    }
+    await worker.close(true).catch(() => undefined);
   }
 }

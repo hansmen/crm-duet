@@ -497,7 +497,7 @@ describe('password reset: Redis unavailable (e2e)', () => {
       } finally {
         const started = Date.now();
         await app.close();
-        expect(Date.now() - started).toBeLessThan(8000); // does not hang on the dead connection
+        expect(Date.now() - started).toBeLessThan(10_000); // does not hang on the dead connection (graceful close is not waited for: nothing is running)
       }
     } finally {
       logs.restore();

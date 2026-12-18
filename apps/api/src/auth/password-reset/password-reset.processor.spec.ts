@@ -62,6 +62,12 @@ describe('PasswordResetProcessor', () => {
     expect(String(prisma.$executeRaw.mock.calls[0]![0])).toContain('ON CONFLICT (request_id) DO NOTHING');
   });
 
+  it('tells the time that is left, not the full TTL, when the job runs late', async () => {
+    const { processor, mail } = setup();
+    await processor.handle(job(payload({ requestedAt: '2026-12-18T11:45:00.000Z' }), 2), NOW); // 15 minutes ago
+    expect((mail.send.mock.calls[0]![0] as { text: string }).text).toContain('valid for 15 minutes');
+  });
+
   it('AC-S1 stores only the hash of the token that is mailed', async () => {
     const { processor, mail, prisma, codec } = setup();
     await processor.handle(job(payload()), NOW);

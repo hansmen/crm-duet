@@ -31,7 +31,7 @@ describe('pipelines and stages races against PostgreSQL (CRM-037, ADR 0008)', ()
     stages = new StagesService(prisma);
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);
@@ -322,7 +322,7 @@ describe('pipelineStagesLock takes no lock for a foreign or unknown id (CRM-040 
     pipelines = new PipelinesService(prisma);
   });
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
     await resetDatabase(prisma);

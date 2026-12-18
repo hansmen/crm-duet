@@ -75,10 +75,11 @@ export class PasswordResetProcessor implements OnModuleInit {
     // 5. Send. A rejection propagates: BullMQ retries with backoff (D10).
     const message = buildResetEmail({
       to: email,
-      requestId,
+      messageKey: this.codec.messageKeyFor(requestId),
       token,
       baseUrl: this.config.get('PASSWORD_RESET_URL', { infer: true }),
-      ttlMinutes: Math.round(ttlSeconds / 60),
+      // The time that is really left (the link counts from the request, a retried job has less than the full TTL).
+      ttlMinutes: Math.max(1, Math.floor((expiresAt.getTime() - now.getTime()) / 60_000)),
       from: this.config.get('MAIL_FROM', { infer: true }),
     });
     try {

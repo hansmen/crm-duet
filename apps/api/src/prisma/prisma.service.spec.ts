@@ -49,17 +49,17 @@ describe('PrismaService', () => {
       .then(() => undefined, (e: unknown) => e as Error);
     expect(err).toBeInstanceOf(Error);
     expect(err?.message).not.toContain('prisma.service.spec');
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   });
 
   it('AC4.11 disconnects once on module destroy', async () => {
     const prisma = new PrismaService(config);
     const disconnect = vi.spyOn(prisma, '$disconnect').mockResolvedValue(undefined);
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
     expect(disconnect).toHaveBeenCalledTimes(1);
   });
 
   it('closes a never-used pool without errors', async () => {
-    await expect(new PrismaService(config).onModuleDestroy()).resolves.toBeUndefined();
+    await expect(new PrismaService(config).onApplicationShutdown()).resolves.toBeUndefined();
   });
 });

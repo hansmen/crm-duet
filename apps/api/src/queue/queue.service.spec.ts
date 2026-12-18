@@ -2,10 +2,12 @@ import { QueueUnavailableError, QueueService, errorLabel } from './queue.service
 import type { QueueOptions } from './queue.options.js';
 
 const add = vi.fn();
+const waitUntilReady = vi.fn();
 const close = vi.fn().mockResolvedValue(undefined);
 vi.mock('bullmq', () => ({
   Queue: class {
     on = vi.fn();
+    waitUntilReady = waitUntilReady;
     add = add;
     close = close;
   },
@@ -23,6 +25,7 @@ const options: QueueOptions = {
 describe('QueueService.add', () => {
   beforeEach(() => {
     add.mockReset();
+    waitUntilReady.mockReset().mockResolvedValue(undefined);
   });
 
   it('passes the name, data and jobId through', async () => {
@@ -36,6 +39,12 @@ describe('QueueService.add', () => {
     const started = Date.now();
     await expect(new QueueService(options).add('job', {}, 'id')).rejects.toBeInstanceOf(QueueUnavailableError);
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('never calls add while the connection is not ready (no late job after a 503)', async () => {
+    waitUntilReady.mockReturnValue(new Promise(() => undefined));
+    await expect(new QueueService(options).add('job', {}, 'id')).rejects.toBeInstanceOf(QueueUnavailableError);
+    expect(add).not.toHaveBeenCalled();
   });
 
   it('turns a rejected add into QueueUnavailableError and ignores a late rejection', async () => {

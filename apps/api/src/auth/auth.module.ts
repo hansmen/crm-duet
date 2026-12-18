@@ -49,7 +49,9 @@ import { TokenService } from './token.service.js';
     {
       provide: ResetTokenCodec,
       inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => new ResetTokenCodec(config.get('JWT_REFRESH_SECRET', { infer: true })),
+      useFactory: (config: ConfigService<Env, true>) => new ResetTokenCodec(
+          config.get('PASSWORD_RESET_SECRET', { infer: true }) ?? config.get('JWT_REFRESH_SECRET', { infer: true }),
+        ),
     },
     // Explicit factory: the constructor takes optional Argon2 options, which Nest cannot inject.
     { provide: PasswordHasher, useFactory: () => new PasswordHasher() },

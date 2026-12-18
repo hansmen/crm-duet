@@ -250,6 +250,12 @@ describe('validateEnv: queue, mail and password reset (CRM-024)', () => {
     },
   );
 
+  it('PASSWORD_RESET_SECRET is optional and must be at least 32 characters', () => {
+    expect(validateEnv(valid).PASSWORD_RESET_SECRET).toBeUndefined();
+    expect(validateEnv({ ...valid, PASSWORD_RESET_SECRET: 'r'.repeat(32) }).PASSWORD_RESET_SECRET).toBe('r'.repeat(32));
+    expect(() => validateEnv({ ...valid, PASSWORD_RESET_SECRET: 'short' })).toThrow(/PASSWORD_RESET_SECRET/);
+  });
+
   it('requires https for PASSWORD_RESET_URL in production only', () => {
     const prod = { ...valid, NODE_ENV: 'production' };
     expect(() => validateEnv({ ...prod, PASSWORD_RESET_URL: 'http://crm.example.com/reset' })).toThrow(/PASSWORD_RESET_URL/);

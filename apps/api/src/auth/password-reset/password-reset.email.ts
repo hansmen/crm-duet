@@ -2,7 +2,8 @@ import type { MailMessage } from '../../mail/mail.transport.js';
 
 export interface ResetEmailInput {
   to: string;
-  requestId: string;
+  /** Opaque stable key of the request (`ResetTokenCodec.messageKeyFor`), not the request id. */
+  messageKey: string;
   token: string;
   /** `PASSWORD_RESET_URL` (no fragment). */
   baseUrl: string;
@@ -47,6 +48,6 @@ export function buildResetEmail(input: ResetEmailInput): MailMessage {
     subject: 'Reset your CRM password',
     text,
     html,
-    messageId: `<pwreset-${input.requestId}@${fromDomain(input.from)}>`,
+    messageId: `<pwreset-${input.messageKey}@${fromDomain(input.from)}>`,
   };
 }
