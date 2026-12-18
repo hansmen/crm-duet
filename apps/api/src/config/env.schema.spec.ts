@@ -4,6 +4,7 @@ const valid = {
   DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
   JWT_ACCESS_SECRET: 'a'.repeat(32),
   JWT_REFRESH_SECRET: 'b'.repeat(32),
+  REDIS_URL: 'redis://localhost:6379',
 };
 
 describe('validateEnv', () => {
@@ -23,7 +24,7 @@ describe('validateEnv', () => {
 
   it('rejects placeholder secrets in production', () => {
     expect(() =>
-      validateEnv({ ...valid, NODE_ENV: 'production', JWT_ACCESS_SECRET: 'replace_me_with_long_random_string_1' }),
+      validateEnv({ ...valid, NODE_ENV: 'production', PASSWORD_RESET_URL: 'https://crm.example.com/reset', JWT_ACCESS_SECRET: 'replace_me_with_long_random_string_1' }),
     ).toThrow(/placeholder/);
   });
 
@@ -75,7 +76,7 @@ describe('validateEnv', () => {
   it('AC7.3 does not require TEST_DATABASE_URL at runtime', () => {
     expect(Object.keys(envSchema.shape)).not.toContain('TEST_DATABASE_URL');
     for (const NODE_ENV of ['development', 'production']) {
-      expect(() => validateEnv({ ...valid, NODE_ENV })).not.toThrow();
+      expect(() => validateEnv({ ...valid, NODE_ENV, PASSWORD_RESET_URL: 'https://crm.example.com/reset' })).not.toThrow();
     }
   });
 
@@ -198,5 +199,86 @@ describe('write limits, quotas and session cleanup (CRM-027..035)', () => {
     ['SESSION_RETENTION_DAYS', '0'],
   ])('AC12 rejects %s=%s', (name, value) => {
     expect(() => validateEnv({ ...valid, [name]: value })).toThrow(new RegExp(name));
+  });
+});
+
+// CRM-024 AC-S4: queue / mail / password reset settings. Messages never echo the (possibly secret) value.
+describe('validateEnv: queue, mail and password reset (CRM-024)', () => {
+  it('applies the defaults', () => {
+    const env = validateEnv(valid);
+    expect(env).toMatchObject({
+      REDIS_URL: 'redis://localhost:6379',
+      QUEUE_PREFIX: 'crm',
+      QUEUE_WORKER_ENABLED: true,
+      QUEUE_ENQUEUE_TIMEOUT_MS: 2000,
+      EMAIL_JOB_ATTEMPTS: 5,
+      EMAIL_JOB_BACKOFF_MS: 5000,
+      SMTP_HOST: 'localhost',
+      SMTP_PORT: 1025,
+      SMTP_SECURE: false,
+      MAIL_FROM: 'CRM <no-reply@crm.local>',
+      PASSWORD_RESET_URL: 'http://localhost:5173/reset-password',
+      PASSWORD_RESET_TTL: 1800,
+    });
+    expect(env.SMTP_USER).toBeUndefined();
+  });
+
+  it.each([undefined, '', 'localhost:6379', 'http://localhost:6379', 'redis://'])('rejects REDIS_URL %j', (value) => {
+    expect(() => validateEnv({ ...valid, REDIS_URL: value })).toThrow(/REDIS_URL/);
+  });
+
+  it('accepts rediss:// and never echoes a bad REDIS_URL', () => {
+    expect(validateEnv({ ...valid, REDIS_URL: 'rediss://:secret@redis.example.com:6380' }).REDIS_URL).toContain('rediss://');
+    expect(() => validateEnv({ ...valid, REDIS_URL: 'http://:topsecret@host' })).toThrow(/REDIS_URL/);
+    try {
+      validateEnv({ ...valid, REDIS_URL: 'http://:topsecret@host' });
+    } catch (err) {
+      expect((err as Error).message).not.toContain('topsecret');
+    }
+  });
+
+  it('requires SMTP_USER and SMTP_PASS together', () => {
+    expect(() => validateEnv({ ...valid, SMTP_USER: 'u' })).toThrow(/SMTP_PASS/);
+    expect(() => validateEnv({ ...valid, SMTP_PASS: 'p' })).toThrow(/SMTP_USER/);
+    expect(validateEnv({ ...valid, SMTP_USER: 'u', SMTP_PASS: 'p' }).SMTP_USER).toBe('u');
+  });
+
+  it.each(['http://localhost/reset#x', 'http://localhost/reset#', 'ftp://localhost/reset', 'not a url'])(
+    'rejects PASSWORD_RESET_URL %j',
+    (value) => {
+      expect(() => validateEnv({ ...valid, PASSWORD_RESET_URL: value })).toThrow(/PASSWORD_RESET_URL/);
+    },
+  );
+
+  it('requires https for PASSWORD_RESET_URL in production only', () => {
+    const prod = { ...valid, NODE_ENV: 'production' };
+    expect(() => validateEnv({ ...prod, PASSWORD_RESET_URL: 'http://crm.example.com/reset' })).toThrow(/PASSWORD_RESET_URL/);
+    expect(validateEnv({ ...prod, PASSWORD_RESET_URL: 'https://crm.example.com/reset' }).PASSWORD_RESET_URL).toBe(
+      'https://crm.example.com/reset',
+    );
+  });
+
+  it.each([['5m', 300], ['30m', 1800], ['2h', 7200]])('accepts PASSWORD_RESET_TTL %s', (raw, seconds) => {
+    expect(validateEnv({ ...valid, PASSWORD_RESET_TTL: raw }).PASSWORD_RESET_TTL).toBe(seconds);
+  });
+
+  it.each(['4m', '121m', '3h', 'abc'])('rejects PASSWORD_RESET_TTL %j', (raw) => {
+    expect(() => validateEnv({ ...valid, PASSWORD_RESET_TTL: raw })).toThrow(/PASSWORD_RESET_TTL/);
+  });
+
+  it.each([
+    ['QUEUE_PREFIX', 'Bad_Prefix'],
+    ['QUEUE_PREFIX', 'a'.repeat(33)],
+    ['QUEUE_WORKER_ENABLED', 'yes'],
+    ['QUEUE_ENQUEUE_TIMEOUT_MS', '99'],
+    ['EMAIL_JOB_ATTEMPTS', '0'],
+    ['EMAIL_JOB_ATTEMPTS', '21'],
+    ['EMAIL_JOB_BACKOFF_MS', '9'],
+    ['SMTP_PORT', '0'],
+    ['SMTP_PORT', '65536'],
+    ['SMTP_SECURE', '1'],
+    ['MAIL_FROM', ''],
+  ])('rejects %s=%j', (key, value) => {
+    expect(() => validateEnv({ ...valid, [key]: value })).toThrow(new RegExp(key));
   });
 });

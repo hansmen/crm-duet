@@ -34,6 +34,21 @@ jobs:
           --health-cmd "pg_isready -U crm -d crm_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
 
+      # Queues (BullMQ, ADR 0011) and captured outgoing mail for the password reset tests (CRM-024).
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+      mailpit:
+        image: axllent/mailpit:v1.35
+        ports: ['1025:1025', '8025:8025']
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
     # Test-only values, no real secrets. The API reads them from process.env
     # (ConfigModule falls back to process.env when no .env file exists).
     env:
@@ -43,6 +58,10 @@ jobs:
       TEST_DATABASE_URL: postgresql://crm:crm_ci_password@localhost:5432/crm_test?schema=public
       JWT_ACCESS_SECRET: ci_access_secret_at_least_32_characters_long
       JWT_REFRESH_SECRET: ci_refresh_secret_at_least_32_characters_long
+      REDIS_URL: redis://localhost:6379
+      SMTP_HOST: localhost
+      SMTP_PORT: 1025
+      MAILPIT_API_URL: http://localhost:8025
 
     steps:
       - uses: actions/checkout@v7

@@ -308,3 +308,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-18 | [CRM-027,028,030,035] [@orchestrator] [MERGED] PR #17 → main 27c4fb9
 2026-12-18 | [CRM-024] [@orchestrator] [IN-PROGRESS] M8 slice 1: Redis/BullMQ + Mailpit infra, password reset via queue (docs/work/M8-decisions.md) → next: @architect
 2026-12-18 | [CRM-024] [@solution-architect] [DONE] design.md (brief+spec+design, 33 AC) + ADR 0011 (proposed): enqueue-for-every-email, HMAC-derived token, newest-token-wins, confirm as one CTE statement → next: @backend-developer
+2026-12-18 | [CRM-024] [@backend-developer] [IN-PROGRESS] size: M/L; implementing queue/mail infra, migration, password reset request/confirm per design.md
+2026-12-18 | [CRM-024] [@backend-developer] [DONE] queue/mail infra, migration, password-reset request/confirm + job, ADR 0011 accepted; build/typecheck/lint/test(1517)/e2e(1098)/drift green → next: @qa-engineer ∥ @code-reviewer ∥ @security-reviewer

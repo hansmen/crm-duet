@@ -9,6 +9,8 @@ import { TasksModule } from './tasks/tasks.module.js';
 import { PipelinesModule } from './pipelines/pipelines.module.js';
 import { validateEnv } from './config/env.schema.js';
 import { HealthModule } from './health/health.module.js';
+import { MailModule } from './mail/mail.module.js';
+import { QueueModule } from './queue/queue.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { WorkspacesModule } from './workspaces/workspaces.module.js';
 
@@ -21,6 +23,8 @@ import { WorkspacesModule } from './workspaces/workspaces.module.js';
       validate: validateEnv,
     }),
     PrismaModule,
+    QueueModule,
+    MailModule,
     HealthModule,
     AuthModule,
     WorkspacesModule,

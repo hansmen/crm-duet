@@ -42,6 +42,7 @@ model User {
   memberships  Membership[]
   sessions     Session[]
   activities   Activity[]
+  passwordResetTokens PasswordResetToken[]
 
   @@map("users")
 }
@@ -97,6 +98,23 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+// Password reset (CRM-024, design D2/D3). The token itself is never stored, only HMAC(K_hash, token).
+model PasswordResetToken {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId   String    @unique @map("request_id") @db.Uuid // = job payload; one row per request (idempotent retry)
+  tokenHash   String    @unique @map("token_hash") @db.VarChar(64)
+  requestedAt DateTime  @map("requested_at") @db.Timestamptz(3) // HTTP request time; "newest wins" ordering
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3) // requestedAt + PASSWORD_RESET_TTL
+  usedAt      DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, requestedAt(sort: Desc), id(sort: Desc)])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 model RefreshToken {

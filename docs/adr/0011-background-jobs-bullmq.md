@@ -1,6 +1,6 @@
 # ADR 0011: Background jobs with BullMQ on Redis — in-process worker, idempotent jobs, no secrets in payloads
 
-- Status: proposed (accepted together with the CRM-024 design)
+- Status: accepted (CRM-024 implemented and verified, 2026-12-18)
 - Date: 2026-12-18
 - Decided by the solution architect (CRM-024, the first queue: password reset email). Infrastructure choices (Redis and
   Mailpit without Docker in dev, CI `services:`) were made by the user: `docs/work/M8-decisions.md`.
@@ -44,6 +44,22 @@ whatever the connection options, so every enqueue needs its own timeout.
    job (roadmap §8/§9). The password reset request writes nothing to the database before enqueueing.
 9. **Local and CI infrastructure:** Redis 7 and Mailpit run as CI `services:`; locally from `docker-compose.yml` or,
    without Docker, from apt `redis-server` and the Mailpit release binary.
+
+## Implementation notes (CRM-024)
+
+- bullmq 6 in native ESM cannot build its own client from `connection: { url }`: it loads the optional peer `ioredis`
+  with `require`, which does not exist in ESM, so **`ioredis` is a direct dependency** (the only client library; it is
+  not used anywhere else).
+- The `Worker` forces `maxRetriesPerRequest: null` itself; the producer `Queue` keeps the default. `Queue.add` against a
+  dead Redis hangs (confirmed), hence the enqueue timeout. `Queue.close()` returns at once when Redis is down, but
+  `Worker.close()` does not, so shutdown closes the worker with `force` when it never became ready or lost the
+  connection (checked by an e2e test with an unreachable Redis).
+- There is no cheap connection status in bullmq 6 for a fail-fast before the timeout (`Queue.client` is not a plain
+  ioredis instance); the timeout alone bounds the request.
+- Queue settings are one injectable object (`QUEUE_OPTIONS`), which is how tests give every app its own key prefix,
+  a small backoff or an unreachable Redis (`createTestApp({ queue })`).
+- Shutdown order of the worker against Prisma is not guaranteed by Nest; a job interrupted by shutdown is retried
+  (stalled-job recovery), and every job is idempotent.
 
 ## Alternatives
 

@@ -8,6 +8,8 @@ describe('AUTH_RATE_LIMITS (ADR 0003 Amendment CRM-023)', () => {
       register: { default: { limit: 10, ttl: 3_600_000 } },
       refresh: { default: { limit: 30, ttl: 60_000 } },
       logout: { default: { limit: 30, ttl: 60_000 } },
+      passwordResetRequest: { default: { limit: 5, ttl: 900_000 }, email: { limit: 3, ttl: 3_600_000 } },
+      passwordResetConfirm: { default: { limit: 10, ttl: 900_000 } },
     });
   });
 });
