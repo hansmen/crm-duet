@@ -12,6 +12,7 @@ import { PasswordHasher } from './password-hasher.js';
 import { PasswordResetProcessor } from './password-reset/password-reset.processor.js';
 import { PasswordResetService } from './password-reset/password-reset.service.js';
 import { ResetTokenCodec } from './password-reset/password-reset.tokens.js';
+import { throttlerStorageFromConfig } from '../rate-limit/throttler-storage.factory.js';
 import { WriteRateLimitGuard } from './write-rate-limit.guard.js';
 import { SessionCleanupService } from './session-cleanup.service.js';
 import { SessionService } from './session.service.js';
@@ -19,14 +20,19 @@ import { TokenService } from './token.service.js';
 
 @Module({
   imports: [
-    // In-memory storage (per instance). Only methods marked with @AuthRateLimit() are limited (D6).
+    // Storage: in-memory per instance, or Redis shared by all instances (RATE_LIMIT_STORAGE, CRM-047); the same storage serves
+    // WriteRateLimitGuard. Only methods marked with @AuthRateLimit() are limited (D6).
     // The values here are defaults; every route overrides them from AUTH_RATE_LIMITS.
-    ThrottlerModule.forRoot({
-      errorMessage: 'Too many requests, try again later',
-      throttlers: [
-        { name: IP_THROTTLER, ...AUTH_RATE_LIMITS.login[IP_THROTTLER] },
-        { name: EMAIL_THROTTLER, ...AUTH_RATE_LIMITS.login[EMAIL_THROTTLER], getTracker: emailTracker, setHeaders: false },
-      ],
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        errorMessage: 'Too many requests, try again later',
+        throttlers: [
+          { name: IP_THROTTLER, ...AUTH_RATE_LIMITS.login[IP_THROTTLER] },
+          { name: EMAIL_THROTTLER, ...AUTH_RATE_LIMITS.login[EMAIL_THROTTLER], getTracker: emailTracker, setHeaders: false },
+        ],
+        storage: throttlerStorageFromConfig(config),
+      }),
     }),
     JwtModule.registerAsync({
       inject: [ConfigService],

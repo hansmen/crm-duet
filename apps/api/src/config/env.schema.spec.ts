@@ -349,3 +349,25 @@ describe('validateEnv: attachment storage (CRM-008, AC29)', () => {
     expect(validateEnv({ ...s3, S3_ENDPOINT: 'https://s3.example.com' }).S3_ENDPOINT).toBe('https://s3.example.com');
   });
 });
+
+describe('validateEnv: rate limit storage (CRM-047)', () => {
+  it('defaults to memory with a 250 ms Redis timeout', () => {
+    const env = validateEnv({ ...valid });
+    expect([env.RATE_LIMIT_STORAGE, env.RATE_LIMIT_REDIS_TIMEOUT_MS]).toEqual(['memory', 250]);
+  });
+
+  it('accepts redis and a custom timeout', () => {
+    const env = validateEnv({ ...valid, RATE_LIMIT_STORAGE: 'redis', RATE_LIMIT_REDIS_TIMEOUT_MS: '1000' });
+    expect([env.RATE_LIMIT_STORAGE, env.RATE_LIMIT_REDIS_TIMEOUT_MS]).toEqual(['redis', 1000]);
+  });
+
+  it.each([
+    ['RATE_LIMIT_STORAGE', 'file'],
+    ['RATE_LIMIT_STORAGE', ''],
+    ['RATE_LIMIT_REDIS_TIMEOUT_MS', '49'],
+    ['RATE_LIMIT_REDIS_TIMEOUT_MS', '5001'],
+    ['RATE_LIMIT_REDIS_TIMEOUT_MS', 'fast'],
+  ])('rejects %s=%j', (key, value) => {
+    expect(() => validateEnv({ ...valid, [key]: value })).toThrow(key);
+  });
+});
