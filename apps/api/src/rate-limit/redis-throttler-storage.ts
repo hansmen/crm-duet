@@ -132,7 +132,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
       )) as [number, number, number, number];
       return { totalHits, timeToExpire, isBlocked: blocked === 1, timeToBlockExpire };
     } catch (err) {
-      // A reply error (Lua error, WRONGTYPE from a key collision) is a BUG, not an outage: never turn it into a silent
+      // A non-outage reply error (Lua error, WRONGTYPE from a key collision) is a BUG: never turn it into a silent
       // fail-open. Rethrown as is (the request gets a 500) and logged at error level, without key or message.
       if (isReplyError(err) && !isOutageReply(err)) {
         if (Date.now() - this.lastErrorLog >= ERROR_LOG_INTERVAL_MS) {

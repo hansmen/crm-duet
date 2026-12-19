@@ -357,3 +357,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 22:46 | [CRM-047] [@backend-developer] [DONE] PR #24 fix round: register fail-closed, compat checker (nullable/anyOf/constraints), ReplyError not 'unavailable', timeout reset, citations; typecheck/lint/test 1749 green → next: @code-reviewer re-review fix diff
 2026-12-19 22:47 | [CRM-047] [@code-reviewer] [CHANGES-REQUESTED] re-review 0c6e50d..7c0d597: both previous majors closed, minors/nits done; NEW major: every ReplyError → 500 (READONLY/OOM/LOADING after failover = 500 on all writes instead of fail-open, unthrottled error log); 3 nit → next: @backend-developer
 2026-12-19 | [CRM-047] [@orchestrator] [DONE] fix round 2 (outage reply errors → unavailable) → next: @code-reviewer re-review
+2026-12-19 22:48 | [CRM-047] [@code-reviewer] [APPROVED] re-review 7c0d597..6d7cf8c: ReplyError major closed (outage replies → Unavailable, READONLY reconnect, bug log throttled, int test); 1 nit (stale catch comment) → next: @orchestrator
+2026-12-19 | [CRM-047] [@orchestrator] [APPROVED] re-review round 2 APPROVED; comment nit fixed → next: CI, merge PR #24
