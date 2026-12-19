@@ -63,4 +63,57 @@ describe('findBreakingChanges (CRM-047: /v1 is additive only)', () => {
     const base = doc(op({ requestBody: undefined }));
     expect(findBreakingChanges(base, doc()).join('\n')).toContain('new required request body');
   });
+
+  describe('nullable, composition and request constraints', () => {
+    const body = (schema: unknown) => ({ requestBody: { content: { 'application/json': { schema } } }, responses: { '200': { content: { 'application/json': { schema } } } } });
+    const resp = (schema: unknown) => ({ responses: { '200': { content: { 'application/json': { schema } } } } });
+    const req = (schema: unknown) => ({ requestBody: { content: { 'application/json': { schema } } }, responses: {} });
+    const prop = (extra: Record<string, unknown>) => ({ type: 'object', properties: { a: { type: 'string', ...extra } } });
+
+    it('a response field that becomes nullable is breaking; one that stops being nullable is not', () => {
+      expect(findBreakingChanges(doc(resp(prop({}))), doc(resp(prop({ nullable: true })))).join()).toContain('may now be null');
+      expect(findBreakingChanges(doc(resp(prop({ nullable: true }))), doc(resp(prop({}))))).toEqual([]);
+    });
+
+    it('a request field that stops accepting null is breaking; one that starts accepting it is not', () => {
+      expect(findBreakingChanges(doc(req(prop({ nullable: true }))), doc(req(prop({})))).join()).toContain('no longer accepts null');
+      expect(findBreakingChanges(doc(req(prop({}))), doc(req(prop({ nullable: true }))))).toEqual([]);
+    });
+
+    it('walks anyOf/oneOf/allOf by index: a change inside a branch is found', () => {
+      const withBranch = (type: string) => ({ anyOf: [{ type: 'object', properties: { x: { type: 'string' } } }, { type: 'object', properties: { y: { type } } }] });
+      expect(findBreakingChanges(doc(resp(withBranch('string'))), doc(resp(withBranch('integer')))).join()).toContain('anyOf[1].y: type changed');
+      expect(findBreakingChanges(doc(resp(withBranch('string'))), doc(resp(withBranch('string'))))).toEqual([]);
+    });
+
+    it('a request may gain a branch but not lose one; a response may not gain one', () => {
+      const one = { oneOf: [{ type: 'string' }, { type: 'integer' }] };
+      const more = { oneOf: [{ type: 'string' }, { type: 'integer' }, { type: 'boolean' }] };
+      expect(findBreakingChanges(doc(req(one)), doc(req(more)))).toEqual([]);
+      expect(findBreakingChanges(doc(req(more)), doc(req(one))).join()).toContain('oneOf branch removed');
+      expect(findBreakingChanges(doc(resp(one)), doc(resp(more))).join()).toContain('oneOf branch added to a response');
+    });
+
+    it.each([
+      ['maxLength', { maxLength: 100 }, { maxLength: 50 }, 'maxLength tightened 100 -> 50'],
+      ['a new maxLength', {}, { maxLength: 50 }, 'maxLength tightened none -> 50'],
+      ['minLength', { minLength: 1 }, { minLength: 3 }, 'minLength tightened 1 -> 3'],
+      ['maximum', { maximum: 10 }, { maximum: 5 }, 'maximum tightened'],
+      ['minimum', { minimum: 0 }, { minimum: 1 }, 'minimum tightened'],
+      ['a new pattern', {}, { pattern: '^a' }, 'pattern added or changed'],
+      ['a new format', {}, { format: 'email' }, 'format added or changed'],
+    ])('a tighter request %s is breaking', (_n, before, after, expected) => {
+      expect(findBreakingChanges(doc(req(prop(before))), doc(req(prop(after)))).join()).toContain(expected);
+    });
+
+    it('looser request constraints and any response constraint change are not breaking', () => {
+      expect(findBreakingChanges(doc(req(prop({ maxLength: 50, minLength: 3 }))), doc(req(prop({ maxLength: 100, minLength: 1 }))))).toEqual([]);
+      expect(findBreakingChanges(doc(resp(prop({ maxLength: 100 }))), doc(resp(prop({ maxLength: 50 }))))).toEqual([]);
+    });
+
+    it('additionalProperties: true -> false is breaking in a request', () => {
+      expect(findBreakingChanges(doc(req({ type: 'object' })), doc(req({ type: 'object', additionalProperties: false }))).join()).toContain('additionalProperties became false');
+      expect(findBreakingChanges(doc(body(prop({}))), doc(body(prop({}))))).toEqual([]);
+    });
+  });
 });

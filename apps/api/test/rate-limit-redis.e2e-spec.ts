@@ -2,6 +2,7 @@ import { ThrottlerStorage } from '@nestjs/throttler';
 import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { PasswordHasher } from '../src/auth/password-hasher.js';
 import { AUTH_RATE_LIMITS } from '../src/auth/auth-rate-limit.js';
 import { RedisThrottlerStorage } from '../src/rate-limit/redis-throttler-storage.js';
 import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '../src/rate-limit/storage-failure.js';
@@ -59,9 +60,18 @@ describe('Rate limits on Redis storage (CRM-047)', () => {
 
   describe('Redis unavailable', () => {
     let app: TestApp;
+    let user: Awaited<ReturnType<typeof register>>;
+    const userEmail = `real-${randomBytes(4).toString('hex')}@acme.test`;
     beforeAll(async () => {
       app = await instance(`crm-test-${randomBytes(4).toString('hex')}`, 'redis://127.0.0.1:1');
       await resetDatabase(app.prisma);
+      // the user is created by a healthy app (register is fail-closed on the broken one) in the same database
+      const healthy = await createTestApp();
+      try {
+        user = await register(healthy.server, userEmail);
+      } finally {
+        await healthy.app.close();
+      }
     });
     afterAll(() => app.app.close());
 
@@ -71,7 +81,6 @@ describe('Rate limits on Redis storage (CRM-047)', () => {
     };
 
     it('write limit fails OPEN: the write succeeds and the outage is logged once', async () => {
-      const user = await register(app.server, `open-${randomBytes(4).toString('hex')}@acme.test`); // register fails open too
       const logs = captureLogs(vi);
       try {
         for (let i = 1; i <= 4; i++) await request(app.server).post('/v1/workspaces').set('Cookie', cookieHeader(user)).send({ name: `W${i}` }).expect(201);
@@ -83,8 +92,8 @@ describe('Rate limits on Redis storage (CRM-047)', () => {
       }
     });
 
-    it('login fails CLOSED: 503 in the standard error format, no password check, no cookies', async () => {
-      const res = await request(app.server).post('/v1/auth/login').send({ email: 'a@acme.test', password: PW });
+    it('login fails CLOSED: an existing user with the right password gets 503 (not 200/401) in the standard error format, no cookies', async () => {
+      const res = await request(app.server).post('/v1/auth/login').send({ email: userEmail, password: PW });
       expect503(res, '/v1/auth/login');
       expect(res.headers['set-cookie']).toBeUndefined();
     });
@@ -97,8 +106,17 @@ describe('Rate limits on Redis storage (CRM-047)', () => {
       );
     });
 
-    it('register, refresh and logout fail OPEN (their own answers, not 503)', async () => {
-      await request(app.server).post('/v1/auth/register').send({ email: `reg-${randomBytes(4).toString('hex')}@acme.test`, password: PW }).expect(201);
+    it('register fails CLOSED: 503 for a new and for a taken email alike (no enumeration, no argon2), nothing is created', async () => {
+      const hash = vi.spyOn(app.app.get(PasswordHasher), 'hash');
+      const fresh = `reg-${randomBytes(4).toString('hex')}@acme.test`;
+      expect503(await request(app.server).post('/v1/auth/register').send({ email: fresh, password: PW }), '/v1/auth/register');
+      expect503(await request(app.server).post('/v1/auth/register').send({ email: userEmail, password: PW }), '/v1/auth/register');
+      expect(hash).not.toHaveBeenCalled();
+      expect(await app.prisma.user.count({ where: { email: fresh } })).toBe(0);
+      hash.mockRestore();
+    });
+
+    it('refresh and logout fail OPEN (their own answers, not 503)', async () => {
       await request(app.server).post('/v1/auth/refresh').expect(401);
       await request(app.server).post('/v1/auth/logout').expect((r) => expect(r.status).not.toBe(503));
     });

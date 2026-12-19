@@ -70,11 +70,11 @@ describe('RedisThrottlerStorage (CRM-047)', () => {
     expect((await s.increment('slide', 400, 1, 0, 'default')).isBlocked).toBe(false);
   });
 
-  it('keys live under <prefix>:throttle: and expire by themselves (no key without a TTL)', async () => {
+  it('keys live under <prefix>:ratelimit: and expire by themselves (no key without a TTL)', async () => {
     const s = await connected(make());
     await s.increment('ttl', 5000, 5, 0, 'default');
     const redis = new Redis(URL);
-    const keys = await redis.keys(`${prefix}:throttle:{default:ttl}`);
+    const keys = await redis.keys(`${prefix}:ratelimit:{default:ttl}`);
     expect(keys).toHaveLength(1);
     const pttl = await redis.pttl(keys[0]!);
     redis.disconnect();
@@ -99,6 +99,17 @@ describe('RedisThrottlerStorage (CRM-047)', () => {
     for (let i = 0; i < 2; i++) await s.increment('block2', 60_000, 1, 3000, 'default');
     const res = await s.increment('block2', 60_000, 1, 3000, 'default');
     expect([res.isBlocked, res.timeToBlockExpire]).toEqual([true, 3]);
+  });
+
+  it('a Redis reply error (WRONGTYPE: a foreign key under our name) is NOT "unavailable": it is rethrown, so no silent fail-open', async () => {
+    const s = await connected(make());
+    const redis = new Redis(URL);
+    await redis.set(`${prefix}:ratelimit:{default:wrongtype}`, 'x');
+    redis.disconnect();
+    const err = await s.increment('wrongtype', 1000, 1, 0, 'default').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(ThrottlerStorageUnavailableError);
+    expect((err as Error).name).toBe('ReplyError');
   });
 
   it('an unreachable Redis is a ThrottlerStorageUnavailableError, fast, and its message carries no key', async () => {

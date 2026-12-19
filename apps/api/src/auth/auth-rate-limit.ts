@@ -35,7 +35,7 @@ export type AuthRateLimitedRoute = keyof typeof AUTH_RATE_LIMITS;
  * CRM-047: routes that answer 503 when the throttler storage (Redis) is down, because their limit is what protects
  * credentials and inboxes. Every other limited route fails open (request allowed, outage logged).
  */
-export const FAIL_CLOSED_ROUTES: readonly AuthRateLimitedRoute[] = ['login', 'passwordResetRequest', 'passwordResetConfirm'];
+export const FAIL_CLOSED_ROUTES: readonly AuthRateLimitedRoute[] = ['login', 'register', 'passwordResetRequest', 'passwordResetConfirm'];
 const FAIL_CLOSED_KEY = 'auth-rate-limit:fail-closed';
 
 /** Longest address the schema accepts after normalization (see `Email` in auth.schemas.ts). */

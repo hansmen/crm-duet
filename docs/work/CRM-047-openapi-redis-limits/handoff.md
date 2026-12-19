@@ -24,3 +24,13 @@ New tests: `src/openapi/*.spec.ts` 20, `throttler-storage.factory.spec.ts` 2, en
 - `/ready` does not check Redis (unchanged; documented).
 - Idempotency rows of external-api.md wait for CRM-046 (ADR 0014 is not in this branch).
 - `RATE_LIMIT_STORAGE` defaults to `memory`; production deployments with more than one instance must set `redis` (in `.env.example`).
+
+## Fix round (PR #24 review: CHANGES-REQUESTED)
+- major [security]: `register` is now fail-CLOSED (503, no argon2, nothing created); e2e, external-api.md §7, .env.example, env comment, design.md updated.
+- major: compat checker now compares `nullable` both ways, walks `anyOf/oneOf/allOf` by index, detects tighter request constraints (bounds, pattern, format, additionalProperties:false); external-api.md §1 lists what is NOT checked; +13 tests.
+- minor: §4 citations fixed (AC2 replay, AC3 422, quota/rate-limit row, AC8 header rows); every quoted title verified to exist.
+- minor: login-503 test uses a real user with the right password (created by a healthy app).
+- minor [security]: Redis `ReplyError` is rethrown (500) and logged at error level, not treated as unavailable (+int test).
+- minor: after a command timeout the client calls `disconnect(true)` (drops stale EVALs, auto-reconnect; at most once per timeout period).
+- nits: prefix `<QUEUE_PREFIX>:ratelimit:`, `defineCommand` (EVALSHA), `process.env` restored after generation, "unknown enum values" in §1.
+Checks: typecheck ✔, lint ✔, test 1749 ✔ (75 files), e2e/int: rate-limit-redis, redis-throttler-storage, auth-rate-limit, write-limits, password-reset ✔; openapi.json regenerated, unchanged.

@@ -36,6 +36,7 @@ export function serializeOpenApi(document: OpenAPIObject): string {
 }
 
 export async function generateOpenApiDocument(): Promise<OpenAPIObject> {
+  const previous = Object.fromEntries(Object.keys(PLACEHOLDER_ENV).map((key) => [key, process.env[key]]));
   Object.assign(process.env, PLACEHOLDER_ENV);
   // Imported after the placeholders are set: ConfigModule validates process.env when AppModule is imported.
   const { AppModule } = await import('../app.module.js');
@@ -46,5 +47,9 @@ export async function generateOpenApiDocument(): Promise<OpenAPIObject> {
     return createOpenApiDocument(app);
   } finally {
     await app.close();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 }

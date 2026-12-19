@@ -12,6 +12,12 @@ export class ThrottlerStorageUnavailableError extends Error {
   }
 }
 
+interface ScriptRedis {
+  rlIncrement(...args: string[]): Promise<unknown>;
+}
+
+const isReplyError = (err: unknown): boolean => err instanceof Error && err.name === 'ReplyError';
+
 type ThrottlerStorageRecord = Awaited<ReturnType<ThrottlerStorage['increment']>>;
 
 export interface RedisThrottlerStorageOptions {
@@ -74,9 +80,12 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
   private readonly logger = new Logger(RedisThrottlerStorage.name);
   private readonly redis: Redis;
   private readonly prefix: string;
+  private readonly timeoutMs: number;
+  private lastReset = 0;
 
   constructor(options: RedisThrottlerStorageOptions, redis?: Redis) {
-    this.prefix = `${options.prefix}:throttle:`;
+    this.timeoutMs = options.timeoutMs;
+    this.prefix = `${options.prefix}:ratelimit:`;
     this.redis =
       redis ??
       new Redis(options.url, {
@@ -89,6 +98,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
         retryStrategy: (attempt) => Math.min(attempt * 200, 2000),
       });
     let lastLogged = 0;
+    this.redis.defineCommand('rlIncrement', { numberOfKeys: 2, lua: INCREMENT_SCRIPT });
     this.redis.on('error', (err: Error) => {
       // Do not flood the log while Redis is down: one line per 30 s. The message may hold the URL, so only the code/name.
       if (Date.now() - lastLogged < 30_000) return;
@@ -103,9 +113,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
     try {
       // `{...}` hash tag: both keys of one counter land in the same slot if Redis is ever clustered
       const base = `${this.prefix}{${throttlerName}:${key}}`;
-      const [totalHits, timeToExpire, blocked, timeToBlockExpire] = (await this.redis.eval(
-        INCREMENT_SCRIPT,
-        2,
+      const [totalHits, timeToExpire, blocked, timeToBlockExpire] = (await (this.redis as unknown as ScriptRedis).rlIncrement(
         base,
         `${base}:block`,
         String(ttl),
@@ -115,6 +123,18 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
       )) as [number, number, number, number];
       return { totalHits, timeToExpire, isBlocked: blocked === 1, timeToBlockExpire };
     } catch (err) {
+      // A reply error (Lua error, WRONGTYPE from a key collision) is a BUG, not an outage: never turn it into a silent
+      // fail-open. Rethrown as is (the request gets a 500) and logged at error level, without key or message.
+      if (isReplyError(err)) {
+        this.logger.error(`Redis rejected the rate limit script: ${(err as Error).message.split(' ')[0]}`);
+        throw err;
+      }
+      // A timed-out command may still sit in the socket and run when Redis recovers, counting a request that was already
+      // answered. Dropping the connection discards it; ioredis reconnects by itself (`disconnect(true)`).
+      if ((err as Error).message?.includes('timed out') && Date.now() - this.lastReset > this.timeoutMs) {
+        this.lastReset = Date.now();
+        this.redis.disconnect(true);
+      }
       throw new ThrottlerStorageUnavailableError(err);
     }
   }

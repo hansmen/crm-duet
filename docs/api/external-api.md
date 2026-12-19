@@ -12,7 +12,8 @@ behaviour of a ticket that is not merged yet; its tests are added by that ticket
 | `docs/api/openapi.json` is committed and must equal what the code generates; a PR that changes the API regenerates it (`pnpm openapi:export`) | `src/openapi/openapi-document.spec.ts` — "docs/api/openapi.json is up to date…"; CI step "OpenAPI file is up to date" |
 | Within `/v1` only **additive** changes: new paths, operations, optional parameters, optional request properties, response properties, enum values, response statuses | `src/openapi/openapi-compat.spec.ts` — "additive changes are allowed…" |
 | Not allowed in `/v1` (needs `/v2`): removing a path/operation/parameter/response status/property, a new required parameter/body/request property, narrowing a request enum, changing a type, a response property that is no longer always present | `src/openapi/openapi-compat.spec.ts` — "rejects %s" (13 cases), "a new required request body…"; CI step "OpenAPI /v1 changes are additive" (pull requests, against the base branch file) |
-| Clients must ignore unknown response properties and unknown query keys are ignored by the server | `test/companies.e2e-spec.ts` — "AC4.21 AC4.22 unknown query keys are ignored…" |
+| **What the checker does not see:** response constraints (`maxLength`, `pattern`…), content types other than `application/json` (e.g. attachment download headers), `description`/`example` text, `securitySchemes`, and semantic changes behind an unchanged schema. It does check: `nullable` both ways, `anyOf`/`oneOf`/`allOf` by branch index, and tighter request constraints (`min/max` bounds, `pattern`, `format`, `additionalProperties: false`) | `src/openapi/openapi-compat.spec.ts` — "nullable, composition and request constraints" |
+| Clients must ignore unknown response properties **and unknown enum values**; unknown query keys are ignored by the server | `test/companies.e2e-spec.ts` — "AC4.21 AC4.22 unknown query keys are ignored…" |
 
 ## 2. Authentication and roles
 
@@ -46,10 +47,12 @@ same batch transaction as the business write. `PATCH`/`DELETE` are idempotent by
 
 | Behaviour | Test |
 |---|---|
-| A repeat with the same body returns the stored status and body with `Idempotent-Replayed: true`; JSON key order and whitespace do not matter | `test/idempotency.e2e-spec.ts` — "AC2 key order and whitespace of the JSON do not matter" |
+| A repeat with the same body returns the stored status and body with `Idempotent-Replayed: true`; JSON key order and whitespace do not matter | `test/idempotency.e2e-spec.ts` — "AC2 %s: the second answer is the first (201, same body, Idempotent-Replayed) and nothing is created twice", "AC2 key order and whitespace of the JSON do not matter" |
 | Parallel requests with one key: exactly one runs, the others get 409 or the replay; one resource | same — "AC4 parallel requests with one key and body: exactly one 201 that ran, the rest 409 or replays; one resource" |
-| The same key with a different body → 422; a pending key with a live lease → 409 | same — "the same body takes it over and runs once; another body is a 422", "a pending key with a live lease is a 409" |
-| A 4xx (validation, unknown target, quota) releases the key | same — "400 validation: the same key then succeeds", "404 unknown stage (a gated create that inserts nothing): not completed, released, the same key then succeeds" |
+| The same key with a different body → 422; a pending key with a live lease → 409 | same — "AC3 %s: 422, nothing created, the stored answer is not shown", "a pending key with a live lease is a 409" |
+| A 4xx (validation, unknown target, quota) releases the key | same — "400 validation: the same key then succeeds", "404 unknown stage (a gated create that inserts nothing): not completed, released, the same key then succeeds", "AC2 / AC13 a replay is not subject to the quota, but it counts for the write rate limit; a quota refusal releases the key (AC5)" |
+| A replay is not subject to the workspace quota but **counts for the write rate limit** | same — "AC2 / AC13 a replay is not subject to the quota, but it counts for the write rate limit; a quota refusal releases the key (AC5)" |
+| The key is printable ASCII, 1–255 characters, one header; anything else → 400; attachment upload ignores it | same — "%s: 400 in the standard format, nothing created", "a repeated header is invalid; an empty one too; 255 characters are fine", "a route that does not support the key (attachment upload) ignores it" |
 | Keys of another user, route or workspace are independent; access is checked before any replay | same — "another user, another route and another workspace use the same key independently", "a non-member and a user who lost access get the guard answers, never a stored body" |
 | A key expires after `IDEMPOTENCY_TTL_HOURS` (24) and then runs as new | same — "AC7 an expired key runs as new" |
 | Crash after the write but before the stored answer: the replay answers with the current view, or 409 if the resource is gone | same — "answers 201 with the current view of the resource; 409 when it is gone" |
@@ -72,7 +75,7 @@ Known limitation: a stale pending key whose request body differs answers 422 unt
 | Email counters are never exposed in headers | — | same — "AC-T5 login exposes only the IP counter headers, never the email counter" |
 
 **Counter storage** (`RATE_LIMIT_STORAGE`): `memory` (default; per instance, counters reset on restart) or `redis` (shared by all instances; keys
-`<QUEUE_PREFIX>:throttle:*`, timeout `RATE_LIMIT_REDIS_TIMEOUT_MS`). Behaviour of the Redis storage: `test/integration/redis-throttler-storage.int-spec.ts`
+`<QUEUE_PREFIX>:ratelimit:*`, timeout `RATE_LIMIT_REDIS_TIMEOUT_MS`). Behaviour of the Redis storage: `test/integration/redis-throttler-storage.int-spec.ts`
 (counting, atomicity, sliding window, blocking, expiry) and `test/rate-limit-redis.e2e-spec.ts` — "shared counters" (login and write limits are shared by two instances).
 Known gap: the per-email login limit lets an attacker lock a victim out of login for 15 minutes (CRM-031, open).
 
@@ -94,7 +97,8 @@ Known gap: the per-email login limit lets an attacker lock a victim out of login
 | Redis down — **login** | 503 `Rate limiting is temporarily unavailable, try again later`, no cookies, no password check (**fail-closed**: the limit is what stops password guessing). Existing sessions keep working | `test/rate-limit-redis.e2e-spec.ts` — "login fails CLOSED…" |
 | Redis down — **password reset** request/confirm | 503 (rate limit fail-closed; request additionally needs the queue). Validation errors (400) still win; no token row, no mail | `test/rate-limit-redis.e2e-spec.ts` — "password reset request and confirm fail CLOSED with 503"; `test/password-reset-qa.e2e-spec.ts` — "AC-Q6 503 leaves no token row and no mail…"; `src/auth/password-reset/password-reset.service.spec.ts` — "AC-Q6 answers 503 when the queue is unavailable" |
 | Redis down — **workspace writes** | Work, **not limited** (fail-open); one log line per 30 s | `test/rate-limit-redis.e2e-spec.ts` — "write limit fails OPEN…" |
-| Redis down — **register, refresh, logout** | Work (fail-open) | same — "register, refresh and logout fail OPEN…" |
+| Redis down — **register** | 503 for a new and a taken email alike (**fail-closed**: without a limit it is an account-enumeration oracle, an unlimited argon2 CPU cost and unlimited account creation); nothing is created | same — "register fails CLOSED…" |
+| Redis down — **refresh, logout** | Work (fail-open) | same — "refresh and logout fail OPEN…" |
 | Redis hung (accepts, never answers) or unreachable | Answer within `RATE_LIMIT_REDIS_TIMEOUT_MS` (default 250 ms), never a hang | `test/integration/redis-throttler-storage.int-spec.ts` — "an unreachable Redis…", "a Redis that accepts the connection but never answers…"; `test/rate-limit-redis.e2e-spec.ts` — "a request does not hang…" |
 | Password reset email is delayed or fails | The API answers 202 (it only enqueues); the worker retries with backoff, failed jobs are dropped after a day | `test/password-reset.e2e-spec.ts` — "AC-J2 a transport that fails once is retried: exactly one mail, 2 attempts, one token row (exit check M8)" |
 | Database down | `/ready` 503 (sanitized body, no host or credentials); `/health` stays 200 (it never queries the DB); data routes fail with a generic 500; the API starts without a DB. `/ready` does **not** check Redis or storage | `test/ready.e2e-spec.ts` — "AC4.2 / AC4.3 returns a sanitized 503", "AC4.6 the app starts without a database…", "AC4.7 /health never queries the database", "AC4.4 answers 503 within 3 seconds" |

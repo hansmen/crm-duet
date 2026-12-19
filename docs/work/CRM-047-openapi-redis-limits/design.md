@@ -13,13 +13,13 @@ Basis: «План M9» in `docs/work/CRM-045-full-text-search/design.md` §9. Si
    change needs `/v2`; there is no escape hatch.
 3. **Redis `ThrottlerStorage`**: one Lua script (atomic across instances, Redis `TIME` as the clock), sliding-window log in a sorted set, plus a
    block key when `blockDuration > 0` — same semantics as the in-memory storage (the auth throttlers get `blockDuration = ttl` by default).
-   Keys `<QUEUE_PREFIX>:throttle:{<throttler>:<key>}`. `RATE_LIMIT_STORAGE=memory|redis` (default `memory`: tests and single instance),
+   Keys `<QUEUE_PREFIX>:ratelimit:{<throttler>:<key>}`. `RATE_LIMIT_STORAGE=memory|redis` (default `memory`: tests and single instance),
    `RATE_LIMIT_REDIS_TIMEOUT_MS` (default 250). Client: no offline queue, command + connect timeout, background reconnect → an outage costs ≤ the
    timeout per request, never a hang.
 4. **Redis down — per-route policy** (the storage only throws `ThrottlerStorageUnavailableError`):
-   - **fail-closed (503)**: `login`, `password-reset/request`, `password-reset/confirm`. The limit *is* the protection against credential guessing and
+   - **fail-closed (503)**: `login`, `register`, `password-reset/request`, `password-reset/confirm`. The limit *is* the protection against credential guessing and
      inbox flooding; "no counter" must not mean "no protection". Password reset already answers 503 when Redis (the queue) is down, so closed adds nothing new there.
-   - **fail-open + log (≤ 1 line / 30 s / scope)**: workspace writes (`WriteRateLimitGuard`), `register`, `refresh`, `logout`. These limits are abuse
+   - **fail-open + log (≤ 1 line / 30 s / scope)**: workspace writes (`WriteRateLimitGuard`), `refresh`, `logout`. These limits are abuse
      control; refusing every write or every token refresh because a cache is down would turn a Redis outage into a full outage.
    Cost of the choice: during an outage login is unavailable (users with a live session are unaffected: access/refresh work) and writes are unlimited.
    Upload slots (CRM-008) stay in-process (they count open connections of *this* instance, not requests over time).
@@ -44,6 +44,6 @@ Basis: «План M9» in `docs/work/CRM-045-full-text-search/design.md` §9. Si
 | 13 | Unreachable / hung Redis → `ThrottlerStorageUnavailableError` within timeout, no key in message | same, last two tests |
 | 14 | Writes fail open, logged once | `rate-limit-redis.e2e-spec.ts` "write limit fails OPEN" |
 | 15 | login / password reset fail closed (503, standard error format, no cookies) | same, "login fails CLOSED", "password reset … fail CLOSED" |
-| 16 | register / refresh / logout fail open | same, "register, refresh and logout fail OPEN" |
+| 16 | register fails closed (no enumeration oracle / argon2 CPU); refresh / logout fail open | same, "register fails CLOSED", "refresh and logout fail OPEN" |
 | 17 | No request hangs on a dead Redis | same, "does not hang" |
 | 18 | `docs/api/external-api.md`, every row cites a test | review |
