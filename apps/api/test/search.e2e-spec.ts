@@ -92,7 +92,7 @@ describe('search (CRM-045)', () => {
       }
     });
 
-    it('AC1.4 types: a list of known types in any order; unknown, empty element and repeats are rejected', async () => {
+    it('AC1.4 types: a list of known types in any order; unknown and empty elements are rejected, repeats are accepted', async () => {
       const q = '?q=acme';
       expect(idsOf((await find(`${q}&types=deal,company`).expect(200)).body as Page).sort()).toEqual([ids['acme'], ids['dealAcme']].sort());
       await find(`${q}&types=deal,deal`).expect(200);

@@ -340,3 +340,6 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 16:51 | [CRM-042] [@backend-developer] [DONE] PR #21 fix round: orphan sweep off by default + circuit breaker, DB clock for the retention cutoff, shutdown waits for job, quota limitation documented, README env → next: @code-reviewer re-review fix diff
 2026-12-19 16:52 | [CRM-042] [@code-reviewer] [APPROVED] PR #21 fix round 713568d..0c38dd3: major (sweep flag off + breaker) closed, m1 DB clock, m3 shutdown fixed, m2 recorded; 2 new nits (10% breaker on small buckets, cursor after breaker) → next: @orchestrator
 2026-12-19 | [CRM-042] [@orchestrator] [APPROVED] re-review APPROVED; 2 nits deferred → next: CI, merge PR #21
+2026-12-19 17:30 | [CRM-045] [@code-reviewer] [APPROVED] PR #22 code+[security]: no blocker/major; 4 minor (seed --reset by workspace name, notes email/URL tokenization, misleading test name, no deal-move search test), 4 nit → next: @orchestrator
+2026-12-19 17:11 | [CRM-045] [@qa-engineer] [DONE] +69 e2e in search-qa.e2e-spec.ts (hostile q, Cyrillic, email/website, trash, pagination, types, ranking, trigger scope), all pass, no bugs → next: @code-reviewer
+2026-12-19 | [CRM-045] [@orchestrator] [APPROVED] review APPROVED, QA PASS (+69); 2 minors fixed by orchestrator, rest deferred → next: CI, merge PR #22

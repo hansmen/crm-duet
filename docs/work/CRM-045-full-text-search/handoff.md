@@ -36,3 +36,9 @@ Done:
 - `btree_gin` composite index — only if a term ever appears in millions of rows across tenants.
 - `apps/api/scripts/` is not covered by `lint` (`oxlint src/ test/ prisma/`) — typecheck only.
 - Dev database `crm`: the table heap of contacts/companies/deals is larger after the backfill (`VACUUM FULL` was run once on them there).
+
+## Review (PR #22, APPROVED) — fixed by the orchestrator / deferred
+- Fixed: perf seed `--reset` deletes only workspaces with the perf name pattern AND a membership of `perf-owner@example.test`, with bound parameters; AC1.4 test title matches the asserted behaviour (repeats in `types` are accepted).
+- Deferred (minor): Postgres keeps an email/URL/float inside name, title or notes as one token, so `q=john` does not find `john@acme.com` written in notes (only the dedicated email/website columns are split with `translate`).
+- Deferred (minor): an explicit test that a deal move keeps the deal searchable (the move CTE does not touch indexed columns).
+- Deferred (nits): the "unreachable" throw in `search.service.ts` would surface as 500; the past-end count runs in its own snapshot; `scripts/` is not linted.

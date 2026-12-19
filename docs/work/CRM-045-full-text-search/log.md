@@ -19,3 +19,10 @@
 - ADR 0013 → accepted, пункт 1 уточнено (тригер замість generated).
 - Перевірки: build ✔ · typecheck ✔ · lint ✔ (0 warnings) · test 1666 ✔ · test:e2e 1313 ✔ + 1 todo · db:drift ✔.
 → next: @qa-engineer ∥ @code-reviewer
+
+## QA
+## 2026-12-19 [CRM-045] [@qa-engineer] [DONE]
+- Added `apps/api/test/search-qa.e2e-spec.ts` — 69 new e2e tests for the gaps in AC coverage: tsquery-hostile `q` (`& | ! : * ( ) ' \ <->`, quotes, NUL, 5000 chars, emoji, RTL, combining marks, bidi/ZWJ/BOM), Cyrillic (ґ/є/ї, case, no folding, apostrophes ASCII/U+2019/U+02BC), email/website, soft delete and restore (also the past-the-end count branch), same word in another workspace, pagination edges, `types` validation, ranking (name > email > job title > notes; company/deal; repeated notes word), updates and trigger scope (phone, companyId, deletedAt, amount do not change `search_vector`; indexed fields do).
+- Run: new file 69/69 pass, `test/unit/source-hygiene.spec.ts` 15/15 pass. Nothing else was run (economy mode); nothing committed.
+- Bugs: none found in production code. Observations (not defects): no accent folding (`Jose\u0301` vs `José` are found each by its own spelling; the prefix `jos` finds both); a lone combining mark / emoji-only `q` is a 400 `q: must contain a word…`.
+- Verdict: **pass** → next: @code-reviewer

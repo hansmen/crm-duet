@@ -170,12 +170,21 @@ async function seedWorkspace(
 }
 
 async function reset(pool: pg.Pool): Promise<void> {
-  const ws = `(SELECT id FROM workspaces WHERE name = '${BIG}' OR name ~ '^perf-[0-9]{2}$')`;
+  // Only workspaces with the perf name pattern AND a membership of the perf owner: a developer's own workspace that happens
+  // to be called `perf-big` is never touched (code review PR #22).
+  const found = await pool.query<{ id: string }>(
+    `SELECT DISTINCT w.id FROM workspaces w
+       JOIN memberships m ON m.workspace_id = w.id
+       JOIN users u ON u.id = m.user_id
+      WHERE u.email = $1 AND (w.name = $2 OR w.name ~ '^perf-[0-9]{2}$')`,
+    [OWNER_EMAIL, BIG],
+  );
+  const ids = found.rows.map((r) => r.id);
   for (const table of ['deals', 'contacts', 'companies', 'stages', 'pipelines', 'memberships']) {
-    const r = await pool.query(`DELETE FROM ${table} WHERE workspace_id IN ${ws}`);
+    const r = await pool.query(`DELETE FROM ${table} WHERE workspace_id = ANY($1::uuid[])`, [ids]);
     console.log(`deleted ${r.rowCount} from ${table}`);
   }
-  const w = await pool.query(`DELETE FROM workspaces WHERE name = '${BIG}' OR name ~ '^perf-[0-9]{2}$'`);
+  const w = await pool.query(`DELETE FROM workspaces WHERE id = ANY($1::uuid[])`, [ids]);
   console.log(`deleted ${w.rowCount} workspaces`);
   const u = await pool.query(`DELETE FROM users WHERE email = $1`, [OWNER_EMAIL]);
   console.log(`deleted ${u.rowCount} users`);
