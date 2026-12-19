@@ -72,6 +72,17 @@ export class QueueService implements OnModuleDestroy {
     }
   }
 
+  /**
+   * Redis `PING` over the producer connection (readiness, CRM-048 D7). The connection has no offline queue, so with
+   * Redis down this rejects at once; the caller bounds a connection that is up but slow with its own timeout.
+   */
+  async ping(): Promise<void> {
+    const client = await this.queue.getBackend().client;
+    // BullMQ types the client as an adapter interface; the built-in one is ioredis, which has `ping`
+    const reply = await (client as unknown as { ping(): Promise<string> }).ping();
+    if (reply !== 'PONG') throw new Error('Unexpected PING reply');
+  }
+
   async onModuleDestroy(): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([

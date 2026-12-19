@@ -34,7 +34,7 @@ describe('POST /v1/auth/login (e2e)', () => {
   });
 
   const login = (body: unknown) => request(server).post('/v1/auth/login').send(body as object);
-  const withoutTimestamp = (body: Record<string, unknown>) => ({ ...body, timestamp: undefined });
+  const withoutTimestamp = (body: Record<string, unknown>) => ({ ...body, timestamp: undefined, requestId: undefined });
 
   it('AC2.1 signs in: 200, AuthResult, both cookies, then me works', async () => {
     const agent = request.agent(server);
@@ -80,7 +80,7 @@ describe('POST /v1/auth/login (e2e)', () => {
     for (const r of rest) expect(withoutTimestamp(r.body)).toEqual(withoutTimestamp(first!.body));
     const headerNames = (r: request.Response) =>
       Object.entries(r.headers)
-        .filter(([k]) => !['date', 'content-length', 'etag'].includes(k))
+        .filter(([k]) => !['date', 'content-length', 'etag', 'x-request-id'].includes(k))
         .map(([k, v]) => `${k}=${String(v)}`)
         .sort();
     for (const r of responses) {

@@ -1,4 +1,4 @@
-import { INestApplication, Logger } from '@nestjs/common';
+import { INestApplication, Logger, type LoggerService, type LogLevel } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
@@ -54,6 +54,11 @@ export interface TestAppOptions {
   storage?: Partial<StorageOptions>;
   /** Replaces the SMTP transport (e.g. one that fails on the first attempts). Default: the real SMTP transport (Mailpit). */
   mailTransport?: MailTransport;
+  /**
+   * What the app logs with (CRM-048): a logger (e.g. an `AppLogger` whose output the test reads) or the enabled levels.
+   * Default: warnings and errors only, so the access log line of every request does not flood the test output.
+   */
+  logger?: LoggerService | LogLevel[];
   /** Any other `overrideProvider` calls. */
   overrides?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
 }
@@ -64,7 +69,7 @@ const neverBlockingStorage = {
 };
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
-  const { throttle = false, env = {}, queue = {}, storage = {}, mailTransport, overrides } = options;
+  const { throttle = false, env = {}, queue = {}, storage = {}, mailTransport, overrides, logger = ['warn', 'error', 'fatal'] } = options;
   const queuePrefix = queue.prefix ?? `crm-test-${randomBytes(4).toString('hex')}`;
   const storageRoot = storage.localDir ?? (await mkdtemp(path.join(tmpdir(), 'crm-test-storage-')));
   let builder = Test.createTestingModule({ imports: [AppModule] });
@@ -88,6 +93,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const validated = validateEnv({ ...process.env, ...env }) as Record<string, unknown>;
   for (const key of Object.keys(env)) config.set(key as keyof Env, validated[key]);
   const app = moduleRef.createNestApplication<INestApplication<App>>();
+  app.useLogger(logger);
   setupApp(app);
   await app.init();
   const close = app.close.bind(app);

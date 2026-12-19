@@ -177,7 +177,7 @@ describe('idempotency keys (CRM-046)', () => {
   describe('AC8 the header', () => {
     it.each([['a space', 'bad key'], ['256 characters', 'x'.repeat(256)], ['a control character', 'bad\tkey']])('%s: 400 in the standard format, nothing created', async (_label, key) => {
       const res = await post(fx.actors.memberA, '/companies', { name: 'X' }, key).expect(400);
-      expect(Object.keys(res.body).sort()).toEqual(['error', 'message', 'path', 'statusCode', 'timestamp']);
+      expect(Object.keys(res.body).sort()).toEqual(['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp']);
       expect(message(res)).toBe('Idempotency-Key: Invalid');
       expect(await prisma.company.count({ where: { workspaceId: A } })).toBe(0);
     });

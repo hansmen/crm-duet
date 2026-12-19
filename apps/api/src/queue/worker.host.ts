@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import { Worker } from 'bullmq';
+import { Worker, type Job } from 'bullmq';
+import { runWithRequestId } from '../observability/request-context.js';
 import { EMAIL_QUEUE } from './queue.constants.js';
 import { QUEUE_OPTIONS, type QueueOptions } from './queue.options.js';
 import { errorLabel } from './queue.service.js';
@@ -13,6 +14,9 @@ export interface JobContext {
 }
 
 export type JobHandler = (job: JobContext) => Promise<void>;
+
+/** The request ID of the log lines written for one job. */
+export const jobRequestId = (jobId: string | undefined): string => `job:${EMAIL_QUEUE}:${jobId ?? 'unknown'}`;
 
 const ERROR_LOG_INTERVAL_MS = 30_000;
 /** How long shutdown waits for the active job before the worker is closed with force. */
@@ -52,7 +56,10 @@ export class WorkerHost implements OnApplicationBootstrap, OnModuleDestroy {
         if (!handler) throw new Error(`No handler for job ${job.name}`);
         this.active += 1;
         try {
-          await handler({ id: job.id, name: job.name, data: job.data as unknown, attemptsMade: job.attemptsMade });
+          // log lines written while the job runs carry `job:<queue>:<jobId>` as their request ID (CRM-048 D2)
+          await runWithRequestId(jobRequestId(job.id), () =>
+            handler({ id: job.id, name: job.name, data: job.data as unknown, attemptsMade: job.attemptsMade }),
+          );
         } finally {
           this.active -= 1;
           if (this.active === 0) this.onIdle?.();
@@ -67,10 +74,27 @@ export class WorkerHost implements OnApplicationBootstrap, OnModuleDestroy {
       this.logger.warn(`Worker error: ${errorLabel(err)}`);
     });
     // Never log job.data (it carries the email address) or err.message (SMTP errors can echo the address).
-    worker.on('failed', (job, err) => {
-      this.logger.warn(`Job ${job?.id ?? '?'} failed (attempt ${job?.attemptsMade ?? '?'}): ${errorLabel(err)}`);
-    });
+    worker.on('failed', (job, err) => this.onJobFailed(job, err));
     this.worker = worker;
+  }
+
+  /**
+   * Every failed attempt is a warning; the final one (no retries left) is an `error` with the job name, id and attempts
+   * (CRM-048 D6). Never the payload (`job.data`: e-mail address, token) and never the error message.
+   */
+  private onJobFailed(job: Job | undefined, err: Error): void {
+    this.logger.warn(`Job ${job?.id ?? '?'} failed (attempt ${job?.attemptsMade ?? '?'}): ${errorLabel(err)}`);
+    if (!job) return;
+    const maxAttempts = job.opts?.attempts ?? 1;
+    if (job.attemptsMade >= maxAttempts) {
+      this.logger.error(`Job ${job.name} failed for good: ${errorLabel(err)}`, {
+        requestId: jobRequestId(job.id),
+        job: job.name,
+        jobId: job.id,
+        attempts: job.attemptsMade,
+        maxAttempts,
+      });
+    }
   }
 
   /**

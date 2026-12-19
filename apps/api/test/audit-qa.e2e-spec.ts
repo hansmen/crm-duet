@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import type { App } from 'supertest/types.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import { createTestApp } from './support/app.js';
-import { resetDatabase } from './support/db.js';
+import { purgeAuditEvents, resetDatabase } from './support/db.js';
 import {
   createTenantFixture,
   workspaceRequest,
@@ -39,7 +39,7 @@ describe('audit log: QA gaps (CRM-046)', () => {
     await app.close();
   });
   beforeEach(async () => {
-    await prisma.$executeRaw`DELETE FROM audit_events`;
+    await purgeAuditEvents(prisma);
   });
 
   const call = (
@@ -92,7 +92,7 @@ describe('audit log: QA gaps (CRM-046)', () => {
         .send({ title: 'T' })
         .expect(201)
     ).body.id;
-    await prisma.$executeRaw`DELETE FROM audit_events`;
+    await purgeAuditEvents(prisma);
     await call(fx.actors.memberA, 'post', '/tasks').send({}).expect(400);
     await call(fx.actors.memberA, 'patch', `/tasks/${id}`)
       .send({ title: '' })
@@ -255,7 +255,7 @@ describe('audit log: QA gaps (CRM-046)', () => {
       ).body;
       expect(rest.items).toHaveLength(1);
       expect(rest.nextCursor).toBeNull();
-      await prisma.$executeRaw`DELETE FROM audit_events`;
+      await purgeAuditEvents(prisma);
       const empty = (
         await call(fx.actors.ownerA, 'get', '/audit-events').expect(200)
       ).body;

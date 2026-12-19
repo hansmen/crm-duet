@@ -8,7 +8,7 @@ import { createDeal, invariantID, snapshotDeals } from './support/deals.js';
 import { resetPipelines, seedPipeline } from './support/pipelines.js';
 import { createTenantFixture, type TenantFixture, workspaceRequest } from './support/tenancy.js';
 
-const ERROR_KEYS = ['error', 'message', 'path', 'statusCode', 'timestamp'];
+const ERROR_KEYS = ['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp'];
 const MAX = 999_999_999_999_999;
 
 /** QA gap-fillers for CRM-040 (added by @qa-engineer): cross-feature restore, PATCH bounds, error format, no-store. */

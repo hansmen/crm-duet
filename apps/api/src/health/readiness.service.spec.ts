@@ -1,10 +1,14 @@
 import type { MockInstance } from 'vitest';
-import { Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { QueueService } from '../queue/queue.service.js';
 import { READINESS_MAX_INFLIGHT_MS, READINESS_TIMEOUT_MS, ReadinessService } from './readiness.service.js';
 
-function serviceWith(queryRaw: () => Promise<unknown>): ReadinessService {
-  return new ReadinessService({ $queryRaw: queryRaw } as unknown as PrismaService);
+const OK = { status: 'ok', checks: { database: 'ok', redis: 'ok' } };
+const dbDown = { status: 'error', checks: { database: 'down', redis: 'ok' } };
+
+function serviceWith(queryRaw: () => Promise<unknown>, ping: () => Promise<void> = () => Promise.resolve()): ReadinessService {
+  return new ReadinessService({ $queryRaw: queryRaw } as unknown as PrismaService, { ping } as unknown as QueueService);
 }
 
 describe('ReadinessService', () => {
@@ -20,29 +24,25 @@ describe('ReadinessService', () => {
   });
 
   it('returns ok when the query succeeds', async () => {
-    await expect(serviceWith(() => Promise.resolve([{ '?column?': 1 }])).check()).resolves.toEqual({
-      status: 'ok',
-    });
+    await expect(serviceWith(() => Promise.resolve([{ '?column?': 1 }])).check()).resolves.toEqual(OK);
   });
 
   it('AC4.2 maps a driver error to 503 with a neutral message and logs the details', async () => {
     const service = serviceWith(() => Promise.reject(new Error('connect ECONNREFUSED 10.0.0.1:5432')));
-    const err = await service.check().catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ServiceUnavailableException);
-    expect((err as ServiceUnavailableException).message).toBe('Database is not reachable');
+    const result = await service.check();
+    expect(result).toEqual(dbDown);
+    expect(JSON.stringify(result)).not.toMatch(/ECONNREFUSED|10\.0\.0\.1/);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('ECONNREFUSED'));
   });
 
   it('AC4.4 gives up after the timeout when the query never settles', async () => {
     vi.useFakeTimers();
     const service = serviceWith(() => new Promise(() => undefined));
-    const result = service.check().catch((e: unknown) => e);
+    const result = service.check();
     await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS - 1);
-    expect(vi.getTimerCount()).toBe(1);
+    expect(vi.getTimerCount()).toBe(1); // only the database check is still waiting (Redis answered)
     await vi.advanceTimersByTimeAsync(1);
-    const err = await result;
-    expect(err).toBeInstanceOf(ServiceUnavailableException);
-    expect((err as ServiceUnavailableException).message).toBe('Database is not reachable');
+    expect(await result).toEqual(dbDown);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('timed out'));
   });
 
@@ -55,8 +55,8 @@ describe('ReadinessService', () => {
   it('AC4.5 does not cache: every call hits the database', async () => {
     const query = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue([]);
     const service = serviceWith(query);
-    await expect(service.check()).rejects.toBeInstanceOf(ServiceUnavailableException);
-    await expect(service.check()).resolves.toEqual({ status: 'ok' });
+    await expect(service.check()).resolves.toEqual(dbDown);
+    await expect(service.check()).resolves.toEqual(OK);
     expect(query).toHaveBeenCalledTimes(2);
   });
 
@@ -77,7 +77,7 @@ describe('ReadinessService', () => {
       const service = serviceWith(query);
       const calls = [service.check(), service.check(), service.check()];
       d.resolve();
-      await expect(Promise.all(calls)).resolves.toEqual(Array(3).fill({ status: 'ok' }));
+      await expect(Promise.all(calls)).resolves.toEqual(Array(3).fill(OK));
       expect(query).toHaveBeenCalledTimes(1);
     });
 
@@ -92,8 +92,8 @@ describe('ReadinessService', () => {
     it('starts a new query after a failed one has settled', async () => {
       const query = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue([]);
       const service = serviceWith(query);
-      await expect(service.check()).rejects.toBeInstanceOf(ServiceUnavailableException);
-      await expect(service.check()).resolves.toEqual({ status: 'ok' });
+      await expect(service.check()).resolves.toEqual(dbDown);
+      await expect(service.check()).resolves.toEqual(OK);
       expect(query).toHaveBeenCalledTimes(2);
     });
 
@@ -103,18 +103,18 @@ describe('ReadinessService', () => {
       const query = vi.fn(() => d.promise);
       const service = serviceWith(query);
 
-      const first = service.check().catch((e: unknown) => e);
+      const first = service.check();
       await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS);
-      expect(await first).toBeInstanceOf(ServiceUnavailableException);
+      expect(await first).toEqual(dbDown);
 
-      const second = service.check().catch((e: unknown) => e);
+      const second = service.check();
       await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS);
-      expect(await second).toBeInstanceOf(ServiceUnavailableException);
+      expect(await second).toEqual(dbDown);
       expect(query).toHaveBeenCalledTimes(1);
 
       d.resolve();
       await vi.advanceTimersByTimeAsync(0);
-      await expect(service.check()).resolves.toEqual({ status: 'ok' });
+      await expect(service.check()).resolves.toEqual(OK);
       expect(query).toHaveBeenCalledTimes(2);
     });
 
@@ -124,19 +124,19 @@ describe('ReadinessService', () => {
       const query = vi.fn().mockReturnValueOnce(hung.promise).mockResolvedValue([]);
       const service = serviceWith(query);
 
-      const first = service.check().catch((e: unknown) => e);
+      const first = service.check();
       await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS);
-      expect(await first).toBeInstanceOf(ServiceUnavailableException);
+      expect(await first).toEqual(dbDown);
 
       // Just before the max age the hung query is still shared.
       await vi.advanceTimersByTimeAsync(READINESS_MAX_INFLIGHT_MS - READINESS_TIMEOUT_MS - 1);
-      const early = service.check().catch((e: unknown) => e);
+      const early = service.check();
       await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS);
-      expect(await early).toBeInstanceOf(ServiceUnavailableException);
+      expect(await early).toEqual(dbDown);
       expect(query).toHaveBeenCalledTimes(1);
 
       // Past the max age a new query starts and recovery is seen although the old one still hangs.
-      await expect(service.check()).resolves.toEqual({ status: 'ok' });
+      await expect(service.check()).resolves.toEqual(OK);
       expect(query).toHaveBeenCalledTimes(2);
       expect(vi.getTimerCount()).toBe(0);
     });
@@ -147,15 +147,40 @@ describe('ReadinessService', () => {
       const query = vi.fn(() => d.promise);
       const service = serviceWith(query);
 
-      const first = service.check().catch((e: unknown) => e);
+      const first = service.check();
       await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS - 500);
-      const late = service.check().catch((e: unknown) => e);
+      const late = service.check();
       await vi.advanceTimersByTimeAsync(500);
-      expect(await first).toBeInstanceOf(ServiceUnavailableException);
+      expect(await first).toEqual(dbDown);
       // The late caller has waited only 500 ms and is still pending.
       d.resolve();
-      expect(await late).toEqual({ status: 'ok' });
+      expect(await late).toEqual(OK);
       expect(query).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Redis (CRM-048 AC15)', () => {
+    const redisDown = { status: 'error', checks: { database: 'ok', redis: 'down' } };
+
+    it('a failing PING marks only Redis down and logs the reason, not the body', async () => {
+      const service = serviceWith(() => Promise.resolve([]), () => Promise.reject(new Error('connect ECONNREFUSED 10.1.2.3:6379')));
+      const result = await service.check();
+      expect(result).toEqual(redisDown);
+      expect(JSON.stringify(result)).not.toMatch(/ECONNREFUSED|10\.1\.2\.3|6379/);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('(Redis)'));
+    });
+
+    it('a PING that never answers is down after the timeout, in parallel with the database check', async () => {
+      vi.useFakeTimers();
+      const service = serviceWith(() => Promise.resolve([]), () => new Promise(() => undefined));
+      const result = service.check();
+      await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS);
+      expect(await result).toEqual(redisDown);
+    });
+
+    it('both down: both reported', async () => {
+      const service = serviceWith(() => Promise.reject(new Error('x')), () => Promise.reject(new Error('y')));
+      await expect(service.check()).resolves.toEqual({ status: 'error', checks: { database: 'down', redis: 'down' } });
     });
   });
 });

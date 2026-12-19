@@ -26,6 +26,14 @@ import {
 import { IDEMPOTENT_KEY, type IdempotencyRequest, type IdempotentRoute } from './idempotency.decorator.js';
 import { IdempotencyService } from './idempotency.service.js';
 
+/** Nest stores `@HttpCode()` under this key; the status is applied after the interceptors, so `res.statusCode` is not yet the route's. */
+const HTTP_CODE_METADATA = '__httpCode__';
+
+/** The status Nest will send for this route: `@HttpCode()` if present, else 201 for POST and 200 otherwise (CRM-048 D9c). */
+function routeStatus(reflector: Reflector, context: ExecutionContext, method: string): number {
+  return reflector.get<number | undefined>(HTTP_CODE_METADATA, context.getHandler()) ?? (method === 'POST' ? HttpStatus.CREATED : HttpStatus.OK);
+}
+
 /**
  * `Idempotency-Key` on a create route (CRM-046). Runs AFTER the guards (membership, role, rate limit) and BEFORE the
  * pipes, so a replay after the user lost access is still a 404/403 and the hash is that of the body as Express parsed it.
@@ -64,14 +72,18 @@ export class IdempotencyInterceptor implements NestInterceptor {
         if (outcome.kind === 'in-progress') return throwError(() => new ConflictException(IDEMPOTENCY_IN_PROGRESS_MESSAGE));
         if (outcome.kind === 'replay') {
           res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
-          if (outcome.body !== null && outcome.status !== null) return of(outcome.body);
+          if (outcome.body !== null && outcome.status !== null) {
+            res.status(outcome.status);
+            return of(outcome.body);
+          }
           return from(this.currentView(route, ctx, outcome.resourceId));
         }
         const { claim } = outcome;
         req.idempotency = claim;
+        const status = routeStatus(this.reflector, context, req.method);
         return next.handle().pipe(
           mergeMap(async (body: unknown) => {
-            await this.keys.snapshot(claim, HttpStatus.CREATED, body);
+            await this.keys.snapshot(claim, status, body);
             return body;
           }),
           catchError((err: unknown) =>

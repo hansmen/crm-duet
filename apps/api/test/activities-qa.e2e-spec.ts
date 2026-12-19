@@ -109,6 +109,7 @@ describe('activities QA gaps (CRM-039)', () => {
         'error',
         'message',
         'path',
+        'requestId',
         'statusCode',
         'timestamp',
       ]);

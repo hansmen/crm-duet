@@ -8,7 +8,7 @@ import { captureLogs, createTestApp, setCookies } from './support/app.js';
 import { dropFailureTriggers, FailureTable, installFailureTrigger, resetDatabase } from './support/db.js';
 
 const PW = 'correct horse battery';
-const ERROR_SHAPE = ['error', 'message', 'path', 'statusCode', 'timestamp'];
+const ERROR_SHAPE = ['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp'];
 
 describe('POST /v1/auth/register (e2e)', () => {
   let app: INestApplication<App>;

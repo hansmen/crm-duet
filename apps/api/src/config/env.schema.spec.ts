@@ -2,8 +2,10 @@ import { envSchema, postgresUrl, validateEnv } from './env.schema.js';
 
 const valid = {
   DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
-  JWT_ACCESS_SECRET: 'a'.repeat(32),
-  JWT_REFRESH_SECRET: 'b'.repeat(32),
+  // 32 characters, 25+ distinct: passes the production entropy floor (CRM-048 D8)
+  JWT_ACCESS_SECRET: 'k3Xq9ZpL2mVb7NwT5yRhJ8dFs4GcA6Ue',
+  JWT_REFRESH_SECRET: 'Qw8Er5Ty2Ui9Op4As7Df3Gh6Jk1Lz0Xc',
+  CORS_ORIGIN: 'https://crm.test',
   REDIS_URL: 'redis://localhost:6379',
   // absolute: the production cases below must not fail on the (relative) default (CRM-008)
   STORAGE_LOCAL_DIR: '/var/crm/attachments',
@@ -28,6 +30,64 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({ ...valid, NODE_ENV: 'production', PASSWORD_RESET_URL: 'https://crm.example.com/reset', JWT_ACCESS_SECRET: 'replace_me_with_long_random_string_1' }),
     ).toThrow(/placeholder/);
+  });
+
+  describe('production config checks (CRM-048 D8)', () => {
+    const prod = { ...valid, NODE_ENV: 'production', PASSWORD_RESET_URL: 'https://crm.test/reset' };
+
+    it('accepts a well-formed production configuration', () => {
+      expect(validateEnv(prod).NODE_ENV).toBe('production');
+    });
+
+    it('AC18 accepts a random hex secret that happens to lack one hex digit', () => {
+      const hexMissingF = '0123456789abcde'.repeat(5).slice(0, 64);
+      expect(new Set(hexMissingF).size).toBe(15);
+      expect(validateEnv({ ...prod, JWT_ACCESS_SECRET: hexMissingF }).JWT_ACCESS_SECRET).toBe(hexMissingF);
+    });
+
+    it('AC18 rejects a JWT secret with fewer than 10 distinct characters and never echoes it', () => {
+      const lowVariety = 'abab'.repeat(8);
+      for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
+        const other = key === 'JWT_ACCESS_SECRET' ? { JWT_REFRESH_SECRET: valid.JWT_REFRESH_SECRET } : { JWT_ACCESS_SECRET: valid.JWT_ACCESS_SECRET };
+        let message = '';
+        try {
+          validateEnv({ ...prod, ...other, [key]: lowVariety });
+        } catch (err) {
+          message = (err as Error).message;
+        }
+        expect(message).toMatch(new RegExp(`${key}: must contain at least 10 distinct characters`));
+        expect(message).not.toContain(lowVariety);
+      }
+      expect(validateEnv({ ...valid, JWT_ACCESS_SECRET: 'abab'.repeat(8) }).JWT_ACCESS_SECRET).toBe('abab'.repeat(8)); // outside production
+    });
+
+    it.each(['replace_me_' + 'x1Y2z3W4v5U6t7S8r9Q0', 'ChangeMe-' + 'k3Xq9ZpL2mVb7NwT5yRh', 'my-Example-' + 'k3Xq9ZpL2mVb7NwT5yR', 'Password-' + 'k3Xq9ZpL2mVb7NwT5yR'])(
+      'AC19 rejects the placeholder secret %s in every secret',
+      (placeholder) => {
+        for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'PASSWORD_RESET_SECRET'] as const) {
+          expect(() => validateEnv({ ...prod, [key]: placeholder })).toThrow(new RegExp(`${key}: must not be a placeholder`));
+        }
+        expect(() => validateEnv({ ...prod, SMTP_USER: 'u', SMTP_PASS: placeholder })).toThrow(/SMTP_PASS: must not be a placeholder/);
+      },
+    );
+
+    it('AC19 rejects an http CORS origin in production only', () => {
+      expect(() => validateEnv({ ...prod, CORS_ORIGIN: 'https://a.test,http://b.test' })).toThrow(/CORS_ORIGIN: every origin must be an https/);
+      expect(validateEnv({ ...valid, CORS_ORIGIN: 'http://localhost:5173' }).CORS_ORIGIN).toBe('http://localhost:5173');
+    });
+  });
+
+  describe('LOG_FORMAT and LOG_LEVEL (CRM-048)', () => {
+    it('LOG_FORMAT is optional (the default depends on NODE_ENV), LOG_LEVEL defaults to log', () => {
+      const env = validateEnv(valid);
+      expect(env.LOG_FORMAT).toBeUndefined();
+      expect(env.LOG_LEVEL).toBe('log');
+      expect(validateEnv({ ...valid, LOG_FORMAT: 'json', LOG_LEVEL: 'debug' })).toMatchObject({ LOG_FORMAT: 'json', LOG_LEVEL: 'debug' });
+    });
+
+    it.each([['LOG_FORMAT', 'xml'], ['LOG_LEVEL', 'verbose'], ['LOG_LEVEL', 'info']])('rejects %s=%j', (key, value) => {
+      expect(() => validateEnv({ ...valid, [key]: value })).toThrow(new RegExp(key));
+    });
   });
 
   describe('MAX_OWNED_WORKSPACES', () => {

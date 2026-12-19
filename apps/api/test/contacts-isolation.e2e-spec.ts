@@ -19,7 +19,7 @@ import {
 
 type Method = 'get' | 'post' | 'patch' | 'delete';
 const strip = (body: Record<string, unknown>) => {
-  const { path: _p, timestamp: _t, ...rest } = body;
+  const { path: _p, timestamp: _t, requestId: _r__t, ...rest } = body;
   return rest;
 };
 const COMPANY_404 = { statusCode: 404, error: 'NOT_FOUND', message: 'Company not found' };

@@ -44,7 +44,7 @@ describe('workspace members tenant isolation (ADR 0004, T1-T10)', () => {
   });
 
   const strip = (body: Record<string, unknown>) => {
-    const { path: _p, timestamp: _t, ...rest } = body;
+    const { path: _p, timestamp: _t, requestId: _r__t, ...rest } = body;
     return rest;
   };
   const counts = async () => [await prisma.user.count(), await prisma.workspace.count(), await prisma.membership.count()];

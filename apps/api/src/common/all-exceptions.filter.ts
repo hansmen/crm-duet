@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { getRequestId } from '../observability/request-context.js';
 
 const SAFE_CODE = /^[A-Za-z0-9_]{1,16}$/;
 const safeCode = (v: unknown): string | undefined => (typeof v === 'string' && SAFE_CODE.test(v) ? v : undefined);
@@ -34,7 +35,8 @@ export function describeForLog(exception: unknown): string {
 
 /**
  * One error shape for the whole API:
- *   { statusCode, error, message, path, timestamp }
+ *   { statusCode, error, message, path, timestamp, requestId }
+ * `requestId` (CRM-048 D3) is the `X-Request-Id` of the response, so a user can quote the ID that is in the server log.
  * Unknown errors become 500 and their details are logged, never sent to the client.
  */
 @Catch()
@@ -61,12 +63,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.error(describeForLog(exception));
     }
 
+    const headerId = res.getHeader?.('x-request-id');
+    const requestId = getRequestId() ?? (typeof headerId === 'string' ? headerId : undefined);
     res.status(status).json({
       statusCode: status,
       error: HttpStatus[status] ?? 'Error',
       message,
       path: req.url,
       timestamp: new Date().toISOString(),
+      ...(requestId === undefined ? {} : { requestId }),
     });
   }
 }
