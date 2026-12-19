@@ -14,3 +14,7 @@ Review focus
 - Lease loss → SQLSTATE `CR409` → batch rollback → 409.
 
 Run DB tests against a DB whose name ends in `_test`; the shared `crm`/`crm_test` contain stale CRM-045 objects (see log.md).
+
+## Orchestrator: merge with main (CRM-045)
+- After merging `main` (full-text search), `audit-triggers.int-spec` AC20 dropped the now-real `contacts.search_vector` column in `afterAll`, which broke every later suite. The test no longer adds or drops the column; it uses the real one. Full suite after the merge: unit 1707, e2e 1471 + 1 todo, drift clean.
+- Local DBs `crm` and `crm_test`: the CRM-045 migration row was renamed from `20261219110000_…` to `20261219130000_…` (metadata only, no data touched), then `migrate deploy`; drift clean on both.

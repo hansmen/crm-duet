@@ -22,7 +22,6 @@ describe('audit triggers (CRM-046)', () => {
     prisma = createTestPrisma();
   });
   afterAll(async () => {
-    await prisma.$executeRawUnsafe('ALTER TABLE contacts DROP COLUMN IF EXISTS search_vector');
     await prisma.onApplicationShutdown();
   });
   beforeEach(async () => {
@@ -95,7 +94,6 @@ describe('audit triggers (CRM-046)', () => {
   });
 
   it('AC20 columns outside the whitelist never appear: timestamps, storage hash, a search vector added later; a purge is `removed` by the system', async () => {
-    await prisma.$executeRawUnsafe('ALTER TABLE contacts ADD COLUMN IF NOT EXISTS search_vector tsvector');
     const contact = await prisma.contact.create({ data: { workspaceId: ws, firstName: 'Olena', email: 'o@x.test' } });
     await prisma.$executeRaw`UPDATE contacts SET search_vector = to_tsvector('simple', 'olena'), updated_at = now() WHERE id = ${contact.id}::uuid`;
     const att = await audited<{ id: string }>([
