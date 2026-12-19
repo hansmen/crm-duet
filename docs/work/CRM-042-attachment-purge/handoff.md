@@ -19,3 +19,7 @@ Branch `feature/CRM-042-attachment-purge` (PR #21; fix round on top of the commi
 - Stale `*.tmp` files of a crashed `LocalDriver.put` are not swept.
 - Session cleanup (`setInterval`) could move to a job scheduler.
 - `.env` (not tracked) still has the old MINIO keys; harmless.
+
+## Deferred from re-review (APPROVED)
+- nit: the 10% breaker is per run; on a small bucket or clustered orphans it trips every time (safe direction). Before enabling the sweep in production, apply the 10% rule only after a minimum scanned count (e.g. 100).
+- nit: after the breaker trips the cursor still advances; document or keep it.
