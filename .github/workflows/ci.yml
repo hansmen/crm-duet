@@ -78,6 +78,22 @@ jobs:
       # postinstall runs `prisma generate`; no database or .env is needed for it.
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # CRM-047: docs/api/openapi.json is generated from the code (no database needed) and committed with the change.
+      - name: OpenAPI file is up to date
+        run: |
+          node apps/api/dist/openapi/export-openapi.js
+          test -z "$(git status --porcelain docs/api/openapi.json)" || { echo "docs/api/openapi.json is out of date: run 'pnpm openapi:export' and commit it"; git diff --stat docs/api/openapi.json; exit 1; }
+      # /v1 is additive only (docs/api/external-api.md): compare with the file on the target branch.
+      - name: OpenAPI /v1 changes are additive
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --depth=1 origin "$GITHUB_BASE_REF"
+          if git cat-file -e FETCH_HEAD:docs/api/openapi.json 2>/dev/null; then
+            git show FETCH_HEAD:docs/api/openapi.json > "$RUNNER_TEMP/openapi.base.json"
+            node apps/api/dist/openapi/check-openapi-compat.js "$RUNNER_TEMP/openapi.base.json" docs/api/openapi.json
+          else
+            echo "No docs/api/openapi.json on $GITHUB_BASE_REF yet: nothing to compare with"
+          fi
       # build and typecheck are mandatory gates: oxlint does not catch unresolved modules (CRM-001).
       - run: pnpm typecheck
       - run: pnpm lint

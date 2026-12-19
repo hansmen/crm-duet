@@ -110,6 +110,11 @@ export const envSchema = z
     // CRM-035: write rate limit per user on /v1/workspaces/** (POST/PUT/PATCH/DELETE): WRITE_RATE_LIMIT per window.
     WRITE_RATE_LIMIT: intEnv(1, 100_000, 120),
     WRITE_RATE_WINDOW_SECONDS: intEnv(1, 3600, 60),
+    // CRM-047: where the throttler counters live. `memory` = per instance (tests, a single instance); `redis` = shared by every
+    // instance, on REDIS_URL (keys `<QUEUE_PREFIX>:ratelimit:*`). A Redis command slower than RATE_LIMIT_REDIS_TIMEOUT_MS counts
+    // as "storage unavailable" (fail-open for writes/refresh/logout, 503 for login, register and password reset).
+    RATE_LIMIT_STORAGE: z.enum(['memory', 'redis']).prefault('memory'),
+    RATE_LIMIT_REDIS_TIMEOUT_MS: intEnv(50, 5000, 250),
     // CRM-035: most ACTIVE (not deleted) records per workspace.
     QUOTA_COMPANIES: intEnv(1, 1_000_000, 10_000),
     QUOTA_CONTACTS: intEnv(1, 1_000_000, 50_000),
