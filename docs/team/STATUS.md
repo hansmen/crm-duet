@@ -330,3 +330,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-18 | [CRM-008] [@orchestrator] [APPROVED] security re-review APPROVED; minor (idle timeout → absolute body deadline) fixed by orchestrator → next: CI, merge PR #19
 2026-12-18 | [CRM-008] [@orchestrator] [MERGED] PR #19 → main d681485 (M8 complete) → next: @tech-writer PROJECT_STATUS
 2026-12-18 | [M8] [@tech-writer] [DONE] PROJECT_STATUS for end of M8 (tests: unit 1636, e2e 1267+1 todo, db:drift clean); README local setup: Redis/Mailpit without Docker + env var names → next: @orchestrator
+2026-12-19 | [CRM-045] [@solution-architect] [DONE] design (21 AC) + ADR 0013 → next: @backend-developer
