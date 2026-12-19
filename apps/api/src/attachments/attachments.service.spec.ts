@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, Logger, NotFoundException } from
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { auditAllow } from '../../test/support/audit-fake.js';
 import { expectScopedCalls, guardedPrisma, type PrismaCall } from '../../test/support/prisma-fake.js';
 import { ELF, PDF } from '../../test/support/attachments.js';
 import type { Env } from '../config/env.schema.js';
@@ -17,8 +18,8 @@ const OTHER = randomUUID();
 const D = randomUUID();
 const C = randomUUID();
 const O = randomUUID();
-const member: WorkspaceContext = { workspaceId: WS, role: 'member' };
-const admin: WorkspaceContext = { workspaceId: WS, role: 'admin' };
+const member: WorkspaceContext = { workspaceId: WS, role: 'member', userId: '00000000-0000-4000-8000-0000000000aa' };
+const admin: WorkspaceContext = { workspaceId: WS, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
 const T0 = new Date('2026-12-18T10:00:00.123Z');
 const row = { id: ID, contactId: null as string | null, companyId: null as string | null, dealId: D as string | null, uploaderId: ME as string | null, fileName: 'a.pdf', contentType: 'application/pdf', sizeBytes: PDF.length, sha256: 'a'.repeat(64), createdAt: T0, deletedAt: null as Date | null };
 const file = { buffer: PDF, originalname: 'secret-name.pdf' };
@@ -38,7 +39,7 @@ function setup(over: { quota?: Partial<{ n: number; bytes: number }>; limits?: P
   const usage = [{ n: over.quota?.n ?? 0, bytes: BigInt(over.quota?.bytes ?? 0) }];
   // `databaseNow` (restore, trash) asks for the clock; every other raw query is a quota query (indexes in the tests below)
   const queryRaw = vi.fn((strings: TemplateStringsArray, ..._values: unknown[]): Promise<unknown[]> => Promise.resolve(strings.join('?').includes('now()') ? [{ now: new Date() }] : usage));
-  const { prisma, calls } = guardedPrisma({ attachment, contact, company, deal, membership }, { allow: { $queryRaw: queryRaw } });
+  const { prisma, calls } = guardedPrisma({ attachment, contact, company, deal, membership }, { allow: auditAllow({ $queryRaw: queryRaw }).allow });
   const config = new ConfigService<Env, true>({ QUOTA_ATTACHMENTS: 3, QUOTA_ATTACHMENT_BYTES: 1_000_000, QUOTA_OWNER_ATTACHMENT_BYTES: 5_000_000, ATTACHMENT_TRASH_RETENTION_DAYS: 30, ...over.limits });
   return { service: new AttachmentsService(prisma, config, driver), driver, calls: calls as PrismaCall[], attachment, contact, deal, queryRaw };
 }

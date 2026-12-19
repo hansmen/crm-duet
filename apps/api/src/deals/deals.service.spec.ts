@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { vi } from 'vitest';
+import { isActorStatement } from '../../test/support/audit-fake.js';
 import { expectScopedCalls, guardedPrisma, type PrismaCall } from '../../test/support/prisma-fake.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -15,8 +16,8 @@ const S2 = '34343434-3434-4434-8434-343434343434';
 const P = '22222222-2222-4222-8222-222222222222';
 const C = '44444444-4444-4444-8444-444444444444';
 const O = '55555555-5555-4555-8555-555555555555';
-const member: WorkspaceContext = { workspaceId: WS, role: 'member' };
-const admin: WorkspaceContext = { workspaceId: WS, role: 'admin' };
+const member: WorkspaceContext = { workspaceId: WS, role: 'member', userId: '00000000-0000-4000-8000-0000000000aa' };
+const admin: WorkspaceContext = { workspaceId: WS, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
 const T0 = new Date('2026-12-17T10:00:00.000Z');
 const row = {
   id: D, pipelineId: P, stageId: S, title: 'ACME', amountMinor: null as bigint | null, currency: null as string | null,
@@ -38,6 +39,7 @@ function setup() {
   const locks: { sql: Prisma.Sql; promise: Promise<number> }[] = [];
   const transaction = vi.fn(async (ops: Promise<unknown>[], _options?: unknown) => Promise.all(ops));
   const executeRaw = vi.fn((sql: Prisma.Sql) => {
+    if (isActorStatement(sql)) return Promise.resolve(1); // auditActor, the first statement of every batch (CRM-046)
     const promise = Promise.resolve(1);
     locks.push({ sql, promise });
     return promise;
@@ -202,7 +204,7 @@ describe('DealsService reads', () => {
 });
 
 describe('DealsService writes', () => {
-  it('create/move/restore are the batch [lock SHARED, statement] at READ COMMITTED; the lock is the FIRST element; update/remove/read take none', async () => {
+  it('create/move/restore are the batch [auditActor, lock SHARED, statement] at READ COMMITTED; the lock follows the actor; update/remove take only the actor, reads nothing', async () => {
     const h = setup();
     h.queryRaw.mockResolvedValue([{ stageFound: true, contactFound: true, companyFound: true, deal: json }]);
     await h.service.create(member, ME, createBody());
@@ -212,8 +214,8 @@ describe('DealsService writes', () => {
     await h.service.restore(admin, D, RestoreDealBody.parse({}));
     expect(h.transaction).toHaveBeenCalledTimes(3);
     h.transaction.mock.calls.forEach(([ops, options], i) => {
-      expect(ops).toHaveLength(2);
-      expect(ops[0]).toBe(h.locks[i]!.promise);
+      expect(ops).toHaveLength(3); // [auditActor, lock, statement]
+      expect(ops[1]).toBe(h.locks[i]!.promise);
       expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     });
     // the keys: create reads the pipeline from the STAGE of the body, move/restore from the DEAL row; all SHARED
@@ -233,8 +235,9 @@ describe('DealsService writes', () => {
     await h.service.remove(admin, D);
     await h.service.get(member, D);
     await h.service.list(member, query());
-    expect(h.transaction).not.toHaveBeenCalled();
-    expect(h.executeRaw).toHaveBeenCalledTimes(3);
+    expect(h.transaction).toHaveBeenCalledTimes(2); // update and remove: [auditActor, write] without a lock
+    for (const [ops] of h.transaction.mock.calls) expect(ops).toHaveLength(2);
+    expect(h.locks).toHaveLength(3);
   });
 
   it('create: the statement gets the amount, the references and the date; Stage 404 before Contact 404 before Company 404', async () => {

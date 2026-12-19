@@ -46,7 +46,7 @@ describe('MembersService against PostgreSQL (CRM-032)', () => {
     });
     return { id: ws.id, users: userIds };
   };
-  const ctx = (workspaceId: string, role: WorkspaceRole): WorkspaceContext => ({ workspaceId, role });
+  const ctx = (workspaceId: string, role: WorkspaceRole): WorkspaceContext => ({ workspaceId, role, userId: '00000000-0000-4000-8000-0000000000aa' });
   const roleOf = async (workspaceId: string, userId: string) =>
     (await prisma.membership.findUnique({ where: { workspaceId_userId: { workspaceId, userId } } }))?.role ?? null;
   const owners = (workspaceId: string) => prisma.membership.count({ where: { workspaceId, role: 'owner' } });

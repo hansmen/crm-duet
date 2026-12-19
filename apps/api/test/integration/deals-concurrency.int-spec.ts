@@ -41,7 +41,7 @@ describe('deals races against PostgreSQL (CRM-040, ADR 0008)', () => {
     await resetDatabase(prisma);
     workspaceId = (await prisma.workspace.create({ data: { name: 'W' } })).id;
     actorId = (await prisma.user.create({ data: { email: `actor-${randomUUID()}@race.test` } })).id; // events carry the actor (FK)
-    ctx = { workspaceId, role: 'admin' };
+    ctx = { workspaceId, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
   });
 
   type Outcome = { ok: true; value: unknown } | { ok: false; error: Error };

@@ -9,9 +9,13 @@ import {
   ApiOperation,
   ApiParam,
   ApiPayloadTooLargeResponse,
+  ApiConflictResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { CurrentIdempotency, Idempotent } from '../idempotency/idempotency.decorator.js';
+import { IDEMPOTENCY_CONFLICT_DOC, IDEMPOTENCY_MISMATCH_DOC, REPLAYED_HEADER_DOC, type IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { CurrentAuth } from '../auth/current-auth.decorator.js';
 import type { AuthContext } from '../auth/token.service.js';
 import { WorkspaceQuotaService } from '../common/workspace-quota.service.js';
@@ -61,15 +65,22 @@ export class TasksController {
   }
 
   @Post()
+  @Idempotent('tasks.create', TasksService, 'get')
   @ApiOperation({ summary: `Create a task (any member). ${REFS_NOTE}` })
-  @ApiCreatedResponse({ standardSchema: TaskView })
-  @ApiBadRequestResponse({ description: 'Invalid body' })
+  @ApiCreatedResponse({ standardSchema: TaskView, headers: REPLAYED_HEADER_DOC })
+  @ApiConflictResponse({ description: IDEMPOTENCY_CONFLICT_DOC })
+  @ApiUnprocessableEntityResponse({ description: IDEMPOTENCY_MISMATCH_DOC })
+  @ApiBadRequestResponse({ description: 'Invalid body, or invalid `Idempotency-Key`' })
   @ApiForbiddenResponse({ description: CSRF })
   @ApiNotFoundResponse({ description: REFS_NOT_FOUND })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
-  async create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateTaskBody }) body: CreateTaskBody) {
+  async create(
+    @CurrentWorkspace() ws: WorkspaceContext,
+    @Body({ schema: CreateTaskBody }) body: CreateTaskBody,
+    @CurrentIdempotency() idem: IdempotencyClaim | undefined,
+  ) {
     await this.quota.assertRoom(ws.workspaceId, 'tasks');
-    return this.tasks.create(ws, body);
+    return this.tasks.create(ws, body, idem);
   }
 
   @Get(':taskId')

@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import { ownedWorkspacesLock } from '../common/advisory-locks.js';
 import type { Env } from '../config/env.schema.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -47,7 +48,9 @@ export class WorkspacesService {
   async create(userId: string, name: string): Promise<WorkspaceView> {
     const limit = this.config.get('MAX_OWNED_WORKSPACES', { infer: true }); // read on every call (AC2.12)
     const { names, types } = stageArrays(DEFAULT_PIPELINE.stages);
-    const [, rows] = await this.prisma.$transaction(
+    const [, rows] = await auditedTransaction<[number, { id: string; name: string; createdAt: Date }[]]>(
+      this.prisma,
+      userId,
       [
         ownedWorkspacesLock(this.prisma, userId),
         this.prisma.$queryRaw<{ id: string; name: string; createdAt: Date }[]>`
@@ -72,7 +75,7 @@ export class WorkspacesService {
           SELECT id, name, created_at AS "createdAt" FROM ws`,
       ],
       // Explicit: in REPEATABLE READ/SERIALIZABLE the snapshot would be taken by the first statement, before the lock.
-      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      { readCommitted: true },
     );
     const row = rows[0];
     if (!row) throw new ConflictException(`Workspace limit reached: you can own at most ${limit} workspaces`);
@@ -88,11 +91,9 @@ export class WorkspacesService {
 
   async rename(ctx: WorkspaceContext, name: string): Promise<WorkspaceView> {
     try {
-      const ws = await this.prisma.workspace.update({
-        where: { id: ctx.workspaceId },
-        data: { name },
-        select: workspaceSelect,
-      });
+      const [ws] = await auditedTransaction<[{ id: string; name: string; createdAt: Date }]>(this.prisma, ctx.userId, [
+        this.prisma.workspace.update({ where: { id: ctx.workspaceId }, data: { name }, select: workspaceSelect }),
+      ]);
       return this.view(ws, ctx);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') throw notFound();

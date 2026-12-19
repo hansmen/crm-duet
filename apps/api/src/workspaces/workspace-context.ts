@@ -6,6 +6,8 @@ export type WorkspaceRole = 'owner' | 'admin' | 'member';
 export interface WorkspaceContext {
   workspaceId: string;
   role: WorkspaceRole;
+  /** The authenticated caller; the actor of every audited write (CRM-046). */
+  userId: string;
 }
 
 export type WorkspaceRequest = AuthenticatedRequest & { workspace?: WorkspaceContext };

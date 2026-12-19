@@ -24,7 +24,7 @@ describe('CompaniesService races against PostgreSQL (CRM-007)', () => {
   beforeEach(async () => {
     await resetDatabase(prisma);
     workspaceId = (await prisma.workspace.create({ data: { name: 'W' } })).id;
-    ctx = { workspaceId, role: 'admin' };
+    ctx = { workspaceId, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
   });
 
   const newCompany = async (deleted = false) =>

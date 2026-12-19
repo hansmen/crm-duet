@@ -1,8 +1,9 @@
-import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue, Worker } from 'bullmq';
 import type { Env } from '../config/env.schema.js';
 import { JOB_ATTACHMENT_PURGE, JOB_ATTACHMENT_SWEEP, MAINTENANCE_QUEUE } from '../queue/queue.constants.js';
+import { MaintenanceJobs } from '../queue/maintenance-jobs.js';
 import { QUEUE_OPTIONS, REMOVE_ON_FAIL_AGE_SECONDS, type QueueOptions } from '../queue/queue.options.js';
 import { errorLabel } from '../queue/queue.service.js';
 import { AttachmentPurgeService } from './attachment-purge.service.js';
@@ -11,7 +12,8 @@ const CLOSE_TIMEOUT_MS = 5000;
 
 /**
  * CRM-042: two BullMQ job schedulers (repeatable jobs, ADR 0011) on the `maintenance` queue: the trash purge and the orphan
- * sweep. `upsertJobScheduler` is idempotent, so every instance may call it on boot; BullMQ hands each tick to ONE worker.
+ * sweep. CRM-046: this class owns the ONE worker of the queue, so it also runs (and schedules) the jobs other modules put
+ * into `MaintenanceJobs` (idempotency cleanup, audit retention). `upsertJobScheduler` is idempotent, so every instance may call it on boot; BullMQ hands each tick to ONE worker.
  * Off when QUEUE_WORKER_ENABLED=false, ATTACHMENT_PURGE_ENABLED=false or NODE_ENV=test (tests call the service). Registration
  * is not awaited (Redis may be down at boot); a failure is logged by name only and retried at the next start.
  */
@@ -29,10 +31,16 @@ export class AttachmentPurgeScheduler implements OnApplicationBootstrap, OnModul
     private readonly purge: AttachmentPurgeService,
     private readonly config: ConfigService<Env, true>,
     @Inject(QUEUE_OPTIONS) private readonly options: QueueOptions,
+    @Optional() private readonly jobs?: MaintenanceJobs,
   ) {}
 
+  private get attachmentJobs(): boolean {
+    return this.config.get('ATTACHMENT_PURGE_ENABLED', { infer: true });
+  }
+
   get enabled(): boolean {
-    return this.options.workerEnabled && this.config.get('ATTACHMENT_PURGE_ENABLED', { infer: true }) && this.config.get('NODE_ENV', { infer: true }) !== 'test';
+    const anything = this.attachmentJobs || (this.jobs?.list().length ?? 0) > 0;
+    return this.options.workerEnabled && anything && this.config.get('NODE_ENV', { infer: true }) !== 'test';
   }
 
   onApplicationBootstrap(): void {
@@ -47,10 +55,16 @@ export class AttachmentPurgeScheduler implements OnApplicationBootstrap, OnModul
     this.worker.on('failed', (job, err) => this.logger.warn(`Job ${job?.name ?? '?'} failed: ${errorLabel(err)}`));
     const jobOptions = { attempts: 1, removeOnComplete: true, removeOnFail: { age: REMOVE_ON_FAIL_AGE_SECONDS } };
     const minutes = (key: 'ATTACHMENT_PURGE_INTERVAL_MINUTES' | 'ATTACHMENT_SWEEP_INTERVAL_MINUTES') => this.config.get(key, { infer: true }) * 60_000;
-    void Promise.all([
-      queue.upsertJobScheduler(JOB_ATTACHMENT_PURGE, { every: minutes('ATTACHMENT_PURGE_INTERVAL_MINUTES') }, { name: JOB_ATTACHMENT_PURGE, opts: jobOptions }),
-      queue.upsertJobScheduler(JOB_ATTACHMENT_SWEEP, { every: minutes('ATTACHMENT_SWEEP_INTERVAL_MINUTES') }, { name: JOB_ATTACHMENT_SWEEP, opts: jobOptions }),
-    ]).catch(warn('Could not register the attachment job schedulers'));
+    const registrations = [
+      ...(this.attachmentJobs
+        ? [
+            queue.upsertJobScheduler(JOB_ATTACHMENT_PURGE, { every: minutes('ATTACHMENT_PURGE_INTERVAL_MINUTES') }, { name: JOB_ATTACHMENT_PURGE, opts: jobOptions }),
+            queue.upsertJobScheduler(JOB_ATTACHMENT_SWEEP, { every: minutes('ATTACHMENT_SWEEP_INTERVAL_MINUTES') }, { name: JOB_ATTACHMENT_SWEEP, opts: jobOptions }),
+          ]
+        : []),
+      ...(this.jobs?.list() ?? []).map((job) => queue.upsertJobScheduler(job.name, { every: job.everyMs }, { name: job.name, opts: jobOptions })),
+    ];
+    void Promise.all(registrations).catch(warn('Could not register the maintenance job schedulers'));
   }
 
   /** Public for tests. One job at a time per instance (BullMQ default concurrency 1); the guard also covers a direct call. */
@@ -63,7 +77,11 @@ export class AttachmentPurgeScheduler implements OnApplicationBootstrap, OnModul
     try {
       if (name === JOB_ATTACHMENT_PURGE) await this.purge.purgeExpired();
       else if (name === JOB_ATTACHMENT_SWEEP) this.sweepCursor = (await this.purge.sweepOrphans({ cursor: this.sweepCursor })).nextCursor;
-      else throw new Error(`No handler for job ${name}`);
+      else {
+        const job = this.jobs?.get(name);
+        if (!job) throw new Error(`No handler for job ${name}`);
+        await job.run();
+      }
     } finally {
       this.running = false;
       this.onIdle?.();

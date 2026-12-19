@@ -340,3 +340,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 | [CRM-042,043] [@orchestrator] [MERGED] PR #21 → main 64e4d17
 2026-12-19 | [CRM-046] [@orchestrator] [IN-PROGRESS] M9: idempotency keys + audit log → next: @solution-architect
 2026-12-19 | [CRM-046] [@solution-architect] [DONE] design.md (30 AC) + ADR 0014: idempotency keys in PG committed in the business batch; audit via row triggers → next: @database-engineer (spike: set_config in batch + db:drift)
+2026-12-19 | [CRM-046] [@backend-developer] [IN-PROGRESS] implementing design.md: migration + triggers, audit module, idempotency interceptor, tests
+2026-12-19 | [CRM-046] [@backend-developer] [DONE] spike a/b PASS; migration 20261219140000 + audit/idempotency modules; unit 1677, e2e 1356 pass, drift clean; not committed → next: @qa-engineer ∥ @code-reviewer

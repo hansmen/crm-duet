@@ -43,7 +43,7 @@ describe('activities races against PostgreSQL (CRM-039, ADR 0008, ADR 0010)', ()
     actorId = (await prisma.user.create({ data: { email: `actor-${randomUUID()}@race.test` } })).id;
     otherId = (await prisma.user.create({ data: { email: `other-${randomUUID()}@race.test` } })).id;
     await prisma.membership.createMany({ data: [{ workspaceId, userId: actorId, role: 'admin' }, { workspaceId, userId: otherId, role: 'member' }] });
-    ctx = { workspaceId, role: 'admin' };
+    ctx = { workspaceId, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
     created.length = 0;
   });
 

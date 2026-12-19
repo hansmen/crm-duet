@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import { pipelineStagesLock } from '../common/advisory-locks.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { scoped } from '../common/soft-delete.js';
@@ -33,6 +34,8 @@ import type {
   UpdateStageBody,
 } from './pipelines.schemas.js';
 import { STAGE_SELECT, toStageView } from './pipelines.views.js';
+
+type StageRecord = Prisma.StageGetPayload<{ select: typeof STAGE_SELECT }>;
 
 const pipelineNotFound = () => new NotFoundException('Pipeline not found');
 const stageNotFound = () => new NotFoundException('Stage not found');
@@ -93,7 +96,9 @@ export class StagesService {
     if (b.name !== undefined) data.name = b.name;
     if (b.type !== undefined) data.type = b.type;
     const [, rows] = await this.mapNameConflict(
-      this.prisma.$transaction(
+      auditedTransaction<[number, StageRecord[]]>(
+        this.prisma,
+        ctx.userId,
         [
           pipelineStagesLock(this.prisma, ctx.workspaceId, { pipelineId }),
           this.prisma.stage.updateManyAndReturn({
@@ -102,7 +107,7 @@ export class StagesService {
             select: STAGE_SELECT,
           }),
         ],
-        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+        { readCommitted: true },
       ),
     );
     if (rows.length === 1) return toStageView(rows[0]!);
@@ -153,9 +158,9 @@ export class StagesService {
   /** `[pipelineStagesLock, statement]` at READ COMMITTED; resolves to the rows of the statement. */
   private async write<T>(statement: Prisma.PrismaPromise<T[]>, ctx: WorkspaceContext, pipelineId: string): Promise<T[]> {
     const [, rows] = await this.mapNameConflict(
-      this.prisma.$transaction([pipelineStagesLock(this.prisma, ctx.workspaceId, { pipelineId }), statement], {
-        // Explicit: in REPEATABLE READ/SERIALIZABLE the snapshot would be taken by the first statement, before the lock.
-        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+      // readCommitted is explicit: in REPEATABLE READ/SERIALIZABLE the snapshot would be taken by the first statement, before the lock.
+      auditedTransaction<[number, T[]]>(this.prisma, ctx.userId, [pipelineStagesLock(this.prisma, ctx.workspaceId, { pipelineId }), statement], {
+        readCommitted: true,
       }),
     );
     return rows;

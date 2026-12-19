@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import { escapeLike } from '../common/escape-like.js';
 import type { Page } from '../common/pagination.js';
 import { isForeignKeyViolation } from '../common/prisma-errors.js';
@@ -6,6 +8,7 @@ import { scoped, type RecordState } from '../common/soft-delete.js';
 import { loadTargetRefs } from '../common/target-refs.js';
 import { COMPANY_NOT_FOUND_MESSAGE, CONTACT_NOT_FOUND_MESSAGE, DEAL_NOT_FOUND_MESSAGE } from '../deals/deals.constants.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hasRole } from '../workspaces/min-role.decorator.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -105,23 +108,32 @@ export class TasksService {
     return (await this.withRefs(ctx, [row]))[0]!;
   }
 
-  async create(ctx: WorkspaceContext, b: CreateTaskBody): Promise<TaskView> {
+  async create(ctx: WorkspaceContext, b: CreateTaskBody, idem?: IdempotencyClaim): Promise<TaskView> {
     const refs = await this.checkRefs(ctx, b);
     if (refs) throw refs;
+    const id = randomUUID(); // generated here so that the idempotency commit knows it without a read (ADR 0014)
     try {
-      const row = await this.prisma.task.create({
-        data: {
-          workspaceId: ctx.workspaceId,
-          title: b.title,
-          description: b.description ?? null,
-          dueAt: b.dueAt ? new Date(b.dueAt) : null,
-          assigneeId: b.assigneeId ?? null,
-          contactId: b.contactId ?? null,
-          companyId: b.companyId ?? null,
-          dealId: b.dealId ?? null,
-        },
-        select: SELECT,
-      });
+      const [row] = await auditedTransaction<[PrismaTask]>(
+        this.prisma,
+        ctx.userId,
+        [
+          this.prisma.task.create({
+            data: {
+              id,
+              workspaceId: ctx.workspaceId,
+              title: b.title,
+              description: b.description ?? null,
+              dueAt: b.dueAt ? new Date(b.dueAt) : null,
+              assigneeId: b.assigneeId ?? null,
+              contactId: b.contactId ?? null,
+              companyId: b.companyId ?? null,
+              dealId: b.dealId ?? null,
+            },
+            select: SELECT,
+          }),
+        ],
+        { idempotency: idem && { claim: idem, entity: 'task', resourceId: id } },
+      );
       return (await this.withRefs(ctx, [row]))[0]!;
     } catch (err) {
       throw isForeignKeyViolation(err, TASK_ASSIGNEE_FKEY) ? assigneeNotFound() : err; // R1: the member left meanwhile
@@ -145,7 +157,9 @@ export class TasksService {
       else Object.assign(data, { [key]: v });
     }
     try {
-      const rows = await this.prisma.task.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId), id }, data, select: SELECT });
+      const [rows] = await auditedTransaction<[PrismaTask[]]>(this.prisma, ctx.userId, [
+        this.prisma.task.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId), id }, data, select: SELECT }),
+      ]);
       if (rows.length !== 1) throw taskNotFound();
       return (await this.withRefs(ctx, rows))[0]!;
     } catch (err) {
@@ -154,16 +168,16 @@ export class TasksService {
   }
 
   async remove(ctx: WorkspaceContext, id: string): Promise<void> {
-    const { count } = await this.prisma.task.updateMany({ where: { ...scoped(ctx.workspaceId), id }, data: { deletedAt: new Date() } });
+    const [{ count }] = await auditedTransaction<[{ count: number }]>(this.prisma, ctx.userId, [
+      this.prisma.task.updateMany({ where: { ...scoped(ctx.workspaceId), id }, data: { deletedAt: new Date() } }),
+    ]);
     if (count !== 1) throw taskNotFound();
   }
 
   async restore(ctx: WorkspaceContext, id: string): Promise<TaskView> {
-    const rows = await this.prisma.task.updateManyAndReturn({
-      where: { ...scoped(ctx.workspaceId, 'deleted'), id },
-      data: { deletedAt: null },
-      select: SELECT,
-    });
+    const [rows] = await auditedTransaction<[PrismaTask[]]>(this.prisma, ctx.userId, [
+      this.prisma.task.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId, 'deleted'), id }, data: { deletedAt: null }, select: SELECT }),
+    ]);
     if (rows.length !== 1) throw taskNotFound();
     return (await this.withRefs(ctx, rows))[0]!;
   }

@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import { escapeLike } from '../common/escape-like.js';
 import type { Page } from '../common/pagination.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { scoped } from '../common/soft-delete.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hasRole } from '../workspaces/min-role.decorator.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -117,23 +120,32 @@ export class ContactsService {
     return { items: await this.withCompanies(ctx, rows), total, limit: q.limit, offset: q.offset };
   }
 
-  async create(ctx: WorkspaceContext, b: CreateContactBody): Promise<ContactView> {
+  async create(ctx: WorkspaceContext, b: CreateContactBody, idem?: IdempotencyClaim): Promise<ContactView> {
     if (b.companyId) await this.assertActiveCompany(ctx, b.companyId);
+    const id = randomUUID(); // generated here so that the idempotency commit knows it without a read (ADR 0014)
     let row: ContactRow;
     try {
-      row = await this.prisma.contact.create({
-        data: {
-          workspaceId: ctx.workspaceId,
-          firstName: b.firstName,
-          lastName: b.lastName ?? null,
-          email: b.email ?? null,
-          phone: b.phone ?? null,
-          jobTitle: b.jobTitle ?? null,
-          notes: b.notes ?? null,
-          companyId: b.companyId ?? null,
-        },
-        select: SELECT,
-      });
+      [row] = await auditedTransaction<[ContactRow]>(
+        this.prisma,
+        ctx.userId,
+        [
+          this.prisma.contact.create({
+            data: {
+              id,
+              workspaceId: ctx.workspaceId,
+              firstName: b.firstName,
+              lastName: b.lastName ?? null,
+              email: b.email ?? null,
+              phone: b.phone ?? null,
+              jobTitle: b.jobTitle ?? null,
+              notes: b.notes ?? null,
+              companyId: b.companyId ?? null,
+            },
+            select: SELECT,
+          }),
+        ],
+        { idempotency: idem && { claim: idem, entity: 'contact', resourceId: id } },
+      );
     } catch (err) {
       return mapEmailConflict(err);
     }
@@ -157,7 +169,9 @@ export class ContactsService {
     for (const key of UPDATABLE) if (b[key] !== undefined) Object.assign(data, { [key]: b[key] });
     let rows: ContactRow[];
     try {
-      rows = await this.prisma.contact.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId), id }, data, select: SELECT });
+      [rows] = await auditedTransaction<[ContactRow[]]>(this.prisma, ctx.userId, [
+        this.prisma.contact.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId), id }, data, select: SELECT }),
+      ]);
     } catch (err) {
       return mapEmailConflict(err);
     }
@@ -166,21 +180,18 @@ export class ContactsService {
   }
 
   async remove(ctx: WorkspaceContext, id: string): Promise<void> {
-    const { count } = await this.prisma.contact.updateMany({
-      where: { ...scoped(ctx.workspaceId), id },
-      data: { deletedAt: new Date() },
-    });
+    const [{ count }] = await auditedTransaction<[{ count: number }]>(this.prisma, ctx.userId, [
+      this.prisma.contact.updateMany({ where: { ...scoped(ctx.workspaceId), id }, data: { deletedAt: new Date() } }),
+    ]);
     if (count !== 1) throw contactNotFound();
   }
 
   async restore(ctx: WorkspaceContext, id: string): Promise<ContactView> {
     let rows: ContactRow[];
     try {
-      rows = await this.prisma.contact.updateManyAndReturn({
-        where: { ...scoped(ctx.workspaceId, 'deleted'), id },
-        data: { deletedAt: null },
-        select: SELECT,
-      });
+      [rows] = await auditedTransaction<[ContactRow[]]>(this.prisma, ctx.userId, [
+        this.prisma.contact.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId, 'deleted'), id }, data: { deletedAt: null }, select: SELECT }),
+      ]);
     } catch (err) {
       return mapEmailConflict(err); // the statement did not happen: the row stays deleted
     }

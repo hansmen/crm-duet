@@ -1,5 +1,5 @@
 import { Prisma } from '../generated/prisma/client.js';
-import { isForeignKeyViolation, isUniqueViolation } from './prisma-errors.js';
+import { isForeignKeyViolation, isIdempotencyLeaseLost, isUniqueViolation } from './prisma-errors.js';
 
 const INDEX = 'contacts_workspace_id_email_active_key';
 const known = (code: string, meta?: Record<string, unknown>) =>
@@ -66,5 +66,16 @@ describe('isForeignKeyViolation (CRM-038 AC7.1)', () => {
     expect(isForeignKeyViolation(new Error('x'), FK)).toBe(false);
     expect(isForeignKeyViolation({ code: 'P2003' }, FK)).toBe(false);
     expect(isForeignKeyViolation(undefined, FK)).toBe(false);
+  });
+});
+
+describe('isIdempotencyLeaseLost (CRM-046)', () => {
+  const raw = (originalCode: string) => known('P2010', { driverAdapterError: { cause: { originalCode } } });
+  it('is true only for a database error with SQLSTATE CR409', () => {
+    expect(isIdempotencyLeaseLost(raw('CR409'))).toBe(true);
+    expect(isIdempotencyLeaseLost(raw('23505'))).toBe(false);
+    expect(isIdempotencyLeaseLost(known('P2010'))).toBe(false);
+    expect(isIdempotencyLeaseLost(new Error('CR409'))).toBe(false);
+    expect(isIdempotencyLeaseLost(null)).toBe(false);
   });
 });

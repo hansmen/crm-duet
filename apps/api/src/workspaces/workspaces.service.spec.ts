@@ -16,7 +16,7 @@ function setup(limit = 20) {
     workspace: { findUnique: vi.fn(), update: vi.fn() },
     $executeRaw: vi.fn().mockReturnValue('lock'),
     $queryRaw: vi.fn().mockReturnValue('insert'),
-    $transaction: vi.fn(),
+    $transaction: vi.fn(async (ops: Promise<unknown>[], _options?: unknown) => Promise.all(ops)),
   };
   const config = { get: vi.fn().mockReturnValue(limit) };
   const service = new WorkspacesService(prisma as unknown as PrismaService, config as unknown as ConfigService<Env, true>);
@@ -43,22 +43,22 @@ describe('WorkspacesService', () => {
 
   it('AC2.1 create returns the inserted row as an owner view', async () => {
     const { service, prisma } = setup();
-    prisma.$transaction.mockResolvedValue([1, [{ id: WS, name: 'Acme', createdAt: created }]]);
+    prisma.$transaction.mockResolvedValue([1, 1, [{ id: WS, name: 'Acme', createdAt: created }]]);
     await expect(service.create(USER, 'Acme')).resolves.toEqual({
       id: WS,
       name: 'Acme',
       role: 'owner',
       createdAt: created.toISOString(),
     });
-    // batch of exactly two statements at READ COMMITTED (design 5.2, spike S1)
+    // batch [auditActor, lock, statement] at READ COMMITTED (design 5.2, spike S1; CRM-046)
     const [batch, options] = prisma.$transaction.mock.calls[0]!;
-    expect(batch).toHaveLength(2);
+    expect(batch).toHaveLength(3);
     expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   });
 
   it('AC10.1 U7 the create statement also inserts the default pipeline and its stages from the template', async () => {
     const { service, prisma } = setup();
-    prisma.$transaction.mockResolvedValue([1, [{ id: WS, name: 'Acme', createdAt: created }]]);
+    prisma.$transaction.mockResolvedValue([1, 1, [{ id: WS, name: 'Acme', createdAt: created }]]);
     await service.create(USER, 'Acme');
     const [strings, ...values] = prisma.$queryRaw.mock.calls[0] as [string[], ...unknown[]];
     const sql = strings.join('?');
@@ -73,7 +73,7 @@ describe('WorkspacesService', () => {
 
   it('AC2.11 an empty result means the limit is reached: 409 naming the configured limit', async () => {
     const { service, prisma } = setup(3);
-    prisma.$transaction.mockResolvedValue([1, []]);
+    prisma.$transaction.mockResolvedValue([1, 1, []]);
     const err = await service.create(USER, 'Acme').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConflictException);
     expect((err as ConflictException).message).toBe('Workspace limit reached: you can own at most 3 workspaces');
@@ -81,7 +81,7 @@ describe('WorkspacesService', () => {
 
   it('AC2.12 the limit is read from the config on every call', async () => {
     const { service, prisma, config } = setup();
-    prisma.$transaction.mockResolvedValue([1, []]);
+    prisma.$transaction.mockResolvedValue([1, 1, []]);
     config.get.mockReturnValueOnce(2).mockReturnValueOnce(5);
     await expect(service.create(USER, 'x')).rejects.toThrow('at most 2');
     await expect(service.create(USER, 'x')).rejects.toThrow('at most 5');
@@ -96,7 +96,7 @@ describe('WorkspacesService', () => {
   it('AC3.1 get returns the row with the role from the context', async () => {
     const { service, prisma } = setup();
     prisma.workspace.findUnique.mockResolvedValue({ id: WS, name: 'W', createdAt: created });
-    await expect(service.get({ workspaceId: WS, role: 'admin' })).resolves.toEqual({
+    await expect(service.get({ workspaceId: WS, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' })).resolves.toEqual({
       id: WS,
       name: 'W',
       role: 'admin',
@@ -108,21 +108,21 @@ describe('WorkspacesService', () => {
   it('get: a workspace that vanished after the guard is a 404', async () => {
     const { service, prisma } = setup();
     prisma.workspace.findUnique.mockResolvedValue(null);
-    await expect(service.get({ workspaceId: WS, role: 'owner' })).rejects.toEqual(new NotFoundException('Workspace not found'));
+    await expect(service.get({ workspaceId: WS, role: 'owner', userId: '00000000-0000-4000-8000-0000000000aa' })).rejects.toEqual(new NotFoundException('Workspace not found'));
   });
 
   it('AC4.1 rename updates only the name of ctx.workspaceId', async () => {
     const { service, prisma } = setup();
     prisma.workspace.update.mockResolvedValue({ id: WS, name: 'New', createdAt: created });
-    await expect(service.rename({ workspaceId: WS, role: 'owner' }, 'New')).resolves.toMatchObject({ name: 'New', role: 'owner' });
+    await expect(service.rename({ workspaceId: WS, role: 'owner', userId: '00000000-0000-4000-8000-0000000000aa' }, 'New')).resolves.toMatchObject({ name: 'New', role: 'owner' });
     expect(prisma.workspace.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: WS }, data: { name: 'New' } }));
   });
 
   it('rename: P2025 is a 404, other errors pass through', async () => {
     const { service, prisma } = setup();
     prisma.workspace.update.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('gone', { code: 'P2025', clientVersion: 'x' }));
-    await expect(service.rename({ workspaceId: WS, role: 'owner' }, 'N')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.rename({ workspaceId: WS, role: 'owner', userId: '00000000-0000-4000-8000-0000000000aa' }, 'N')).rejects.toBeInstanceOf(NotFoundException);
     prisma.workspace.update.mockRejectedValueOnce(new Error('boom'));
-    await expect(service.rename({ workspaceId: WS, role: 'owner' }, 'N')).rejects.toThrow('boom');
+    await expect(service.rename({ workspaceId: WS, role: 'owner', userId: '00000000-0000-4000-8000-0000000000aa' }, 'N')).rejects.toThrow('boom');
   });
 });

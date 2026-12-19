@@ -44,25 +44,28 @@ model User {
   activities          Activity[]
   attachments         Attachment[]
   passwordResetTokens PasswordResetToken[]
+  idempotencyKeys     IdempotencyKey[]
 
   @@map("users")
 }
 
 model Workspace {
-  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   // Not unique: the name is not an identifier (BR4).
-  name        String
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  memberships Membership[]
-  companies   Company[]
-  contacts    Contact[]
-  pipelines   Pipeline[]
-  stages      Stage[]
-  deals       Deal[]
-  tasks       Task[]
-  activities  Activity[]
-  attachments Attachment[]
+  name            String
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  memberships     Membership[]
+  companies       Company[]
+  contacts        Contact[]
+  pipelines       Pipeline[]
+  stages          Stage[]
+  deals           Deal[]
+  tasks           Task[]
+  activities      Activity[]
+  attachments     Attachment[]
+  idempotencyKeys IdempotencyKey[]
+  auditEvents     AuditEvent[]
 
   @@map("workspaces")
 }
@@ -443,4 +446,49 @@ model Attachment {
   @@index([deletedAt])
   @@index([uploaderId])
   @@map("attachments")
+}
+
+// CRM-046 (ADR 0014): one row per Idempotency-Key claim of a create route. Scope = (workspace, user, route id, key).
+// `state` is CHECKed ('pending' | 'completed') in the migration; `crm_idempotency_commit` (migration SQL) marks it completed
+// inside the business batch. All times are the database clock.
+model IdempotencyKey {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId    String    @map("workspace_id") @db.Uuid
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId         String    @map("user_id") @db.Uuid
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  routeId        String    @map("route_id")
+  key            String
+  requestHash    String    @map("request_hash") @db.Char(64)
+  state          String
+  leaseToken     String    @map("lease_token") @db.Uuid
+  lockedUntil    DateTime  @map("locked_until") @db.Timestamptz(3)
+  resourceId     String?   @map("resource_id") @db.Uuid
+  responseStatus Int?      @map("response_status") @db.SmallInt
+  responseBody   Json?     @map("response_body") @db.JsonB
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+
+  @@unique([workspaceId, userId, routeId, key], map: "idempotency_keys_scope_key")
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+// CRM-046 (ADR 0014): append-only audit trail, written ONLY by the row triggers `crm_audit_row` (migration SQL) in the
+// transaction of the change. `actorId` has no foreign key on purpose: deleting a user must not rewrite history.
+// `action` and `entityType` are CHECKed in the migration.
+model AuditEvent {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actorId     String?   @map("actor_id") @db.Uuid
+  action      String
+  entityType  String    @map("entity_type")
+  entityId    String    @map("entity_id") @db.Uuid
+  changes     Json      @db.JsonB
+  createdAt   DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+  @@index([workspaceId, createdAt, id])
+  @@index([workspaceId, entityType, entityId, createdAt, id])
+  @@map("audit_events")
 }

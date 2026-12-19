@@ -16,9 +16,10 @@ const NOW = new Date('2026-12-14T10:00:00.000Z');
 const HOSTILE = "x'; DROP TABLE stages;--";
 const STAGES = { names: ['A', HOSTILE], types: ['open', 'won'] as ('open' | 'won')[] };
 
+const NEWID = '99999999-9999-4999-8999-999999999999';
 /** `{ name, sql }`: the constant text of a statement with `?` where a parameter goes, and its bound values. */
 const built: [string, Prisma.Sql, unknown[]][] = [
-  ['createPipelineSql', createPipelineSql(WS, HOSTILE, STAGES, NOW), [WS, HOSTILE, NOW]],
+  ['createPipelineSql', createPipelineSql(WS, HOSTILE, STAGES, NOW, NEWID), [WS, HOSTILE, NOW]],
   ['restorePipelineSql', restorePipelineSql(WS, P, NOW), [WS, P, NOW]],
   ['createStageSql', createStageSql(WS, P, { name: HOSTILE, type: 'won', position: 3 }, NOW), [WS, P, HOSTILE, 'won', 3, NOW]],
   ['deleteStageSql', deleteStageSql(WS, P, S, NOW), [WS, P, S, NOW]],
@@ -136,7 +137,7 @@ describe.each(built)('%s (AC11.21, R3)', (_name, sql, expectedValues) => {
 
 describe('statements: shape and gates', () => {
   it('createPipelineSql: gate on limit, name and distinct stage names; stages from unnest with ordinality - 1; limit as a parameter', () => {
-    const sql = createPipelineSql(WS, 'N', STAGES, NOW);
+    const sql = createPipelineSql(WS, 'N', STAGES, NOW, NEWID);
     const t = text(sql);
     expect(t).toMatch(/WHERE "underLimit" AND "nameFree" AND "stagesDistinct"/);
     expect(t).toMatch(/unnest\(\?::text\[\], \?::stage_type\[\]\) WITH ORDINALITY/);
