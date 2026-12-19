@@ -28,7 +28,7 @@ describe('attachment purge, orphan sweep and owner quota (CRM-042, CRM-043)', ()
   let dealId: string;
 
   beforeAll(async () => {
-    ({ app, prisma, server, storageRoot: root } = await createTestApp({ env: { QUOTA_OWNER_ATTACHMENT_BYTES: '1048576' } }));
+    ({ app, prisma, server, storageRoot: root } = await createTestApp({ env: { QUOTA_OWNER_ATTACHMENT_BYTES: '1048576', ATTACHMENT_ORPHAN_SWEEP_ENABLED: 'true' } }));
     await resetDatabase(prisma);
     fx = await createTenantFixture(server, prisma);
     await resetPipelines(prisma, [fx.A.id, fx.B.id]);
@@ -128,7 +128,7 @@ describe('attachment purge, orphan sweep and owner quota (CRM-042, CRM-043)', ()
       const orphanOld = await plant(fx.A.id, randomUUID(), 25);
       const orphanOtherWs = await plant(randomUUID(), randomUUID(), 48);
       const orphanYoung = await plant(fx.A.id, randomUUID(), 1);
-      const result = await purge.sweepOrphans();
+      const result = await purge.sweepOrphans({ maxFraction: 1 });
       expect(result).toMatchObject({ scanned: 5, deleted: 2 });
       expect(result.nextCursor).toBeUndefined();
       const left = await filesIn(root);
@@ -140,18 +140,18 @@ describe('attachment purge, orphan sweep and owner quota (CRM-042, CRM-043)', ()
     it('an object whose id belongs to ANOTHER workspace is still an orphan (the row must match workspace and id)', async () => {
       const a = await upload();
       const ghost = await plant(randomUUID(), a.id, 30);
-      await purge.sweepOrphans();
+      await purge.sweepOrphans({ maxFraction: 1 });
       expect(await filesIn(root)).toEqual([`ws/${fx.A.id}/${a.id}`]);
       expect(await filesIn(root)).not.toContain(ghost);
     });
 
     it('is resumable: a small batch returns a cursor, and the following run continues after it', async () => {
       for (let i = 0; i < 3; i++) await plant(fx.A.id, randomUUID(), 30);
-      const first = await purge.sweepOrphans(new Date(), undefined, 1);
+      const first = await purge.sweepOrphans({ batchSize: 1, maxFraction: 1 });
       expect(first.scanned).toBeGreaterThan(0);
       let cursor = first.nextCursor;
       let guard = 0;
-      while (cursor && guard++ < 10) cursor = (await purge.sweepOrphans(new Date(), cursor, 1)).nextCursor;
+      while (cursor && guard++ < 10) cursor = (await purge.sweepOrphans({ cursor, batchSize: 1, maxFraction: 1 })).nextCursor;
       expect(await filesIn(root)).toEqual([]);
     });
   });

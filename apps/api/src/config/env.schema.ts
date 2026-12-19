@@ -160,6 +160,10 @@ export const envSchema = z
     // CRM-042 (temporary policy, CRM-044): the trash is purged for good after this many days; orphan objects older than the minimum age are swept.
     ATTACHMENT_TRASH_RETENTION_DAYS: intEnv(1, 3650, 30),
     ATTACHMENT_ORPHAN_MIN_AGE_HOURS: intEnv(1, 720, 24),
+    // The orphan sweep is a SEPARATE deletion path (the user approved only the trash purge): off by default = dry-run (counts, logs);
+    // a run that finds more than MAX_PER_RUN candidates, or more than 10% of the old objects it scanned, deletes nothing.
+    ATTACHMENT_ORPHAN_SWEEP_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('false'),
+    ATTACHMENT_ORPHAN_SWEEP_MAX_PER_RUN: intEnv(1, 100_000, 100),
     ATTACHMENT_PURGE_BATCH_SIZE: intEnv(1, 1000, 100),
     // BullMQ job schedulers (ADR 0011); need QUEUE_WORKER_ENABLED too, and never run when NODE_ENV=test.
     ATTACHMENT_PURGE_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('true'),

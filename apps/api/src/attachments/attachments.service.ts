@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { scoped, type RecordState } from '../common/soft-delete.js';
+import { databaseNow } from '../common/database-now.js';
 import type { Page } from '../common/pagination.js';
 import type { Env } from '../config/env.schema.js';
 import { COMPANY_NOT_FOUND_MESSAGE, CONTACT_NOT_FOUND_MESSAGE, DEAL_NOT_FOUND_MESSAGE } from '../deals/deals.constants.js';
@@ -111,7 +112,7 @@ export class AttachmentsService {
     const ws = ctx.workspaceId;
     const [key, id] = targetOf(q);
     // The trash lists only what can still be restored: a file past its retention is about to be purged (CRM-042)
-    const where = { ...scoped(ws, state), ...(state === 'deleted' ? this.restorable() : {}), [key]: id, ...this.activeTarget(ws, key) } as Prisma.AttachmentWhereInput;
+    const where = { ...scoped(ws, state), ...(state === 'deleted' ? await this.restorable() : {}), [key]: id, ...this.activeTarget(ws, key) } as Prisma.AttachmentWhereInput;
     const [rows, total] = await Promise.all([
       this.prisma.attachment.findMany({ where, select: SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: q.limit, skip: q.offset }),
       this.prisma.attachment.count({ where }),
@@ -165,7 +166,7 @@ export class AttachmentsService {
   async restore(ctx: WorkspaceContext, id: string): Promise<AttachmentView> {
     const ws = ctx.workspaceId;
     const rows = await this.prisma.attachment.updateManyAndReturn({
-      where: { ...scoped(ws, 'deleted'), ...this.restorable(), id, ...this.anyActiveTarget(ws) },
+      where: { ...scoped(ws, 'deleted'), ...(await this.restorable()), id, ...this.anyActiveTarget(ws) },
       data: { deletedAt: null },
       select: SELECT,
     });
@@ -174,8 +175,8 @@ export class AttachmentsService {
   }
 
   /** CRM-042: past the retention window a file in the trash is as good as gone: restore says 404 (the same answer as after the purge). */
-  private restorable(): Prisma.AttachmentWhereInput {
-    return { AND: [{ deletedAt: { gte: trashCutoff(new Date(), this.config.get('ATTACHMENT_TRASH_RETENTION_DAYS', { infer: true })) } }] };
+  private async restorable(): Promise<Prisma.AttachmentWhereInput> {
+    return { AND: [{ deletedAt: { gte: trashCutoff(await databaseNow(this.prisma), this.config.get('ATTACHMENT_TRASH_RETENTION_DAYS', { infer: true })) } }] };
   }
 
   private async findVisible(ws: string, id: string): Promise<Row | null> {

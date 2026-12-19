@@ -23,6 +23,7 @@ export class AttachmentPurgeScheduler implements OnApplicationBootstrap, OnModul
   /** Where the sweep continues (kept in memory: a restart starts a new walk, which is only slower). */
   private sweepCursor: string | undefined;
   private running = false;
+  private onIdle: (() => void) | undefined;
 
   constructor(
     private readonly purge: AttachmentPurgeService,
@@ -54,27 +55,38 @@ export class AttachmentPurgeScheduler implements OnApplicationBootstrap, OnModul
 
   /** Public for tests. One job at a time per instance (BullMQ default concurrency 1); the guard also covers a direct call. */
   async handle(name: string): Promise<void> {
-    if (this.running) return;
+    if (this.running) {
+      this.logger.warn(`Job ${name} skipped: the previous job is still running`);
+      return;
+    }
     this.running = true;
     try {
       if (name === JOB_ATTACHMENT_PURGE) await this.purge.purgeExpired();
-      else if (name === JOB_ATTACHMENT_SWEEP) this.sweepCursor = (await this.purge.sweepOrphans(new Date(), this.sweepCursor)).nextCursor;
+      else if (name === JOB_ATTACHMENT_SWEEP) this.sweepCursor = (await this.purge.sweepOrphans({ cursor: this.sweepCursor })).nextCursor;
       else throw new Error(`No handler for job ${name}`);
     } finally {
       this.running = false;
+      this.onIdle?.();
     }
   }
 
+  /** Waits for the job in progress (at most CLOSE_TIMEOUT_MS, as `WorkerHost`), then closes the worker with force and the queue. Jobs are idempotent: one cut off is simply repeated. */
   async onModuleDestroy(): Promise<void> {
     const { worker, queue } = this;
     this.worker = this.queue = undefined;
     let timer: NodeJS.Timeout | undefined;
-    await Promise.race([
-      Promise.all([worker?.close(true), queue?.close()]).catch(() => undefined),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, CLOSE_TIMEOUT_MS);
-      }),
-    ]);
+    const deadline = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CLOSE_TIMEOUT_MS);
+    });
+    if (this.running) {
+      await Promise.race([
+        new Promise<void>((resolve) => {
+          this.onIdle = resolve;
+        }),
+        deadline,
+      ]);
+    }
+    await Promise.race([Promise.all([worker?.close(true), queue?.close()]).catch(() => undefined), deadline]);
     clearTimeout(timer);
   }
 }

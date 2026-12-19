@@ -75,7 +75,7 @@ describe('AttachmentPurgeScheduler (CRM-042, ADR 0011)', () => {
     expect(purge.purgeExpired).toHaveBeenCalledTimes(1);
     await scheduler.handle(JOB_ATTACHMENT_SWEEP);
     await scheduler.handle(JOB_ATTACHMENT_SWEEP);
-    expect(purge.sweepOrphans.mock.calls.map((c) => c[1])).toEqual([undefined, 'next']);
+    expect(purge.sweepOrphans.mock.calls.map((c) => c[0])).toEqual([{ cursor: undefined }, { cursor: 'next' }]);
     await expect(scheduler.handle('other')).rejects.toThrow('No handler for job other');
   });
 
@@ -85,5 +85,23 @@ describe('AttachmentPurgeScheduler (CRM-042, ADR 0011)', () => {
     await scheduler.onModuleDestroy();
     expect(workerClose).toHaveBeenCalled();
     expect(queueClose).toHaveBeenCalled();
+  });
+
+  it('a job that arrives while another runs is skipped with a warning, and shutdown waits for the running job (up to 5 s)', async () => {
+    const { scheduler, purge } = make();
+    let finish!: () => void;
+    purge.purgeExpired.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    scheduler.onApplicationBootstrap();
+    workerClose.mockClear();
+    const running = scheduler.handle(JOB_ATTACHMENT_PURGE);
+    await scheduler.handle(JOB_ATTACHMENT_SWEEP); // skipped
+    expect(purge.sweepOrphans).not.toHaveBeenCalled();
+    const closing = scheduler.onModuleDestroy();
+    await new Promise((r) => setImmediate(r));
+    expect(workerClose).not.toHaveBeenCalled(); // still waiting for the job
+    finish();
+    await running;
+    await closing;
+    expect(workerClose).toHaveBeenCalled();
   });
 });

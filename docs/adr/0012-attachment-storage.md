@@ -43,7 +43,7 @@ instance today.
 7. **Soft delete keeps the bytes, for a limited time.** Restore must work, so the bytes stay while the row is in the trash.
    **Temporary policy (user decision 2026-12-19, to be revisited: CRM-044):** after `ATTACHMENT_TRASH_RETENTION_DAYS` (30) a
    file is purged for good (object first, then row; BullMQ job scheduler, ADR 0011) and restore answers 404; the trash list
-   shows `purgeAt`. Objects without a row older than 24 h are swept by a second scheduled job (`StorageDriver.list`).
+   shows `purgeAt`. The user approved ONLY the purge of the trash. Objects without a row older than 24 h are swept by a second scheduled job (`StorageDriver.list`), which is a separate deletion path and **stays off by default** (`ATTACHMENT_ORPHAN_SWEEP_ENABLED=false`: dry-run, it only logs the candidates); when enabled it has a circuit breaker (more than `ATTACHMENT_ORPHAN_SWEEP_MAX_PER_RUN` candidates or more than 10% of the old objects scanned: nothing is deleted, an error is logged).
    Quotas count rows and bytes **including** soft-deleted rows until they are purged, per workspace
    (`QUOTA_ATTACHMENT_BYTES`) and per account, i.e. the oldest owner of the workspace (`QUOTA_OWNER_ATTACHMENT_BYTES`, CRM-043).
    Design: `docs/work/CRM-042-attachment-purge/design.md`.

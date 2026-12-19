@@ -35,7 +35,9 @@ function setup(over: { quota?: Partial<{ n: number; bytes: number }>; limits?: P
   const company: Record<string, unknown> = { findFirst: { id: O } };
   const deal: Record<string, unknown> = { findFirst: { id: D } };
   const membership: Record<string, unknown> = { findMany: [{ userId: ME, user: { email: 'me@x.test' } }] };
-  const queryRaw = vi.fn().mockResolvedValue([{ n: over.quota?.n ?? 0, bytes: BigInt(over.quota?.bytes ?? 0) }]);
+  const usage = [{ n: over.quota?.n ?? 0, bytes: BigInt(over.quota?.bytes ?? 0) }];
+  // `databaseNow` (restore, trash) asks for the clock; every other raw query is a quota query (indexes in the tests below)
+  const queryRaw = vi.fn((strings: TemplateStringsArray, ..._values: unknown[]): Promise<unknown[]> => Promise.resolve(strings.join('?').includes('now()') ? [{ now: new Date() }] : usage));
   const { prisma, calls } = guardedPrisma({ attachment, contact, company, deal, membership }, { allow: { $queryRaw: queryRaw } });
   const config = new ConfigService<Env, true>({ QUOTA_ATTACHMENTS: 3, QUOTA_ATTACHMENT_BYTES: 1_000_000, QUOTA_OWNER_ATTACHMENT_BYTES: 5_000_000, ATTACHMENT_TRASH_RETENTION_DAYS: 30, ...over.limits });
   return { service: new AttachmentsService(prisma, config, driver), driver, calls: calls as PrismaCall[], attachment, contact, deal, queryRaw };
@@ -80,7 +82,7 @@ describe('AttachmentsService tenant guard (AC25, ADR 0006/0007)', () => {
   it('the raw SQL of the quota names workspace_id and binds the workspace', async () => {
     const h = setup();
     await h.service.upload(member, ME, upq({ dealId: D }), file);
-    const [strings, ...values] = h.queryRaw.mock.calls[0]! as [string[], ...unknown[]];
+    const [strings, ...values] = h.queryRaw.mock.calls[0]! as unknown as [string[], ...unknown[]];
     expect(strings.join('?')).toContain('WHERE workspace_id = ?::uuid');
     expect(values).toEqual([WS]);
   });
@@ -275,7 +277,7 @@ describe('owner account quota (CRM-043) and trash retention (CRM-042)', () => {
   it('the second raw query is the owner usage: it names memberships and attachments, binds only the workspace', async () => {
     const h = setup();
     await h.service.upload(member, ME, upq({ dealId: D }), file);
-    const [strings, ...values] = h.queryRaw.mock.calls[1]! as [string[], ...unknown[]];
+    const [strings, ...values] = h.queryRaw.mock.calls[1]! as unknown as [string[], ...unknown[]];
     expect(strings.join('?')).toMatch(/FROM memberships[\s\S]*role = 'owner'[\s\S]*FROM attachments WHERE workspace_id IN/);
     expect(values).toEqual([WS]);
   });
