@@ -107,6 +107,7 @@ export function createPipelineSql(
   name: string,
   stages: { names: string[]; types: StageType[] },
   now: Date,
+  id: string,
 ): Prisma.Sql {
   return Prisma.sql`
     WITH active AS (
@@ -120,8 +121,8 @@ export function createPipelineSql(
              -- the same collation as the unique index (ICU), not the database default: the gate must agree with the index
              (SELECT count(DISTINCT name::citext COLLATE "und-x-icu") FROM input) = cardinality(${stages.names}::text[]) AS "stagesDistinct"
     ), p AS (
-      INSERT INTO pipelines (workspace_id, name, created_at, updated_at)
-      SELECT ${ws}::uuid, ${name}::citext, ${now}::timestamptz, ${now}::timestamptz
+      INSERT INTO pipelines (id, workspace_id, name, created_at, updated_at)
+      SELECT ${id}::uuid, ${ws}::uuid, ${name}::citext, ${now}::timestamptz, ${now}::timestamptz
       FROM facts WHERE "underLimit" AND "nameFree" AND "stagesDistinct"
       RETURNING ${PIPELINE_RETURNING}
     ), s AS (

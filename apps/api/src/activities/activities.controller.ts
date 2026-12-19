@@ -12,7 +12,10 @@ import {
   ApiPayloadTooLargeResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { CurrentIdempotency, Idempotent } from '../idempotency/idempotency.decorator.js';
+import { IDEMPOTENCY_CONFLICT_DOC, IDEMPOTENCY_MISMATCH_DOC, REPLAYED_HEADER_DOC, type IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { CurrentAuth } from '../auth/current-auth.decorator.js';
 import type { AuthContext } from '../auth/token.service.js';
 import { UuidOrNotFoundPipe } from '../common/uuid-or-not-found.pipe.js';
@@ -55,12 +58,15 @@ export class ActivitiesController {
   }
 
   @Post()
+  @Idempotent('notes.create', ActivitiesService, 'getNote')
   @ApiOperation({
     summary:
       'Create a note (any member). At least one of `contactId`, `companyId`, `dealId` (any combination) must be given and be an ACTIVE record of the workspace. The author is the caller',
   })
-  @ApiCreatedResponse({ standardSchema: ActivityView })
-  @ApiBadRequestResponse({ description: 'Invalid body' })
+  @ApiCreatedResponse({ standardSchema: ActivityView, headers: REPLAYED_HEADER_DOC })
+  @ApiConflictResponse({ description: IDEMPOTENCY_CONFLICT_DOC })
+  @ApiUnprocessableEntityResponse({ description: IDEMPOTENCY_MISMATCH_DOC })
+  @ApiBadRequestResponse({ description: 'Invalid body, or invalid `Idempotency-Key`' })
   @ApiForbiddenResponse({ description: CSRF })
   @ApiNotFoundResponse({ description: TARGET_NOT_FOUND })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
@@ -68,8 +74,9 @@ export class ActivitiesController {
     @CurrentWorkspace() ws: WorkspaceContext,
     @CurrentAuth() auth: AuthContext,
     @Body({ schema: CreateNoteBody }) body: CreateNoteBody,
+    @CurrentIdempotency() idem: IdempotencyClaim | undefined,
   ) {
-    return this.activities.createNote(ws, auth.userId, body);
+    return this.activities.createNote(ws, auth.userId, body, idem);
   }
 
   @Patch(':activityId')

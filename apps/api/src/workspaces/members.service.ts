@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import { ownedWorkspacesLock, workspaceMembersLock } from '../common/advisory-locks.js';
 import type { Page, PaginationQuery } from '../common/pagination.js';
 import type { Env } from '../config/env.schema.js';
@@ -86,9 +87,7 @@ export class MembersService {
         SELECT d.v AS verdict, upd.user_id AS "userId", usr.email, upd.role::text AS role, upd.created_at AS "joinedAt"
         FROM verdict d LEFT JOIN upd ON true LEFT JOIN users usr ON usr.id = upd.user_id`,
     ];
-    const results = await this.prisma.$transaction(statements, {
-      isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-    });
+    const results = await auditedTransaction<unknown[]>(this.prisma, callerId, statements, { readCommitted: true });
     const facts = (results[results.length - 1] as UpdateFacts[])[0]!; // the CTE is the last statement of the batch
     return decideUpdate(facts, limit);
   }
@@ -97,7 +96,9 @@ export class MembersService {
   async remove(ctx: WorkspaceContext, callerId: string, target: string): Promise<void> {
     const ws = ctx.workspaceId;
     const targetId = resolveTarget(target, callerId);
-    const [, rows] = await this.prisma.$transaction(
+    const [, rows] = await auditedTransaction<[number, RemoveFacts[]]>(
+      this.prisma,
+      callerId,
       [
         workspaceMembersLock(this.prisma, ws),
         this.prisma.$queryRaw<RemoveFacts[]>`
@@ -119,7 +120,7 @@ export class MembersService {
                  RETURNING m.id)
           SELECT d.v AS verdict FROM verdict d`,
       ],
-      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      { readCommitted: true },
     );
     decideRemove(rows[0]!);
   }

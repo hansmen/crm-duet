@@ -349,3 +349,28 @@ describe('validateEnv: attachment storage (CRM-008, AC29)', () => {
     expect(validateEnv({ ...s3, S3_ENDPOINT: 'https://s3.example.com' }).S3_ENDPOINT).toBe('https://s3.example.com');
   });
 });
+
+describe('validateEnv: idempotency and audit (CRM-046, AC29)', () => {
+  it('applies the defaults', () => {
+    expect(validateEnv(valid)).toMatchObject({
+      IDEMPOTENCY_TTL_HOURS: 24,
+      IDEMPOTENCY_LEASE_SECONDS: 30,
+      IDEMPOTENCY_CLEANUP_INTERVAL_MINUTES: 60,
+      AUDIT_RETENTION_DAYS: 365,
+      AUDIT_RETENTION_INTERVAL_MINUTES: 1440,
+    });
+  });
+
+  it('rejects values out of bounds and accepts the bounds', () => {
+    for (const [name, bad, ok] of [
+      ['IDEMPOTENCY_TTL_HOURS', ['0', '169'], ['1', '168']],
+      ['IDEMPOTENCY_LEASE_SECONDS', ['9', '301'], ['10', '300']],
+      ['IDEMPOTENCY_CLEANUP_INTERVAL_MINUTES', ['0', '1441'], ['1', '1440']],
+      ['AUDIT_RETENTION_DAYS', ['29', '3651'], ['30', '3650']],
+      ['AUDIT_RETENTION_INTERVAL_MINUTES', ['0', '10081'], ['1', '10080']],
+    ] as const) {
+      for (const v of bad) expect(() => validateEnv({ ...valid, [name]: v }), `${name}=${v}`).toThrow(new RegExp(name));
+      for (const v of ok) expect(validateEnv({ ...valid, [name]: v })[name]).toBe(Number(v));
+    }
+  });
+});

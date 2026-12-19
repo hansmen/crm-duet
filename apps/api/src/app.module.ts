@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AuditModule } from './audit/audit.module.js';
+import { IdempotencyModule } from './idempotency/idempotency.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
 import { ContactsModule } from './contacts/contacts.module.js';
@@ -39,6 +41,8 @@ import { WorkspacesModule } from './workspaces/workspaces.module.js';
     TasksModule,
     ActivitiesModule,
     AttachmentsModule,
+    IdempotencyModule,
+    AuditModule,
     SearchModule,
   ],
 })

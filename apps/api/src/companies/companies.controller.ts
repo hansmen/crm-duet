@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
@@ -11,7 +12,10 @@ import {
   ApiPayloadTooLargeResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { CurrentIdempotency, Idempotent } from '../idempotency/idempotency.decorator.js';
+import { IDEMPOTENCY_CONFLICT_DOC, IDEMPOTENCY_MISMATCH_DOC, REPLAYED_HEADER_DOC, type IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { WorkspaceQuotaService } from '../common/workspace-quota.service.js';
 import { UuidOrNotFoundPipe } from '../common/uuid-or-not-found.pipe.js';
 import { CurrentWorkspace } from '../workspaces/current-workspace.decorator.js';
@@ -59,14 +63,21 @@ export class CompaniesController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Create a company (any member)' })
-  @ApiCreatedResponse({ standardSchema: CompanyView })
-  @ApiBadRequestResponse({ description: 'Invalid body' })
+  @Idempotent('companies.create', CompaniesService, 'get')
+  @ApiOperation({ summary: 'Create a company (any member); optional `Idempotency-Key`' })
+  @ApiCreatedResponse({ standardSchema: CompanyView, headers: REPLAYED_HEADER_DOC })
+  @ApiBadRequestResponse({ description: 'Invalid body, or invalid `Idempotency-Key`' })
   @ApiForbiddenResponse({ description: CSRF })
+  @ApiConflictResponse({ description: IDEMPOTENCY_CONFLICT_DOC })
+  @ApiUnprocessableEntityResponse({ description: IDEMPOTENCY_MISMATCH_DOC })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
-  async create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateCompanyBody }) body: CreateCompanyBody) {
+  async create(
+    @CurrentWorkspace() ws: WorkspaceContext,
+    @Body({ schema: CreateCompanyBody }) body: CreateCompanyBody,
+    @CurrentIdempotency() idem: IdempotencyClaim | undefined,
+  ) {
     await this.quota.assertRoom(ws.workspaceId, 'companies');
-    return this.companies.create(ws, body);
+    return this.companies.create(ws, body, idem);
   }
 
   @Get(':companyId')

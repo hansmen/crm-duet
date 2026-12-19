@@ -20,6 +20,8 @@ const SESSION_ID = '9d1e4f2e-6d0b-4b8e-9d0a-1a2b3c4d5e6f';
 function setup() {
   const prisma = {
     user: { create: vi.fn(), findUnique: vi.fn() },
+    $executeRaw: vi.fn().mockResolvedValue(1), // auditActor (CRM-046)
+    $transaction: vi.fn(async (ops: Promise<unknown>[], _options?: unknown) => Promise.all(ops)),
   };
   const sessions = {
     create: vi.fn().mockResolvedValue({ sessionId: SESSION_ID, refreshToken: 'refresh' }),
@@ -54,6 +56,7 @@ describe('AuthService.register', () => {
     expect(hasher.hash).toHaveBeenCalledWith('correct horse battery');
     expect(prisma.user.create).toHaveBeenCalledTimes(1);
     const args = prisma.user.create.mock.calls[0]![0];
+    expect(args.data.id).toMatch(/^[0-9a-f-]{36}$/); // the actor of the audit events of the new membership
     expect(args.data.email).toBe('alice@acme.test');
     expect(args.data.passwordHash).toBe('$argon2id$hash');
     // AC10.2 / ADR 0009: the default pipeline is part of the same nested write

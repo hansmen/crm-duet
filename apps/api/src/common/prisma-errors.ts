@@ -25,3 +25,13 @@ export function isForeignKeyViolation(err: unknown, constraint: string): boolean
   const cause = meta?.driverAdapterError?.cause;
   return cause?.constraint?.index === constraint && (err.code === 'P2003' || cause.originalCode === '23503');
 }
+
+/**
+ * True when `err` is SQLSTATE CR409 raised by `crm_idempotency_commit`: the lease of an `Idempotency-Key` was lost (taken
+ * over by another request) before this batch could commit, so the whole batch rolled back (CRM-046, ADR 0014).
+ */
+export function isIdempotencyLeaseLost(err: unknown): boolean {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  const meta = err.meta as { driverAdapterError?: { cause?: { originalCode?: unknown } } } | undefined;
+  return meta?.driverAdapterError?.cause?.originalCode === 'CR409';
+}

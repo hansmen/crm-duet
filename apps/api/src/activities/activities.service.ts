@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import { sliceCursorPage, type CursorPage } from '../common/cursor.js';
 import { scoped, type RecordState } from '../common/soft-delete.js';
 import { loadTargetRefs } from '../common/target-refs.js';
 import { COMPANY_NOT_FOUND_MESSAGE, CONTACT_NOT_FOUND_MESSAGE, DEAL_NOT_FOUND_MESSAGE } from '../deals/deals.constants.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hasRole } from '../workspaces/min-role.decorator.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -66,31 +69,49 @@ export class ActivitiesService {
     return { items: await this.withRefs(ctx, rows), nextCursor, limit: q.limit };
   }
 
-  async createNote(ctx: WorkspaceContext, userId: string, b: CreateNoteBody): Promise<ActivityView> {
+  async createNote(ctx: WorkspaceContext, userId: string, b: CreateNoteBody, idem?: IdempotencyClaim): Promise<ActivityView> {
     const missing = await this.checkTargets(ctx, b);
     if (missing) throw missing;
-    const row = await this.prisma.activity.create({
-      data: {
-        workspaceId: ctx.workspaceId,
-        type: 'note',
-        body: b.body,
-        authorId: userId,
-        contactId: b.contactId ?? null,
-        companyId: b.companyId ?? null,
-        dealId: b.dealId ?? null,
-      },
-      select: SELECT,
-    });
+    const id = randomUUID(); // generated here so that the idempotency commit knows it without a read (ADR 0014)
+    const [row] = await auditedTransaction<[PrismaActivity]>(
+      this.prisma,
+      ctx.userId,
+      [
+        this.prisma.activity.create({
+          data: {
+            id,
+            workspaceId: ctx.workspaceId,
+            type: 'note',
+            body: b.body,
+            authorId: userId,
+            contactId: b.contactId ?? null,
+            companyId: b.companyId ?? null,
+            dealId: b.dealId ?? null,
+          },
+          select: SELECT,
+        }),
+      ],
+      { idempotency: idem && { claim: idem, entity: 'note', resourceId: id } },
+    );
+    return (await this.withRefs(ctx, [row]))[0]!;
+  }
+
+  /** One ACTIVE note (the current view of a created note: the replay of an `Idempotency-Key` whose stored answer was lost). */
+  async getNote(ctx: WorkspaceContext, id: string): Promise<ActivityView> {
+    const row = await this.prisma.activity.findFirst({ where: { ...scoped(ctx.workspaceId), id, type: 'note' }, select: SELECT });
+    if (!row) throw activityNotFound();
     return (await this.withRefs(ctx, [row]))[0]!;
   }
 
   /** Only the author edits a note (D6). Zero rows: 404 unknown / foreign / deleted, 409 a system event, 403 not the author. */
   async updateNote(ctx: WorkspaceContext, userId: string, id: string, b: UpdateNoteBody): Promise<ActivityView> {
-    const rows = await this.prisma.activity.updateManyAndReturn({
-      where: { ...scoped(ctx.workspaceId), id, type: 'note', authorId: userId },
-      data: { body: b.body },
-      select: SELECT,
-    });
+    const [rows] = await auditedTransaction<[PrismaActivity[]]>(this.prisma, ctx.userId, [
+      this.prisma.activity.updateManyAndReturn({
+        where: { ...scoped(ctx.workspaceId), id, type: 'note', authorId: userId },
+        data: { body: b.body },
+        select: SELECT,
+      }),
+    ]);
     if (rows.length !== 1) throw await this.explain(ctx, id, userId);
     return (await this.withRefs(ctx, rows))[0]!;
   }
@@ -98,19 +119,19 @@ export class ActivitiesService {
   /** The author, or admin / owner, deletes a note (soft delete, D6/D8). */
   async removeNote(ctx: WorkspaceContext, userId: string, id: string): Promise<void> {
     const anyAuthor = hasRole(ctx.role, 'admin');
-    const { count } = await this.prisma.activity.updateMany({
-      where: { ...scoped(ctx.workspaceId), id, type: 'note', ...(anyAuthor ? {} : { authorId: userId }) },
-      data: { deletedAt: new Date() },
-    });
+    const [{ count }] = await auditedTransaction<[{ count: number }]>(this.prisma, ctx.userId, [
+      this.prisma.activity.updateMany({
+        where: { ...scoped(ctx.workspaceId), id, type: 'note', ...(anyAuthor ? {} : { authorId: userId }) },
+        data: { deletedAt: new Date() },
+      }),
+    ]);
     if (count !== 1) throw await this.explain(ctx, id, anyAuthor ? null : userId);
   }
 
   async restore(ctx: WorkspaceContext, id: string): Promise<ActivityView> {
-    const rows = await this.prisma.activity.updateManyAndReturn({
-      where: { ...scoped(ctx.workspaceId, 'deleted'), id, type: 'note' },
-      data: { deletedAt: null },
-      select: SELECT,
-    });
+    const [rows] = await auditedTransaction<[PrismaActivity[]]>(this.prisma, ctx.userId, [
+      this.prisma.activity.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId, 'deleted'), id, type: 'note' }, data: { deletedAt: null }, select: SELECT }),
+    ]);
     if (rows.length !== 1) throw activityNotFound();
     return (await this.withRefs(ctx, rows))[0]!;
   }

@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { decodeCursor, encodeCursor } from '../common/cursor.js';
+import { auditAllow } from '../../test/support/audit-fake.js';
 import { expectScopedCalls, guardedPrisma, type PrismaCall } from '../../test/support/prisma-fake.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -14,8 +15,8 @@ const OTHER = randomUUID();
 const C = randomUUID();
 const O = randomUUID();
 const D = randomUUID();
-const member: WorkspaceContext = { workspaceId: WS, role: 'member' };
-const admin: WorkspaceContext = { workspaceId: WS, role: 'admin' };
+const member: WorkspaceContext = { workspaceId: WS, role: 'member', userId: '00000000-0000-4000-8000-0000000000aa' };
+const admin: WorkspaceContext = { workspaceId: WS, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
 const T0 = new Date('2026-12-17T10:00:00.123Z');
 const row = {
   id: A, type: 'note' as 'note' | 'deal_created' | 'deal_stage_changed', body: 'Hello' as string | null, payload: null as unknown,
@@ -31,7 +32,7 @@ function setup() {
   const deal: Record<string, unknown> = { findFirst: { id: D }, findMany: [{ id: D, title: 'Big deal' }] };
   const membership: Record<string, unknown> = { findMany: [{ userId: ME, user: { email: 'me@x.test' } }] };
   const queryRaw = vi.fn().mockResolvedValue([row]);
-  const { prisma, calls } = guardedPrisma({ activity, contact, company, deal, membership }, { allow: { $queryRaw: queryRaw } });
+  const { prisma, calls } = guardedPrisma({ activity, contact, company, deal, membership }, { allow: auditAllow({ $queryRaw: queryRaw }).allow });
   return { service: new ActivitiesService(prisma), calls: calls as PrismaCall[], activity, contact, company, deal, membership, queryRaw };
 }
 type H = ReturnType<typeof setup>;
@@ -177,7 +178,7 @@ describe('createNote (AC1.1, AC1.4, AC1.5)', () => {
     const h = setup();
     const view = await h.service.createNote(member, ME, CreateNoteBody.parse({ body: 'Hello', dealId: D }));
     const create = h.calls.find((c) => c.method === 'create')!;
-    expect(create.args.data).toEqual({ workspaceId: WS, type: 'note', body: 'Hello', authorId: ME, contactId: null, companyId: null, dealId: D });
+    expect(create.args.data).toEqual({ id: expect.any(String), workspaceId: WS, type: 'note', body: 'Hello', authorId: ME, contactId: null, companyId: null, dealId: D });
     expect(view).toMatchObject({ id: A, type: 'note', body: 'Hello', payload: null, author: { userId: ME, email: 'me@x.test' }, deletedAt: null });
   });
 
@@ -254,7 +255,7 @@ describe('updateNote / removeNote / restore (AC2.1-AC2.7)', () => {
     await h2.service.removeNote(admin, ME, A);
     expect(h2.calls[0]!.args.where).toEqual({ workspaceId: WS, deletedAt: null, id: A, type: 'note' });
     const h3 = setup();
-    await h3.service.removeNote({ workspaceId: WS, role: 'owner' }, ME, A);
+    await h3.service.removeNote({ workspaceId: WS, role: 'owner', userId: '00000000-0000-4000-8000-0000000000aa' }, ME, A);
     expect(h3.calls[0]!.args.where).not.toHaveProperty('authorId');
   });
 

@@ -12,7 +12,10 @@ import {
   ApiPayloadTooLargeResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { CurrentIdempotency, Idempotent } from '../idempotency/idempotency.decorator.js';
+import { IDEMPOTENCY_CONFLICT_DOC, IDEMPOTENCY_MISMATCH_DOC, REPLAYED_HEADER_DOC, type IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { WorkspaceQuotaService } from '../common/workspace-quota.service.js';
 import { UuidOrNotFoundPipe } from '../common/uuid-or-not-found.pipe.js';
 import { CurrentWorkspace } from '../workspaces/current-workspace.decorator.js';
@@ -64,16 +67,22 @@ export class ContactsController {
   }
 
   @Post()
+  @Idempotent('contacts.create', ContactsService, 'get')
   @ApiOperation({ summary: 'Create a contact, optionally linked to an active company of the workspace (any member)' })
-  @ApiCreatedResponse({ standardSchema: ContactView })
-  @ApiBadRequestResponse({ description: 'Invalid body' })
+  @ApiCreatedResponse({ standardSchema: ContactView, headers: REPLAYED_HEADER_DOC })
+  @ApiUnprocessableEntityResponse({ description: IDEMPOTENCY_MISMATCH_DOC })
+  @ApiBadRequestResponse({ description: 'Invalid body, or invalid `Idempotency-Key`' })
   @ApiForbiddenResponse({ description: CSRF })
   @ApiNotFoundResponse({ description: COMPANY_NOT_FOUND })
-  @ApiConflictResponse({ description: EMAIL_CONFLICT })
+  @ApiConflictResponse({ description: `${EMAIL_CONFLICT}; ${IDEMPOTENCY_CONFLICT_DOC}` })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
-  async create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreateContactBody }) body: CreateContactBody) {
+  async create(
+    @CurrentWorkspace() ws: WorkspaceContext,
+    @Body({ schema: CreateContactBody }) body: CreateContactBody,
+    @CurrentIdempotency() idem: IdempotencyClaim | undefined,
+  ) {
     await this.quota.assertRoom(ws.workspaceId, 'contacts');
-    return this.contacts.create(ws, body);
+    return this.contacts.create(ws, body, idem);
   }
 
   @Get(':contactId')

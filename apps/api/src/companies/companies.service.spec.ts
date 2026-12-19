@@ -1,4 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { auditAllow } from '../../test/support/audit-fake.js';
 import { expectScopedCalls, guardedPrisma } from '../../test/support/prisma-fake.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
 import { ListCompaniesQuery } from './companies.schemas.js';
@@ -6,8 +7,8 @@ import { CompaniesService } from './companies.service.js';
 
 const WS = '8c0e1b9a-1f2d-4c3b-8a4e-5f6a7b8c9d0e';
 const ID = '11111111-1111-4111-8111-111111111111';
-const member: WorkspaceContext = { workspaceId: WS, role: 'member' };
-const admin: WorkspaceContext = { workspaceId: WS, role: 'admin' };
+const member: WorkspaceContext = { workspaceId: WS, role: 'member', userId: '00000000-0000-4000-8000-0000000000aa' };
+const admin: WorkspaceContext = { workspaceId: WS, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
 const T0 = new Date('2026-12-14T10:00:00.000Z');
 const row = {
   id: ID,
@@ -32,7 +33,7 @@ function setup() {
     updateManyAndReturn: [row],
     updateMany: { count: 1 },
   };
-  const { prisma, calls, delegates } = guardedPrisma({ company: result });
+  const { prisma, calls, delegates } = guardedPrisma({ company: result }, { allow: auditAllow().allow });
   const service = new CompaniesService(prisma);
   return { service, calls, result, delegate: delegates.company! };
 }
@@ -152,7 +153,7 @@ describe('CompaniesService.list', () => {
   it('AC4.19 an unknown role fails closed for the trash', async () => {
     const { service, calls } = setup();
     await expect(
-      service.list({ workspaceId: WS, role: 'bogus' as never }, query({ deleted: 'only' })),
+      service.list({ workspaceId: WS, role: 'bogus' as never, userId: '00000000-0000-4000-8000-0000000000aa' }, query({ deleted: 'only' })),
     ).rejects.toThrow(ForbiddenException);
     expect(calls).toEqual([]);
   });
@@ -177,6 +178,7 @@ describe('CompaniesService.create', () => {
     const { service, calls } = setup();
     const view = await service.create(member, { name: 'Acme' });
     expect(calls[0]!.args.data).toEqual({
+      id: expect.any(String),
       workspaceId: WS,
       name: 'Acme',
       website: null,
@@ -192,6 +194,7 @@ describe('CompaniesService.create', () => {
     const { service, calls } = setup();
     await service.create(admin, { name: 'A', website: 'https://a.test', industry: 'IT', phone: '1', notes: 'n' });
     expect(calls[0]!.args.data).toEqual({
+      id: expect.any(String),
       workspaceId: WS,
       name: 'A',
       website: 'https://a.test',

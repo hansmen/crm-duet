@@ -1,9 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import { pipelineStagesLock } from '../common/advisory-locks.js';
 import { escapeLike } from '../common/escape-like.js';
 import type { Page } from '../common/pagination.js';
 import { scoped, type RecordState } from '../common/soft-delete.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { IdempotencyCommit } from '../idempotency/idempotency-commit.js';
+import type { IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hasRole } from '../workspaces/min-role.decorator.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -140,8 +144,11 @@ export class DealsService {
     return (await this.withRefs(ctx, [fromPrisma(row)]))[0]!;
   }
 
-  async create(ctx: WorkspaceContext, actorId: string, b: CreateDealBody): Promise<DealView> {
+  async create(ctx: WorkspaceContext, actorId: string, b: CreateDealBody, idem?: IdempotencyClaim): Promise<DealView> {
+    const id = randomUUID(); // generated here so that the idempotency commit knows it without a read (ADR 0014)
     const [, rows] = await this.batch(
+      ctx,
+      idem && { claim: idem, entity: 'deal', resourceId: id },
       pipelineStagesLock(this.prisma, ctx.workspaceId, { stageId: b.stageId }, 'shared'),
       this.prisma.$queryRaw<CreateDealResult[]>(
         createDealSql(
@@ -158,6 +165,7 @@ export class DealsService {
           },
           new Date(),
           actorId,
+          id,
         ),
       ),
     );
@@ -191,13 +199,17 @@ export class DealsService {
       else if (key === 'expectedCloseDate') data.expectedCloseDate = v === null ? null : dateOnly(v as string);
       else Object.assign(data, { [key]: v });
     }
-    const rows = await this.prisma.deal.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId), id }, data, select: SELECT });
+    const [rows] = await auditedTransaction<[PrismaDeal[]]>(this.prisma, ctx.userId, [
+      this.prisma.deal.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId), id }, data, select: SELECT }),
+    ]);
     if (rows.length !== 1) throw dealNotFound();
     return (await this.withRefs(ctx, rows.map(fromPrisma)))[0]!;
   }
 
   async move(ctx: WorkspaceContext, actorId: string, id: string, b: MoveDealBody): Promise<DealView> {
     const [, rows] = await this.batch(
+      ctx,
+      undefined,
       pipelineStagesLock(this.prisma, ctx.workspaceId, { dealId: id }, 'shared'),
       this.prisma.$queryRaw<MoveDealResult[]>(moveDealSql(ctx.workspaceId, id, b.stageId, new Date(), actorId)),
     );
@@ -217,15 +229,16 @@ export class DealsService {
   }
 
   async remove(ctx: WorkspaceContext, id: string): Promise<void> {
-    const { count } = await this.prisma.deal.updateMany({
-      where: { ...scoped(ctx.workspaceId), id },
-      data: { deletedAt: new Date() },
-    });
+    const [{ count }] = await auditedTransaction<[{ count: number }]>(this.prisma, ctx.userId, [
+      this.prisma.deal.updateMany({ where: { ...scoped(ctx.workspaceId), id }, data: { deletedAt: new Date() } }),
+    ]);
     if (count !== 1) throw dealNotFound();
   }
 
   async restore(ctx: WorkspaceContext, id: string, b: RestoreDealBody): Promise<DealView> {
     const [, rows] = await this.batch(
+      ctx,
+      undefined,
       pipelineStagesLock(this.prisma, ctx.workspaceId, { dealId: id }, 'shared'),
       this.prisma.$queryRaw<RestoreDealResult[]>(restoreDealSql(ctx.workspaceId, id, b.stageId ?? null, new Date())),
     );
@@ -240,8 +253,13 @@ export class DealsService {
   }
 
   /** `[lock, statement]` at READ COMMITTED: the snapshot of the statement is taken after the lock (CRM-006 S1). */
-  private batch<T>(lock: Prisma.PrismaPromise<number>, statement: Prisma.PrismaPromise<T[]>): Promise<[number, T[]]> {
-    return this.prisma.$transaction([lock, statement], { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  private batch<T>(
+    ctx: WorkspaceContext,
+    idempotency: IdempotencyCommit | undefined,
+    lock: Prisma.PrismaPromise<number>,
+    statement: Prisma.PrismaPromise<T[]>,
+  ): Promise<[number, T[]]> {
+    return auditedTransaction<[number, T[]]>(this.prisma, ctx.userId, [lock, statement], { readCommitted: true, idempotency });
   }
 
   private async activeContact(ctx: WorkspaceContext, contactId: string): Promise<boolean> {
