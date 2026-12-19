@@ -370,3 +370,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 | [CRM-048] [@orchestrator] [DONE] review major (secret floor 16→10) + QA bug (readiness Prisma log) fixed, QA tests committed → next: @code-reviewer re-review
 2026-12-19 | [CRM-048] [@code-reviewer] [APPROVED] fix a9243bd re-reviewed; PR #25 merged → next: @orchestrator
 2026-12-19 | [CRM-049] [@orchestrator] [DONE] review fixes: https CORS in smoke, deploy --ignore-scripts, redis password off argv, umask order, single-transaction restore, URL decoding → next: @code-reviewer re-review
+2026-12-19 | [M10] [@orchestrator] [DONE] PROJECT_STATUS updated for M9+M10, BACKLOG synced; roadmap M1–M10 complete → next: user decisions (CRM-044, CRM-034)

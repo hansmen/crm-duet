@@ -28,9 +28,9 @@
 | CRM-044 | **Позначка користувача: переглянути політику purge корзини вкладень** (зараз 30 днів, після цього restore неможливий — рішення тимчасове). Варіанти: довший строк, налаштування на воркспейс, архів замість видалення | tech | 10 | todo | рішення користувача 2026-12-19; docs/work/M8-decisions.md п.4 |
 | CRM-045 | Повнотекстовий пошук PostgreSQL (contacts/companies/deals), `GET …/search`, заміри EXPLAIN | feature | 9 | done | PR #22; ADR 0013 |
 | CRM-046 | Idempotency-Key на create-маршрутах + append-only audit log | feature | 9 | done | PR #23; ADR 0014 |
-| CRM-047 | Стабільний OpenAPI (файл + CI diff), Redis-сховище throttler, docs/api/external-api.md (exit check M9) | tech | 9 | in-progress | size: S |
-| CRM-048 | M10 зріз 1: структуровані логи, request ID, readiness (БД/Redis), production-перевірки конфігу (CRM-029); S0 — відкладене з CRM-046 | tech | 10 | in-progress | size: M |
-| CRM-049 | M10 зріз 2: production-контейнер і конфіг деплою, security/dependency-перевірки в CI, backup/restore (задокументовано й перевірено), документація | tech | 10 | todo | size: M |
+| CRM-047 | Стабільний OpenAPI (файл + CI diff), Redis-сховище throttler, docs/api/external-api.md (exit check M9) | tech | 9 | done | size: S |
+| CRM-048 | M10 зріз 1: структуровані логи, request ID, readiness (БД/Redis), production-перевірки конфігу (CRM-029); S0 — відкладене з CRM-046 | tech | 10 | done | size: M |
+| CRM-049 | M10 зріз 2: production-контейнер і конфіг деплою, security/dependency-перевірки в CI, backup/restore (задокументовано й перевірено), документація | tech | 10 | done | size: M |
 | CRM-025 | Підтвердження email | feature | 5 | todo | P2; roadmap §5 відкладає до стабільного базового auth; усуне enumeration через register |
 | CRM-026 | 2FA (TOTP) | feature | — | todo | P2; roadmap: пізній майлстоун; не починати до завершення майлстоунів 6–7 |
 | CRM-020 | Пул БД: `query_timeout`/`statement_timeout`/`keepAlive`, обмеження віку in-flight `/ready` | tech | 4 | done | size: S; code review PR #4 minor #1 |
@@ -38,7 +38,7 @@
 | CRM-022 | Процес: GATE 1 в orchestrate для S/M; tech-writer не ставить `done` у BACKLOG; nit маскування capture.cjs | docs | — | done | size: S; code review PR #4 minor #3–#4 + nit |
 | CRM-027 | Обгортка над `@prisma/adapter-pg`: знищувати клієнт інтерактивної транзакції після `query_timeout` | tech | 4 | done | PR #17; size: S; ризик з code review PR #5 і design CRM-005 R-транзакції |
 | CRM-028 | Прибирання прострочених/відкликаних сесій і refresh-токенів | tech | 5 | done | PR #17; size: S; після CRM-023 |
-| CRM-029 | Перед першим деплоєм: обов'язковий `NODE_ENV=production` (Secure cookie, заборона плейсхолдерів секретів), перевірка ентропії `JWT_*` секретів | tech | — | in-progress | size: S; security review PR #6 minor #2, nit #6; devops |
+| CRM-029 | Перед першим деплоєм: обов'язковий `NODE_ENV=production` (Secure cookie, заборона плейсхолдерів секретів), перевірка ентропії `JWT_*` секретів | tech | — | done | size: S; security review PR #6 minor #2, nit #6; devops |
 | CRM-030 | `AllExceptionsFilter`: для помилок Prisma логувати лише name/code, без stack/аргументів | tech | — | done | PR #17; size: S; code review PR #6 M2 |
 | CRM-031 | Лок-аут жертви через per-email ліміт login: ключ email+IP / device cookie / CAPTCHA; спільне сховище лімітів (Redis) | tech | 8 | todo | size: M; security review PR #7 minor #2; разом з Redis (майлстоун 8) |
 | CRM-006 | Воркспейси (список/створення/перегляд/перейменування), guard членства і ролей owner/admin/member, шаблон тестів ізоляції (зріз 1 з 2) | feature | 6 | done | size: L (розбито, див. CRM-032). Brief: `docs/work/CRM-006-workspaces/brief.md`. P0, блокує CRM-007. Спосіб вибору активного воркспейсу (шлях/заголовок) — рішення architect |
