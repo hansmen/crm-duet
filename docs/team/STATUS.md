@@ -348,3 +348,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 17:30 | [CRM-045] [@code-reviewer] [APPROVED] PR #22 code+[security]: no blocker/major; 4 minor (seed --reset by workspace name, notes email/URL tokenization, misleading test name, no deal-move search test), 4 nit → next: @orchestrator
 2026-12-19 17:11 | [CRM-045] [@qa-engineer] [DONE] +69 e2e in search-qa.e2e-spec.ts (hostile q, Cyrillic, email/website, trash, pagination, types, ranking, trigger scope), all pass, no bugs → next: @code-reviewer
 2026-12-19 | [CRM-045] [@orchestrator] [APPROVED] review APPROVED, QA PASS (+69); 2 minors fixed by orchestrator, rest deferred → next: CI, merge PR #22
+2026-12-19 18:00 | [CRM-046] [@qa-engineer] [DONE] +20 e2e (idempotency-qa 11, audit-qa 9) closing AC4/6/8/22-26 gaps, all pass, no bugs → next: @code-reviewer

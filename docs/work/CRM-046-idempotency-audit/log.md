@@ -13,3 +13,12 @@
 - **Environment note:** the shared DBs `crm` / `crm_test` hold stale CRM-045 objects (search_vector, migration row `20261219110000`), and cleaning them was not permitted, so all runs used a scratch DB `crm_wt046_test`. `db:drift` on `crm`/`crm_test` would show that CRM-045 diff until they are recreated.
 - **Deferred:** `docs/api/external-api.md` input for CRM-047 (no `docs/api` directory in this tree); interceptor unit spec (covered by e2e); not committed.
 - Next: @qa-engineer ∥ @code-reviewer
+
+## QA
+
+## [CRM-046] [@qa-engineer] [DONE] — 2026-12-19
+- **Gap analysis:** `idempotency.e2e-spec.ts` / `audit.e2e-spec.ts` already cover AC1-AC9, AC11-AC13, AC16-AC19, AC24-AC27 and AC30. Missing: concurrency across scopes, odd keys, replay after delete, diff minimality, failed mutations, cross-workspace reads, SQL append-only variants, cursor edges.
+- **Added (+20 e2e, both new files, all green):** `apps/api/test/idempotency-qa.e2e-spec.ts` (11: parallel same key across user/workspace/route = 1 resource each; parallel different keys; parallel same key with different bodies = 1×201 and the rest 422/409; parallel failing requests release the key; 4xx never holds the key; case-sensitive keys and all printable ASCII symbols; SQL-looking and non-ASCII keys; nested key order / array order; replay after soft delete returns the stored answer; pipeline replay; replay writes no second audit event; workspace scoping vs guards) and `apps/api/test/audit-qa.e2e-spec.ts` (9: update diff only changed fields and no event for no-op PATCH; no event on 400/403/404; actor on every create route; other workspace/foreign-entity filter reads nothing; UPDATE of any column of `audit_events` raises; cursor edges with identical `created_at`, exactly-`limit`, empty log, limit bounds, cross-workspace and tampered cursors).
+- **Checks:** only the new files + `test/unit/source-hygiene.spec.ts` (15 passed); new e2e 20/20 passed on `crm_wt046_test`. Evidence not taken (economy mode).
+- **Bugs:** none found. **Verdict: PASS.**
+- Next: @code-reviewer ∥ @security-reviewer
