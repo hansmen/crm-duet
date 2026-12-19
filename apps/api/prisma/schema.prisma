@@ -139,24 +139,28 @@ model RefreshToken {
 // name is COLLATE "und-x-icu" in the database (added by hand in the migration; Prisma neither generates nor sees it),
 // so ORDER BY name and the name index sort by ICU rules. Do not drop it in a later migration.
 model Company {
-  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId String       @map("workspace_id") @db.Uuid
-  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  name        String
-  website     String?
+  id           String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String                   @map("workspace_id") @db.Uuid
+  workspace    Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name         String
+  website      String?
   // citext: case-insensitive equality for the industry filter.
-  industry    String?      @db.Citext
-  phone       String?
-  notes       String?
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  industry     String?                  @db.Citext
+  phone        String?
+  notes        String?
+  createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // NULL = active.
-  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(3)
-  contacts    Contact[]
-  deals       Deal[]
-  tasks       Task[]
-  activities  Activity[]
-  attachments Attachment[]
+  deletedAt    DateTime?                @map("deleted_at") @db.Timestamptz(3)
+  // Full-text search vector (ADR 0013), kept by a BEFORE INSERT OR UPDATE trigger added by hand in the migration (a
+  // GENERATED column is not an option: Prisma 7 `db:drift` reports its expression as a changed default). Prisma neither
+  // writes nor reads the value; the trigger is drift-blind, schema.int-spec checks it. Do not drop it in a later migration.
+  searchVector Unsupported("tsvector")? @map("search_vector")
+  contacts     Contact[]
+  deals        Deal[]
+  tasks        Task[]
+  activities   Activity[]
+  attachments  Attachment[]
 
   // Target of the composite foreign keys contacts(workspace_id, company_id) and deals(workspace_id, company_id) (ADR 0007).
   @@unique([workspaceId, id])
@@ -164,6 +168,7 @@ model Company {
   @@index([workspaceId, createdAt, id])
   @@index([workspaceId, updatedAt, id])
   @@index([workspaceId, name, id])
+  @@index([searchVector], type: Gin, map: "companies_search_vector_idx")
   @@map("companies")
 }
 
@@ -177,26 +182,30 @@ model Company {
 // a contact can never point at a company of another workspace. workspaceId is shared by both relations; NoAction
 // matters because Prisma's default for an optional relation (SetNull) would also null the NOT NULL workspace_id.
 model Contact {
-  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId String       @map("workspace_id") @db.Uuid
-  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  firstName   String       @map("first_name")
-  lastName    String?      @map("last_name")
+  id           String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String                   @map("workspace_id") @db.Uuid
+  workspace    Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  firstName    String                   @map("first_name")
+  lastName     String?                  @map("last_name")
   // citext: case-insensitive equality and uniqueness; store the normalized value (Email schema).
-  email       String?      @db.Citext
-  phone       String?
-  jobTitle    String?      @map("job_title")
-  notes       String?
-  companyId   String?      @map("company_id") @db.Uuid
-  company     Company?     @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  email        String?                  @db.Citext
+  phone        String?
+  jobTitle     String?                  @map("job_title")
+  notes        String?
+  companyId    String?                  @map("company_id") @db.Uuid
+  company      Company?                 @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // NULL = active.
-  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(3)
-  deals       Deal[]
-  tasks       Task[]
-  activities  Activity[]
-  attachments Attachment[]
+  deletedAt    DateTime?                @map("deleted_at") @db.Timestamptz(3)
+  // Full-text search vector (ADR 0013), kept by a BEFORE INSERT OR UPDATE trigger added by hand in the migration (a
+  // GENERATED column is not an option: Prisma 7 `db:drift` reports its expression as a changed default). Prisma neither
+  // writes nor reads the value; the trigger is drift-blind, schema.int-spec checks it. Do not drop it in a later migration.
+  searchVector Unsupported("tsvector")? @map("search_vector")
+  deals        Deal[]
+  tasks        Task[]
+  activities   Activity[]
+  attachments  Attachment[]
 
   // Target of the composite foreign key deals(workspace_id, contact_id) (CRM-040, ADR 0007). The generated
   // `workspaceId_id` unique input is never used (findUnique is banned for soft-delete models).
@@ -210,6 +219,7 @@ model Contact {
   @@index([workspaceId, lastName, id])
   @@index([workspaceId, email, id])
   @@index([workspaceId, companyId])
+  @@index([searchVector], type: Gin, map: "contacts_search_vector_idx")
   @@map("contacts")
 }
 
@@ -286,26 +296,30 @@ model Stage {
 // All three relations are ON DELETE NO ACTION: Prisma's default for an optional relation (SetNull) would also null the
 // NOT NULL workspace_id. status is not stored: it is the type of the stage (D8).
 model Deal {
-  id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId       String       @map("workspace_id") @db.Uuid
-  workspace         Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  pipelineId        String       @map("pipeline_id") @db.Uuid
-  stageId           String       @map("stage_id") @db.Uuid
-  stage             Stage        @relation(fields: [workspaceId, pipelineId, stageId], references: [workspaceId, pipelineId, id], onDelete: NoAction, onUpdate: NoAction)
+  id                String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId       String                   @map("workspace_id") @db.Uuid
+  workspace         Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pipelineId        String                   @map("pipeline_id") @db.Uuid
+  stageId           String                   @map("stage_id") @db.Uuid
+  stage             Stage                    @relation(fields: [workspaceId, pipelineId, stageId], references: [workspaceId, pipelineId, id], onDelete: NoAction, onUpdate: NoAction)
   title             String
   // Minor units of the currency (cents; JPY has none). 0..999 999 999 999 999 (< 2^53), a JSON number in the API.
-  amountMinor       BigInt?      @map("amount_minor")
+  amountMinor       BigInt?                  @map("amount_minor")
   currency          String?
-  contactId         String?      @map("contact_id") @db.Uuid
-  contact           Contact?     @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  companyId         String?      @map("company_id") @db.Uuid
-  company           Company?     @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  expectedCloseDate DateTime?    @map("expected_close_date") @db.Date
+  contactId         String?                  @map("contact_id") @db.Uuid
+  contact           Contact?                 @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  companyId         String?                  @map("company_id") @db.Uuid
+  company           Company?                 @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  expectedCloseDate DateTime?                @map("expected_close_date") @db.Date
   notes             String?
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // NULL = active.
-  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  deletedAt         DateTime?                @map("deleted_at") @db.Timestamptz(3)
+  // Full-text search vector (ADR 0013), kept by a BEFORE INSERT OR UPDATE trigger added by hand in the migration (a
+  // GENERATED column is not an option: Prisma 7 `db:drift` reports its expression as a changed default). Prisma neither
+  // writes nor reads the value; the trigger is drift-blind, schema.int-spec checks it. Do not drop it in a later migration.
+  searchVector      Unsupported("tsvector")? @map("search_vector")
   tasks             Task[]
   activities        Activity[]
   attachments       Attachment[]
@@ -323,6 +337,7 @@ model Deal {
   @@index([workspaceId, pipelineId, stageId])
   @@index([workspaceId, contactId])
   @@index([workspaceId, companyId])
+  @@index([searchVector], type: Gin, map: "deals_search_vector_idx")
   @@map("deals")
 }
 

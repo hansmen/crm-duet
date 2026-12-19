@@ -330,6 +330,9 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-18 | [CRM-008] [@orchestrator] [APPROVED] security re-review APPROVED; minor (idle timeout → absolute body deadline) fixed by orchestrator → next: CI, merge PR #19
 2026-12-18 | [CRM-008] [@orchestrator] [MERGED] PR #19 → main d681485 (M8 complete) → next: @tech-writer PROJECT_STATUS
 2026-12-18 | [M8] [@tech-writer] [DONE] PROJECT_STATUS for end of M8 (tests: unit 1636, e2e 1267+1 todo, db:drift clean); README local setup: Redis/Mailpit without Docker + env var names → next: @orchestrator
+2026-12-19 | [CRM-045] [@solution-architect] [DONE] design (21 AC) + ADR 0013 → next: @backend-developer
+2026-12-19 16:52 | [CRM-045] [@backend-developer] [IN-PROGRESS] implementing FTS per design.md
+2026-12-19 17:08 | [CRM-045] [@backend-developer] [DONE] FTS: migration (trigger fallback, R1 hit), GET /search, perf.md, ADR 0013 accepted; build/typecheck/lint/test 1666/e2e 1313+1 todo/db:drift ✔ → next: @qa-engineer ∥ @code-reviewer
 2026-12-19 | [CRM-042] [@orchestrator] [IN-PROGRESS] user decision: purge attachment trash after 30 days (temporary, revisit = CRM-044); bundle: orphan sweep, CRM-043 per-account quota, .env.example cleanup → next: @backend-developer
 2026-12-19 16:31 | [CRM-042] [@backend-developer] [IN-PROGRESS] bundle: attachment trash purge + orphan sweep, CRM-043 owner quota, MINIO cleanup
 2026-12-19 16:47 | [CRM-042] [@backend-developer] [DONE] trash purge (30 d, temporary → CRM-044) + orphan sweep (BullMQ schedulers), CRM-043 owner quota, MinIO cleanup; unit 1659, e2e 1277+1 todo, build/typecheck/lint/db:drift clean → next: @qa-engineer ∥ @code-reviewer
@@ -342,3 +345,6 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 | [CRM-046] [@solution-architect] [DONE] design.md (30 AC) + ADR 0014: idempotency keys in PG committed in the business batch; audit via row triggers → next: @database-engineer (spike: set_config in batch + db:drift)
 2026-12-19 | [CRM-046] [@backend-developer] [IN-PROGRESS] implementing design.md: migration + triggers, audit module, idempotency interceptor, tests
 2026-12-19 | [CRM-046] [@backend-developer] [DONE] spike a/b PASS; migration 20261219140000 + audit/idempotency modules; unit 1677, e2e 1356 pass, drift clean; not committed → next: @qa-engineer ∥ @code-reviewer
+2026-12-19 17:30 | [CRM-045] [@code-reviewer] [APPROVED] PR #22 code+[security]: no blocker/major; 4 minor (seed --reset by workspace name, notes email/URL tokenization, misleading test name, no deal-move search test), 4 nit → next: @orchestrator
+2026-12-19 17:11 | [CRM-045] [@qa-engineer] [DONE] +69 e2e in search-qa.e2e-spec.ts (hostile q, Cyrillic, email/website, trash, pagination, types, ranking, trigger scope), all pass, no bugs → next: @code-reviewer
+2026-12-19 | [CRM-045] [@orchestrator] [APPROVED] review APPROVED, QA PASS (+69); 2 minors fixed by orchestrator, rest deferred → next: CI, merge PR #22
