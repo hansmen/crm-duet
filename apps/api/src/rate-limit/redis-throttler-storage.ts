@@ -17,6 +17,14 @@ interface ScriptRedis {
 }
 
 const isReplyError = (err: unknown): boolean => err instanceof Error && err.name === 'ReplyError';
+/**
+ * Reply errors that mean "Redis cannot serve right now" (failover, memory, loading, cluster state): an OUTAGE, handled by
+ * each route's fail-open / fail-closed policy like a lost connection. Any other reply error (WRONGTYPE, a Lua error) is a bug.
+ */
+const OUTAGE_REPLY_PREFIXES = ['READONLY', 'OOM', 'LOADING', 'BUSY', 'MASTERDOWN', 'CLUSTERDOWN', 'TRYAGAIN', 'NOREPLICAS', 'MISCONF'];
+export const isOutageReply = (err: unknown): boolean =>
+  isReplyError(err) && OUTAGE_REPLY_PREFIXES.includes((err as Error).message.split(' ')[0] ?? '');
+const ERROR_LOG_INTERVAL_MS = 30_000;
 
 type ThrottlerStorageRecord = Awaited<ReturnType<ThrottlerStorage['increment']>>;
 
@@ -82,6 +90,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
   private readonly prefix: string;
   private readonly timeoutMs: number;
   private lastReset = 0;
+  private lastErrorLog = 0;
 
   constructor(options: RedisThrottlerStorageOptions, redis?: Redis) {
     this.timeoutMs = options.timeoutMs;
@@ -125,13 +134,18 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
     } catch (err) {
       // A reply error (Lua error, WRONGTYPE from a key collision) is a BUG, not an outage: never turn it into a silent
       // fail-open. Rethrown as is (the request gets a 500) and logged at error level, without key or message.
-      if (isReplyError(err)) {
-        this.logger.error(`Redis rejected the rate limit script: ${(err as Error).message.split(' ')[0]}`);
+      if (isReplyError(err) && !isOutageReply(err)) {
+        if (Date.now() - this.lastErrorLog >= ERROR_LOG_INTERVAL_MS) {
+          this.lastErrorLog = Date.now();
+          this.logger.error(`Redis rejected the rate limit script: ${(err as Error).message.split(' ')[0]}`);
+        }
         throw err;
       }
       // A timed-out command may still sit in the socket and run when Redis recovers, counting a request that was already
-      // answered. Dropping the connection discards it; ioredis reconnects by itself (`disconnect(true)`).
-      if ((err as Error).message?.includes('timed out') && Date.now() - this.lastReset > this.timeoutMs) {
+      // answered; a READONLY replica after a failover must be left for the new primary. Dropping the connection handles
+      // both; ioredis reconnects by itself (`disconnect(true)`), at most once per timeout period.
+      const readOnly = isReplyError(err) && (err as Error).message.startsWith('READONLY');
+      if (((err as Error).message?.includes('timed out') || readOnly) && Date.now() - this.lastReset > this.timeoutMs) {
         this.lastReset = Date.now();
         this.redis.disconnect(true);
       }

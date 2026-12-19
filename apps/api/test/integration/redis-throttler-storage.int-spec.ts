@@ -112,6 +112,22 @@ describe('RedisThrottlerStorage (CRM-047)', () => {
     expect((err as Error).name).toBe('ReplyError');
   });
 
+  it.each(['READONLY You can\'t write against a read only replica.', 'OOM command not allowed when used memory > maxmemory.', 'LOADING Redis is loading the dataset in memory'])(
+    'an outage reply error (%s) IS "unavailable", so the route policy (fail-open / fail-closed) applies',
+    async (message) => {
+      const s = await connected(make());
+      const client = (s as unknown as { redis: { rlIncrement: (...args: unknown[]) => Promise<unknown> } }).redis;
+      const original = client.rlIncrement.bind(client);
+      client.rlIncrement = () => Promise.reject(Object.assign(new Error(message), { name: 'ReplyError' }));
+      try {
+        const err = await s.increment('outage', 1000, 1, 0, 'default').catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(ThrottlerStorageUnavailableError);
+      } finally {
+        client.rlIncrement = original;
+      }
+    },
+  );
+
   it('an unreachable Redis is a ThrottlerStorageUnavailableError, fast, and its message carries no key', async () => {
     const s = make(300, prefix, 'redis://127.0.0.1:1');
     const started = Date.now();

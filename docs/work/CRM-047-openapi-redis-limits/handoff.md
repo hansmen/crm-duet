@@ -34,3 +34,7 @@ New tests: `src/openapi/*.spec.ts` 20, `throttler-storage.factory.spec.ts` 2, en
 - minor: after a command timeout the client calls `disconnect(true)` (drops stale EVALs, auto-reconnect; at most once per timeout period).
 - nits: prefix `<QUEUE_PREFIX>:ratelimit:`, `defineCommand` (EVALSHA), `process.env` restored after generation, "unknown enum values" in §1.
 Checks: typecheck ✔, lint ✔, test 1749 ✔ (75 files), e2e/int: rate-limit-redis, redis-throttler-storage, auth-rate-limit, write-limits, password-reset ✔; openapi.json regenerated, unchanged.
+
+## Fix round 2 (re-review major, by the orchestrator)
+- Outage-type Redis reply errors (`READONLY`, `OOM`, `LOADING`, `BUSY`, `MASTERDOWN`, `CLUSTERDOWN`, `TRYAGAIN`, `NOREPLICAS`, `MISCONF`) are `ThrottlerStorageUnavailableError`, so each route's fail-open / fail-closed policy applies; `READONLY` also forces a reconnect. Only other reply errors (`WRONGTYPE`, Lua errors) are rethrown as 500, with the error log throttled to once per 30 s. Int test for READONLY/OOM/LOADING.
+- Deferred nits: timeout detection by the ioredis message text; OpenAPI 3.0 boolean `exclusiveMaximum`/`exclusiveMinimum` not compared; `anyOf`/`oneOf` compared by branch index (a reorder is a false positive).
