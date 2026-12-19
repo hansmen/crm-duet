@@ -6,7 +6,7 @@ import { createTestApp } from './support/app.js';
 import { resetDatabase } from './support/db.js';
 import { createTenantFixture, type TenantFixture, workspaceRequest } from './support/tenancy.js';
 
-const ERROR_KEYS = ['error', 'message', 'path', 'statusCode', 'timestamp'];
+const ERROR_KEYS = ['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp'];
 
 /** CRM-035: write rate limit per user and per-workspace quota. */
 describe('write limits (CRM-035)', () => {

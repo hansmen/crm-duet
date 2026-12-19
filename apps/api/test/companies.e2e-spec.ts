@@ -191,11 +191,11 @@ describe('companies (CRM-007)', () => {
 
     it('AC2.3 AC2.4 unknown and malformed ids give the same 404', async () => {
       const unknown = await api('memberA', 'get', `/${randomUUID()}`).expect(404);
-      const { path: _p, timestamp: _t, ...expected } = unknown.body;
+      const { path: _p, timestamp: _t, requestId: _r__t, ...expected } = unknown.body;
       expect(expected).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Company not found' });
       for (const id of ['abc', '123', encodeURIComponent("'; DROP TABLE companies;--"), `${randomUUID()}x`, 'null']) {
         const res = await api('memberA', 'get', `/${id}`).expect(404);
-        const { path: _p2, timestamp: _t2, ...rest } = res.body;
+        const { path: _p2, timestamp: _t2, requestId: _r__t2, ...rest } = res.body;
         expect(rest).toEqual(expected);
       }
     });

@@ -108,7 +108,7 @@ describe('attachments (CRM-008)', () => {
       ];
       for (const res of bad) {
         expect(res.status).toBe(400);
-        expect(Object.keys(res.body).sort()).toEqual(['error', 'message', 'path', 'statusCode', 'timestamp']);
+        expect(Object.keys(res.body).sort()).toEqual(['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp']);
       }
       await nothingStored();
     });
@@ -262,7 +262,7 @@ describe('attachments (CRM-008)', () => {
       for (const id of ids) {
         for (const suffix of ['', '/content']) {
           const res = await api(actors.memberA, 'get', `/${id}${suffix}`).expect(404);
-          expect({ ...res.body, path: undefined, timestamp: undefined }).toEqual({ ...ATT_404, path: undefined, timestamp: undefined });
+          expect({ ...res.body, path: undefined, timestamp: undefined, requestId: undefined }).toEqual({ ...ATT_404, path: undefined, timestamp: undefined, requestId: undefined });
         }
       }
       await prisma.contact.update({ where: { id: cA }, data: { deletedAt: new Date() } });

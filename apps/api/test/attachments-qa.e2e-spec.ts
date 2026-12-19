@@ -38,7 +38,7 @@ const ATT_404 = {
   message: 'Attachment not found',
 };
 const strip = (body: Record<string, unknown>) => {
-  const { path: _p, timestamp: _t, ...rest } = body;
+  const { path: _p, timestamp: _t, requestId: _r__t, ...rest } = body;
   return rest;
 };
 const binary = (
@@ -363,6 +363,7 @@ describe('attachments QA (CRM-008)', () => {
           'error',
           'message',
           'path',
+          'requestId',
           'statusCode',
           'timestamp',
         ]);

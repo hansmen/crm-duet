@@ -151,8 +151,8 @@ describe('observability (CRM-048, e2e)', () => {
     const errorIds = lines()
       .filter((l) => l.level === 'error')
       .map((l) => l.requestId)
-      .sort();
-    expect(errorIds).toEqual([...ids].sort());
+      .sort((a, b) => String(a).localeCompare(String(b)));
+    expect(errorIds).toEqual([...ids].sort((a, b) => a.localeCompare(b)));
   });
 
   it('AC10 failure paths of login and password reset log no password, token or full e-mail', async () => {

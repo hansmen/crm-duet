@@ -146,7 +146,7 @@ type Res = Pick<request.Response, 'status' | 'body'>;
 /** Asserts the guard's 404 `Workspace not found`; returns the body without `path`/`timestamp` for comparisons. */
 export function expectWorkspaceNotFound(res: Res): Record<string, unknown> {
   expect(res.status).toBe(404);
-  const { path: _path, timestamp: _timestamp, ...rest } = res.body as Record<string, unknown>;
+  const { path: _path, timestamp: _timestamp, requestId: _requestId, ...rest } = res.body as Record<string, unknown>;
   expect(rest).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Workspace not found' });
   return rest;
 }

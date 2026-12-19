@@ -354,3 +354,4 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 | [CRM-046] [@orchestrator] [MERGED] PR #23 → main 02f04e4
 2026-12-19 | [CRM-048] [@orchestrator] [IN-PROGRESS] M10 slice 1 → next: @solution-architect
 2026-12-19 17:56 | [CRM-048] [@backend-developer] [IN-PROGRESS] S0 + logging/request-id/readiness/env checks
+2026-12-19 22:59 | [CRM-048] [@backend-developer] [DONE] S0 + logging/request IDs/readiness/env checks; build/typecheck/lint/test 1749/e2e 1507/drift ok → next: @qa-engineer ∥ @code-reviewer

@@ -7,7 +7,7 @@ import { resetDatabase } from './support/db.js';
 import { createTask, invariantIT } from './support/tasks.js';
 import { addMember, createTenantFixture, type TenantFixture, workspaceRequest } from './support/tenancy.js';
 
-const ERROR_KEYS = ['error', 'message', 'path', 'statusCode', 'timestamp'];
+const ERROR_KEYS = ['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp'];
 
 /** QA gap-fillers for CRM-038 (added by @qa-engineer): valid boundaries, error format, no-store, assignee/restore edge cases. */
 describe('tasks QA gaps (CRM-038)', () => {

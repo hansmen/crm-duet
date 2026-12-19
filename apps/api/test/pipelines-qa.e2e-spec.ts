@@ -11,7 +11,7 @@ import { createTenantFixture, snapshotPipelines, snapshotStages, type TenantFixt
 
 type Stage = { id: string; name: string; type: string; position: number | null; updatedAt: string; deletedAt: string | null };
 type Pipe = { id: string; name: string; stages: Stage[]; deletedAt: string | null };
-const clean = (body: Record<string, unknown>) => ({ ...body, path: undefined, timestamp: undefined });
+const clean = (body: Record<string, unknown>) => ({ ...body, path: undefined, timestamp: undefined, requestId: undefined });
 const SALES = [['Lead', 'open', 0], ['Qualified', 'open', 1], ['Proposal', 'open', 2], ['Negotiation', 'open', 3], ['Won', 'won', 4], ['Lost', 'lost', 5]];
 
 /**
@@ -473,7 +473,7 @@ describe('pipelines and stages QA (CRM-037)', () => {
         await order(p, [randomUUID()]).expect(400),
       ];
       for (const r of res) {
-        expect(Object.keys(r.body).sort()).toEqual(['error', 'message', 'path', 'statusCode', 'timestamp']);
+        expect(Object.keys(r.body).sort()).toEqual(['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp']);
         expect(r.body.statusCode).toBe(r.status);
         expect(Number.isNaN(Date.parse(r.body.timestamp))).toBe(false);
         expect(r.body.path).toContain(`/v1/workspaces/${W}/pipelines`);

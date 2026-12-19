@@ -46,7 +46,7 @@ describe('workspace members (e2e, CRM-032)', () => {
     (await prisma.membership.findUnique({ where: { workspaceId_userId: { workspaceId, userId } } }))?.role ?? null;
   const owners = (workspaceId: string) => prisma.membership.count({ where: { workspaceId, role: 'owner' } });
   const strip = (body: Record<string, unknown>) => {
-    const { path: _p, timestamp: _t, ...rest } = body;
+    const { path: _p, timestamp: _t, requestId: _r__t, ...rest } = body;
     return rest;
   };
 

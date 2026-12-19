@@ -139,7 +139,7 @@ describe('password reset: request and confirm (e2e)', () => {
       const answers = [];
       for (const e of [known, unknown, noPassword]) {
         const res = await requestReset(server, e);
-        const { date: _date, etag: _etag, ...headers } = res.headers;
+        const { date: _date, etag: _etag, 'x-request-id': _rid, ...headers } = res.headers;
         answers.push({ status: res.status, body: res.body as unknown, headers });
       }
       expect(answers[0]!.status).toBe(202);
@@ -481,7 +481,7 @@ describe('password reset: Redis unavailable (e2e)', () => {
           const started = Date.now();
           const res = await requestReset(server, e);
           expect(Date.now() - started).toBeLessThan(300 + 1000);
-          const { timestamp: _timestamp, ...body } = res.body as { message: string; timestamp: string };
+          const { timestamp: _timestamp, requestId: _requestId, ...body } = res.body as { message: string; timestamp: string; requestId: string };
           answers.push({ status: res.status, body });
         }
         expect(answers[0]!.status).toBe(503);

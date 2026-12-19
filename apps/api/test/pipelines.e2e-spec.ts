@@ -49,7 +49,7 @@ describe('pipelines (CRM-037)', () => {
   const softDelete = (id: string) => prisma.pipeline.update({ where: { id }, data: { deletedAt: new Date() } });
   const notFound = (res: { status: number; body: any }) => {
     expect(res.status).toBe(404);
-    expect({ ...res.body, path: undefined, timestamp: undefined }).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Pipeline not found' });
+    expect({ ...res.body, path: undefined, timestamp: undefined, requestId: undefined }).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Pipeline not found' });
   };
 
   describe('S1 create', () => {
@@ -222,7 +222,7 @@ describe('pipelines (CRM-037)', () => {
       const bodies = [];
       for (const id of [randomUUID(), ...MALFORMED_IDS.map(encodeURIComponent), foreign.id, del.id]) {
         const res = await api('ownerA', 'get', `/${id}`).expect(404);
-        bodies.push({ ...res.body, path: undefined, timestamp: undefined });
+        bodies.push({ ...res.body, path: undefined, timestamp: undefined, requestId: undefined });
         await api('ownerA', 'get', `/${id}/stages`).expect(404);
       }
       for (const b of bodies) expect(b).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Pipeline not found' });
