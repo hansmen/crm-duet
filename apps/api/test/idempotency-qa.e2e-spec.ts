@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import type { App } from 'supertest/types.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import { createTestApp } from './support/app.js';
-import { resetDatabase } from './support/db.js';
+import { purgeAuditEvents, resetDatabase } from './support/db.js';
 import { resetPipelines } from './support/pipelines.js';
 import {
   createTenantFixture,
@@ -279,7 +279,7 @@ describe('idempotency keys: QA gaps (CRM-046)', () => {
   });
 
   it('a replay writes no second audit event and the create event carries the caller', async () => {
-    await prisma.$executeRaw`DELETE FROM audit_events WHERE workspace_id = ${A}::uuid`;
+    await purgeAuditEvents(prisma, A);
     const first = await post(
       fx.actors.memberA,
       '/companies',

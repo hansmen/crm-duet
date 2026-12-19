@@ -7,16 +7,24 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import type { Env } from '../src/config/env.schema.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { QUEUE_OPTIONS, queueOptionsFromConfig } from '../src/queue/queue.options.js';
 import { setupApp } from '../src/setup-app.js';
 
 const SECRET_USER = 'secretuser';
 const SECRET_PASSWORD = 'secretpass';
 const LEAK_MARKERS = [SECRET_USER, SECRET_PASSWORD, 'P2010', "Can't reach", 'ECONNREFUSED', 'at '];
 
-async function createApp(prisma?: PrismaService): Promise<INestApplication<App>> {
+async function createApp(prisma?: PrismaService, redisUrl?: string): Promise<INestApplication<App>> {
   let builder = Test.createTestingModule({ imports: [AppModule] });
   if (prisma) builder = builder.overrideProvider(PrismaService).useValue(prisma);
+  if (redisUrl) {
+    builder = builder.overrideProvider(QUEUE_OPTIONS).useFactory({
+      inject: [ConfigService],
+      factory: (config: ConfigService<Env, true>) => ({ ...queueOptionsFromConfig(config), redisUrl, workerEnabled: false }),
+    });
+  }
   const app = (await builder.compile()).createNestApplication<INestApplication<App>>();
+  app.useLogger(['error', 'fatal']);
   setupApp(app);
   await app.init();
   return app;
@@ -35,15 +43,9 @@ async function closedPort(): Promise<number> {
   return port;
 }
 
-function expectNotReadyBody(body: Record<string, unknown>, path = '/ready'): void {
-  expect(Object.keys(body).sort()).toEqual(['error', 'message', 'path', 'statusCode', 'timestamp']);
-  expect(body).toMatchObject({
-    statusCode: 503,
-    error: 'SERVICE_UNAVAILABLE',
-    message: 'Database is not reachable',
-    path,
-  });
-  expect(new Date(body['timestamp'] as string).toISOString()).toBe(body['timestamp']);
+/** CRM-048 D7: the 503 body names the failed checks and nothing else (no host, message or error text). */
+function expectNotReadyBody(body: Record<string, unknown>, checks: { database: 'ok' | 'down'; redis: 'ok' | 'down' } = { database: 'down', redis: 'ok' }): void {
+  expect(body).toEqual({ status: 'error', checks });
 }
 
 describe('GET /ready (e2e)', () => {
@@ -62,7 +64,7 @@ describe('GET /ready (e2e)', () => {
       vi.restoreAllMocks();
     });
 
-    it('AC4.1 returns 200 {"status":"ok"} anonymously', async () => {
+    it('AC4.1 / CRM-048 AC14 returns 200 {"status":"ok"} anonymously (database and Redis are up)', async () => {
       const res = await request(app.getHttpServer()).get('/ready').expect(200);
       expect(res.headers['content-type']).toMatch(/application\/json/);
       expect(res.body).toEqual({ status: 'ok' });
@@ -148,6 +150,31 @@ describe('GET /ready (e2e)', () => {
       const res = await request(app.getHttpServer()).get('/ready').expect(503);
       expect(Date.now() - started).toBeLessThan(3_000);
       expectNotReadyBody(res.body);
+    });
+  });
+
+  describe('Redis refuses connections (CRM-048 AC15, AC17)', () => {
+    let app: INestApplication<App>;
+
+    beforeAll(async () => {
+      const port = await closedPort();
+      app = await createApp(undefined, `redis://:redispass@127.0.0.1:${port}`);
+    });
+
+    afterAll(async () => {
+      await app.close();
+    });
+
+    it('AC15 /ready is 503 with checks.redis=down within 3 seconds and the body leaks nothing', async () => {
+      const started = Date.now();
+      const res = await request(app.getHttpServer()).get('/ready').expect(503);
+      expect(Date.now() - started).toBeLessThan(3_000);
+      expectNotReadyBody(res.body as Record<string, unknown>, { database: 'ok', redis: 'down' });
+      expect(JSON.stringify(res.body)).not.toMatch(/127\.0\.0\.1|redispass|ECONNREFUSED|redis:\/\//);
+    });
+
+    it('AC17 /health stays 200 with Redis down', async () => {
+      await request(app.getHttpServer()).get('/health').expect(200).expect({ status: 'ok' });
     });
   });
 });

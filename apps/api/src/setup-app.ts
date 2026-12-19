@@ -6,6 +6,7 @@ import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 import type { Env } from './config/env.schema.js';
+import { accessLogMiddleware, requestIdMiddleware } from './observability/http-middleware.js';
 
 /**
  * Global HTTP setup shared by main.ts and the e2e tests,
@@ -17,6 +18,9 @@ export function setupApp(app: INestApplication): void {
   // req.ip (rate limiting) honours X-Forwarded-For only for this many trusted proxy hops; 0 ignores it.
   app.getHttpAdapter().getInstance().set('trust proxy', config.get('TRUST_PROXY', { infer: true }));
 
+  // First: every later middleware, guard and log line of the request sees its ID (CRM-048 D2, D4).
+  app.use(requestIdMiddleware);
+  app.use(accessLogMiddleware);
   app.use(helmet());
   // Tenant data must not be stored by browsers or shared caches (ADR 0004, point 5).
   app.use((_req: Request, res: Response, next: NextFunction) => {

@@ -4,7 +4,7 @@ import { AuditRetention } from '../src/audit/audit-retention.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import { PDF } from './support/attachments.js';
 import { createTestApp } from './support/app.js';
-import { resetDatabase } from './support/db.js';
+import { purgeAuditEvents, resetDatabase } from './support/db.js';
 import { resetPipelines } from './support/pipelines.js';
 import { createTenantFixture, expectForbiddenRole, expectUnauthorized, expectWorkspaceNotFound, workspaceRequest, type Actor, type TenantFixture } from './support/tenancy.js';
 
@@ -43,7 +43,7 @@ describe('audit log (CRM-046)', () => {
     await app.close();
   });
   beforeEach(async () => {
-    await prisma.$executeRaw`DELETE FROM audit_events`;
+    await purgeAuditEvents(prisma);
   });
 
   const call = (actor: Actor | null, method: 'get' | 'post' | 'patch' | 'delete', path: string, ws = A) => workspaceRequest(server, actor, method, ws, path);

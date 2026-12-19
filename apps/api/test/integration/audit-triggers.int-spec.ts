@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
+import { AuditRetention } from '../../src/audit/audit-retention.js';
+import type { Env } from '../../src/config/env.schema.js';
 import { auditActor, auditedTransaction } from '../../src/audit/audited-transaction.js';
 import { isIdempotencyLeaseLost } from '../../src/common/prisma-errors.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
-import { caught, createTestPrisma, resetDatabase, sqlState } from '../support/db.js';
+import { caught, createTestPrisma, purgeAuditEvents, resetDatabase, sqlState } from '../support/db.js';
 
 interface Event {
   action: string;
@@ -40,7 +43,14 @@ describe('audit triggers (CRM-046)', () => {
   it('AC28 the functions and one trigger per covered table exist (Prisma does not model them; db:drift ignores them)', async () => {
     const functions = await prisma.$queryRaw<{ proname: string }[]>`
       SELECT proname FROM pg_proc WHERE proname LIKE 'crm\\_%' ESCAPE '\\' ORDER BY proname`;
-    expect(functions.map((f) => f.proname)).toEqual(['crm_audit_events_append_only', 'crm_audit_row', 'crm_camel', 'crm_idempotency_commit']);
+    expect(functions.map((f) => f.proname)).toEqual([
+      'crm_audit_events_append_only',
+      'crm_audit_events_guard_delete',
+      'crm_audit_events_guard_truncate',
+      'crm_audit_row',
+      'crm_camel',
+      'crm_idempotency_commit',
+    ]);
     const triggers = await prisma.$queryRaw<{ tgname: string; table: string }[]>`
       SELECT t.tgname, c.relname AS "table" FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
       WHERE t.tgname LIKE 'crm\\_audit%' ESCAPE '\\' AND NOT t.tgisinternal ORDER BY t.tgname`;
@@ -49,12 +59,15 @@ describe('audit triggers (CRM-046)', () => {
       ['crm_audit_companies', 'companies'],
       ['crm_audit_contacts', 'contacts'],
       ['crm_audit_deals', 'deals'],
+      ['crm_audit_events_no_delete', 'audit_events'],
+      ['crm_audit_events_no_truncate', 'audit_events'],
       ['crm_audit_events_no_update', 'audit_events'],
       ['crm_audit_memberships', 'memberships'],
       ['crm_audit_notes_insert', 'activities'],
       ['crm_audit_notes_update', 'activities'],
       ['crm_audit_pipelines', 'pipelines'],
-      ['crm_audit_stages', 'stages'],
+      ['crm_audit_stages_insert', 'stages'],
+      ['crm_audit_stages_update', 'stages'],
       ['crm_audit_tasks', 'tasks'],
       ['crm_audit_workspaces', 'workspaces'],
     ]);
@@ -136,12 +149,42 @@ describe('audit triggers (CRM-046)', () => {
     expect((await events('company')).map((e) => e.actorId)).toEqual([null, null]);
   });
 
-  it('AC23 UPDATE of an audit event raises; DELETE is possible (retention job, workspace cascade)', async () => {
+  it('AC23 UPDATE of an audit event raises; DELETE only through the retention setting or the workspace cascade (AC21)', async () => {
     await prisma.company.create({ data: { workspaceId: ws, name: 'Acme' } });
     const err = await caught(() => prisma.$executeRaw`UPDATE audit_events SET action = 'removed' WHERE workspace_id = ${ws}::uuid`);
     expect(sqlState(err)).toBe('23001');
     expect(await events('company')).toHaveLength(1);
-    await expect(prisma.$executeRaw`DELETE FROM audit_events WHERE workspace_id = ${ws}::uuid`).resolves.toBe(1);
+    await expect(purgeAuditEvents(prisma, ws)).resolves.toBe(1);
+  });
+
+  it('AC21 a direct DELETE or TRUNCATE of audit events fails with restrict_violation; the retention job still deletes old rows', async () => {
+    await prisma.company.create({ data: { workspaceId: ws, name: 'Acme' } });
+    expect(sqlState(await caught(() => prisma.$executeRaw`DELETE FROM audit_events WHERE workspace_id = ${ws}::uuid`))).toBe('23001');
+    expect(sqlState(await caught(() => prisma.$executeRaw`TRUNCATE TABLE audit_events`))).toBe('23001');
+    expect(await events('company')).toHaveLength(1);
+
+    // 0 days = everything is older than the cutoff (events cannot be back-dated: UPDATE is refused too)
+    const retention = new AuditRetention(prisma, {} as never, new ConfigService<Env, true>({ AUDIT_RETENTION_DAYS: 0 }));
+    expect(await retention.purgeExpired()).toBe(1);
+    expect(await events('company')).toHaveLength(0);
+  });
+
+  it('AC22 deleting a workspace still cascades its audit events', async () => {
+    await prisma.company.create({ data: { workspaceId: ws, name: 'Acme' } });
+    expect(await events('company')).toHaveLength(1);
+    await prisma.workspace.delete({ where: { id: ws } });
+    const [{ n }] = await prisma.$queryRaw<[{ n: number }]>`SELECT count(*)::int AS n FROM audit_events WHERE workspace_id = ${ws}::uuid`;
+    expect(n).toBe(0);
+  });
+
+  it('AC23 a stage reorder (position only) writes no audit event, a rename does', async () => {
+    const pipeline = await prisma.pipeline.create({ data: { workspaceId: ws, name: 'P' } });
+    const stage = await prisma.stage.create({ data: { workspaceId: ws, pipelineId: pipeline.id, name: 'S', position: 0 } });
+    expect(await events('stage')).toHaveLength(1);
+    await prisma.stage.update({ where: { id: stage.id }, data: { position: 5 } });
+    expect(await events('stage')).toHaveLength(1);
+    await prisma.stage.update({ where: { id: stage.id }, data: { name: 'S2' } });
+    expect((await events('stage')).map((e) => e.action)).toEqual(['created', 'updated']);
   });
 
   it('AC19 memberships: created / updated / removed, entity id = the user id; a rename of the workspace is an event, its creation is not', async () => {

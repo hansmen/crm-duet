@@ -34,9 +34,14 @@ export class AuditRetention implements OnModuleInit {
     const days = this.config.get('AUDIT_RETENTION_DAYS', { infer: true });
     let total = 0;
     for (let i = 0; i < MAX_BATCHES; i++) {
-      const n = await this.prisma.$executeRaw`
-        DELETE FROM audit_events
-        WHERE id IN (SELECT id FROM audit_events WHERE created_at < now() - make_interval(days => ${days}::int) LIMIT ${batchSize}::int)`;
+      // audit_events refuses DELETE unless this transaction says it is the retention job (CRM-048 S0). A batch, not an
+      // interactive transaction: the setting is transaction-local (set_config(.., true) = SET LOCAL).
+      const [, n] = await this.prisma.$transaction([
+        this.prisma.$executeRaw`SELECT set_config('crm.audit_purge', 'on', true)`,
+        this.prisma.$executeRaw`
+          DELETE FROM audit_events
+          WHERE id IN (SELECT id FROM audit_events WHERE created_at < now() - make_interval(days => ${days}::int) LIMIT ${batchSize}::int)`,
+      ]);
       total += n;
       if (n < batchSize) break;
     }

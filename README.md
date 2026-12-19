@@ -9,7 +9,7 @@ This is a learning project and is not production-ready.
 ## Current status
 
 - NestJS API scaffold is in `apps/api`.
-- `GET /health` responds with `{"status":"ok"}` (liveness); `GET /ready` checks the database connection and responds `200 {"status":"ok"}` or `503` (readiness); Swagger UI is served at `/docs`.
+- `GET /health` responds with `{"status":"ok"}` (liveness); `GET /ready` checks the database and Redis and responds `200 {"status":"ok"}` or `503` (readiness); Swagger UI is served at `/docs`.
 - PostgreSQL is accessed through Prisma 7 (`apps/api/prisma`): the first migration creates `users`, `workspaces`, and `memberships`; an idempotent seed provides demo data.
 - The API loads `.env` and validates it with Zod at startup; invalid or missing values stop the process with a readable error.
 - PostgreSQL, Redis, and Mailpit are available through Docker Compose.
@@ -180,7 +180,21 @@ Set `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` to your connection strings 
 ### Health and readiness
 
 - `GET /health`: liveness only; always `200 {"status":"ok"}` while the process runs, even if the database is down.
-- `GET /ready`: runs `SELECT 1` with a 2-second timeout on every request. `200 {"status":"ok"}` when the database answers; `503` with the standard error body (`"message": "Database is not reachable"`) otherwise. Connection details are never returned to the client, only logged. Use it as the readiness probe in deployments.
+- `GET /ready`: runs the database check (`SELECT 1`) and the Redis check (`PING` on the queue connection) in parallel, each with a 2-second timeout, on every request. `200 {"status":"ok"}` when both answer; otherwise `503 {"status":"error","checks":{"database":"ok","redis":"down"}}`: only which check is down, never hosts or error text (those are logged). Object storage is deliberately not part of `/ready`: an S3 outage must not take the whole API out of rotation. With the local driver the storage directory is checked as writable once at boot. Use `/ready` as the readiness probe in deployments.
+
+### Logging and request IDs
+
+- Logs are written to stdout by Nest's built-in logger. `LOG_FORMAT=json|text` (default `json` when `NODE_ENV=production`, otherwise `text`) and `LOG_LEVEL=error|warn|log|debug` (default `log`). In `json` mode each line is one JSON object: `level`, `timestamp`, `context`, `message`, `pid` and, inside a request, `requestId`.
+- Every response carries `X-Request-Id`. A client may send its own (`A-Z a-z 0-9 . _ : -`, 1-128 characters); anything else is replaced by a generated UUID. Background jobs log as `job:<queue>:<jobId>`.
+- Error bodies keep `{ statusCode, error, message, path, timestamp }` and add `requestId`: the same value as the response header and as `requestId` in the server log, so a user can quote one ID.
+- One access line per request: `requestId`, `method`, `route` (the matched pattern such as `/v1/workspaces/:workspaceId/companies`, never the raw URL), `status`, `durationMs`, and `userId`/`workspaceId` when known. Never headers, cookies, bodies or query strings. `/health` and `/ready` are logged at `debug` only.
+- Structured log fields are redacted: keys matching `pass(word)`, `secret`, `token`, `authorization`, `cookie`, `api-key` become `[REDACTED]` and e-mail addresses are masked (`a***@acme.test`). Prisma errors are logged as class name and codes only.
+- An unhandled rejection or uncaught exception is logged at `fatal`, the app is closed gracefully and the process exits with code 1 (the orchestrator restarts it). A failed final attempt of a background job logs the job name, id and attempts, never its payload.
+- Starting with a `NODE_ENV` other than `production` logs one warning (cookies are not `Secure`). In production the config check also rejects secrets that look like placeholders (`replace_me`, `changeme`, `example`, `secret`, `password`), JWT secrets with fewer than 16 distinct characters, and non-`https` `CORS_ORIGIN` entries.
+
+### Known limitation: audit log guard
+
+`audit_events` refuses `UPDATE`, and since CRM-048 also `DELETE` and `TRUNCATE`, except in a transaction that sets `crm.audit_purge = 'on'` (the retention job and the test reset) and for the cascade of a deleted workspace. This protects against bugs in application code only: the application uses one database role, so anyone who can run arbitrary SQL with it can set the setting too. Separating roles is planned with CRM-049.
 
 ## Authentication
 

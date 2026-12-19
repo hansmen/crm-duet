@@ -2,9 +2,9 @@ import { HttpException, Logger } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { AllExceptionsFilter, describeForLog } from './all-exceptions.filter.js';
 
-function run(exception: unknown) {
+function run(exception: unknown, requestId?: string) {
   const json = vi.fn();
-  const res = { status: vi.fn().mockReturnValue({ json }) };
+  const res = { status: vi.fn().mockReturnValue({ json }), getHeader: (name: string) => (name === 'x-request-id' ? requestId : undefined) };
   const host = { switchToHttp: () => ({ getResponse: () => res, getRequest: () => ({ url: '/x' }) }) };
   new AllExceptionsFilter().catch(exception, host as never);
   return { status: res.status.mock.calls[0]![0] as number, body: json.mock.calls[0]![0] as Record<string, unknown> };
@@ -54,5 +54,30 @@ describe('AllExceptionsFilter logging (CRM-030)', () => {
     const spy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     expect(run(new HttpException('Too many requests', 429)).status).toBe(429);
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('AllExceptionsFilter requestId (CRM-048 AC6, AC11)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('adds requestId (the response header value) and leaves the other keys unchanged', () => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    for (const exception of [new HttpException('Bad', 400), new HttpException('Missing', 404), new Error('boom')]) {
+      const { body } = run(exception, 'req-42');
+      expect(Object.keys(body).sort()).toEqual(['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp']);
+      expect(body['requestId']).toBe('req-42');
+    }
+  });
+
+  it('omits requestId when there is none (e.g. a filter used outside the HTTP setup)', () => {
+    expect(Object.keys(run(new HttpException('Bad', 400)).body).sort()).toEqual(['error', 'message', 'path', 'statusCode', 'timestamp']);
+  });
+
+  it('AC11 a 5xx writes exactly one error line; a Prisma error keeps the CRM-030 shape', () => {
+    const spy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    run(new Prisma.PrismaClientKnownRequestError('leak a@b.c', { code: 'P2002', clientVersion: 'x', meta: { target: ['email'] } }), 'req-1');
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(spy.mock.calls)).not.toMatch(/leak|a@b\.c|email|at /);
+    expect(spy.mock.calls[0]![0]).toMatch(/^Prisma error: PrismaClientKnownRequestError code=P2002$/);
   });
 });
