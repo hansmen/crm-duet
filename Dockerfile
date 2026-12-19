@@ -15,8 +15,9 @@ COPY . .
 # postinstall runs `prisma generate`; @prisma/engines downloads its schema engine here (needed by the migrate target).
 RUN pnpm install --frozen-lockfile
 RUN pnpm build
+# --ignore-scripts: the Prisma client is already compiled into dist/generated; the CLI is a devDependency.
 # --legacy: pnpm 10 deploy without injected workspace packages (this workspace has a single package).
-RUN pnpm --filter @crm/api deploy --legacy --prod /out
+RUN pnpm --filter @crm/api deploy --legacy --prod --ignore-scripts /out
 
 # ---- migrate: one-shot `prisma migrate deploy` (full deps incl. the Prisma CLI) ----
 FROM build AS migrate
@@ -24,7 +25,7 @@ WORKDIR /app/apps/api
 ENV NODE_ENV=production
 USER node
 # DATABASE_URL must be provided at run time. Exits 0 when there is nothing to apply.
-CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
+CMD ["node_modules/.bin/prisma", "migrate", "deploy"]
 
 # ---- runtime: production dependencies + compiled code only (default target: keep this stage last) ----
 FROM ${NODE_IMAGE} AS runtime

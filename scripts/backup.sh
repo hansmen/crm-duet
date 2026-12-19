@@ -26,11 +26,11 @@ if [[ -d "$out" && -n "$(ls -A "$out")" ]]; then
   echo "error: output directory '$out' is not empty" >&2
   exit 1
 fi
+umask 077
 mkdir -p "$out"
 
 pg_export_from_url "$DATABASE_URL"
 echo "dumping database '$PGDATABASE' on $PGHOST:$PGPORT"
-umask 077
 pg_dump --format=custom --no-owner --file="$out/db.dump"
 
 files=(db.dump)

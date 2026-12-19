@@ -84,7 +84,7 @@ start_api() { # $1 = database URL, $2 = attachment dir
   # cwd is the empty temp dir on purpose: the API looks for .env files relative to its cwd and must not pick up a developer .env.
   ( cd "$work" && \
     NODE_ENV=production PORT="$port" DATABASE_URL="$1" STORAGE_LOCAL_DIR="$2" \
-    CORS_ORIGIN=http://localhost:5173 PASSWORD_RESET_URL=https://crm.example.test/reset-password \
+    CORS_ORIGIN=https://crm.example.test PASSWORD_RESET_URL=https://crm.example.test/reset-password \
     QUEUE_PREFIX="smoke-${id//_/-}" QUEUE_WORKER_ENABLED=false SESSION_CLEANUP_ENABLED=false \
     exec node "$root/apps/api/dist/main.js" ) >"$work/api.log" 2>&1 &
   api_pid=$!

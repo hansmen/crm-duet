@@ -43,7 +43,7 @@ if [[ -f "$dir/attachments.tar.gz" ]]; then
 fi
 
 echo "restoring database"
-pg_restore --no-owner --exit-on-error --dbname="$PGDATABASE" "$dir/db.dump"
+pg_restore --no-owner --exit-on-error --single-transaction --dbname="$PGDATABASE" "$dir/db.dump"
 
 if [[ -f "$dir/attachments.tar.gz" ]]; then
   echo "restoring attachments into '$attach_target'"

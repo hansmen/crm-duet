@@ -5,7 +5,8 @@
 # The Prisma-only query part (?schema=public) is dropped; other query parameters are not supported and are refused.
 
 pg_urldecode() {
-  local data="${1//+/ }"
+  # libpq/Prisma keep '+' literal in URLs; escape backslashes so %b only expands the %XX sequences.
+  local data="${1//\\/\\\\}"
   printf '%b' "${data//%/\\x}"
 }
 
