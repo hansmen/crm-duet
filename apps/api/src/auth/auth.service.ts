@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import type { Env } from '../config/env.schema.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { defaultPipelineNestedCreate } from '../pipelines/default-pipeline.js';
@@ -47,25 +49,29 @@ export class AuthService {
     let user: AuthUser & { sessions: { id: string }[] };
     try {
       // One nested write: user + membership + workspace + default pipeline with stages (ADR 0009) + session + refresh token, atomic (BR1).
-      user = await this.prisma.user.create({
-        data: {
-          email: body.email,
-          passwordHash,
-          memberships: {
-            create: {
-              role: 'owner',
-              workspace: { create: { name: 'Personal workspace', pipelines: { create: defaultPipelineNestedCreate() } } },
+      const userId = randomUUID(); // the actor of the audit events of the new membership: the user themself
+      [user] = await auditedTransaction<[AuthUser & { sessions: { id: string }[] }]>(this.prisma, userId, [
+        this.prisma.user.create({
+          data: {
+            id: userId,
+            email: body.email,
+            passwordHash,
+            memberships: {
+              create: {
+                role: 'owner',
+                workspace: { create: { name: 'Personal workspace', pipelines: { create: defaultPipelineNestedCreate() } } },
+              },
+            },
+            sessions: {
+              create: {
+                expiresAt: new Date(Date.now() + refreshTtl * 1000),
+                refreshTokens: { create: { tokenHash: refresh.hash } },
+              },
             },
           },
-          sessions: {
-            create: {
-              expiresAt: new Date(Date.now() + refreshTtl * 1000),
-              refreshTokens: { create: { tokenHash: refresh.hash } },
-            },
-          },
-        },
-        select: { ...authResultSelect, sessions: { select: { id: true } } },
-      });
+          select: { ...authResultSelect, sessions: { select: { id: true } } },
+        }),
+      ]);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         throw new ConflictException('Email is already registered');

@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { vi } from 'vitest';
+import { isActorStatement } from '../../test/support/audit-fake.js';
 import { expectScopedCalls, guardedPrisma, type PrismaCall } from '../../test/support/prisma-fake.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -12,8 +13,8 @@ const WS = '8c0e1b9a-1f2d-4c3b-8a4e-5f6a7b8c9d0e';
 const ID = '11111111-1111-4111-8111-111111111111';
 const ID2 = '22222222-2222-4222-8222-222222222222';
 const SID = '33333333-3333-4333-8333-333333333333';
-const member: WorkspaceContext = { workspaceId: WS, role: 'member' };
-const admin: WorkspaceContext = { workspaceId: WS, role: 'admin' };
+const member: WorkspaceContext = { workspaceId: WS, role: 'member', userId: '00000000-0000-4000-8000-0000000000aa' };
+const admin: WorkspaceContext = { workspaceId: WS, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
 const T0 = new Date('2026-12-14T10:00:00.000Z');
 const row = { id: ID, name: 'Sales', createdAt: T0, updatedAt: T0, deletedAt: null };
 const stageRow = { id: SID, pipelineId: ID, name: 'Lead', type: 'open', position: 0, createdAt: T0, updatedAt: T0, deletedAt: null };
@@ -46,6 +47,7 @@ function setup() {
     },
     // the lock promises, in call order: `ops[0]` of a batch must be one of them (checked by identity)
     $executeRaw: (sql: unknown) => {
+      if (isActorStatement(sql)) return Promise.resolve(1); // auditActor, the first statement of every batch (CRM-046)
       const p = Promise.resolve(1);
       locks.push({ sql, promise: p });
       return p;
@@ -145,8 +147,8 @@ describe('PipelinesService writes (facts of the statement -> errors, BR12)', () 
     expect(view).toMatchObject({ id: ID, name: 'Sales' });
     expect(view.stages).toHaveLength(1);
     const [ops, options] = h.transaction.mock.calls[0]!;
-    expect(ops).toHaveLength(2);
-    expect(ops[0]).toBe(h.locks[0]!.promise); // the lock itself is the FIRST element of the batch
+    expect(ops).toHaveLength(3); // [auditActor, lock, statement]
+    expect(ops[1]).toBe(h.locks[0]!.promise); // the lock itself is the FIRST element of the batch
     expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     // the statement carries the default template when the body has no stages
     const sql = h.raw.queryRaw.mock.calls[0]![0] as Prisma.Sql;
@@ -191,8 +193,8 @@ describe('PipelinesService writes (facts of the statement -> errors, BR12)', () 
     const h = setup();
     await expect(h.service.rename(admin, ID, UpdatePipelineBody.parse({ name: 'N' }))).resolves.toMatchObject({ id: ID });
     const [ops, options] = h.transaction.mock.calls[0]!;
-    expect(ops).toHaveLength(2);
-    expect(ops[0]).toBe(h.locks[0]!.promise); // the lock itself is the FIRST element of the batch
+    expect(ops).toHaveLength(3); // [auditActor, lock, statement]
+    expect(ops[1]).toBe(h.locks[0]!.promise); // the lock itself is the FIRST element of the batch
     expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     expect(h.calls[0]!.args).toEqual({ where: { workspaceId: WS, deletedAt: null, id: ID }, data: { name: 'N' }, select: expect.any(Object) });
     h.pipeline.updateManyAndReturn = [];
@@ -213,8 +215,8 @@ describe('PipelinesService writes (facts of the statement -> errors, BR12)', () 
     h.raw.queryRaw.mockResolvedValue([{ found: true, noDeals: true }]);
     await expect(h.service.remove(admin, ID)).resolves.toBeUndefined();
     const [ops, options] = h.transaction.mock.calls[0]!;
-    expect(ops).toHaveLength(2);
-    expect(ops[0]).toBe(h.locks[0]!.promise);
+    expect(ops).toHaveLength(3); // [auditActor, lock, statement]
+    expect(ops[1]).toBe(h.locks[0]!.promise);
     expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     const lock = h.locks[0]!.sql as Prisma.Sql;
     expect(lock.strings.join('?')).toContain('pg_advisory_xact_lock(');

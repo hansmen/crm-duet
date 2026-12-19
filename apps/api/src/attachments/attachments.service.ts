@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import { scoped, type RecordState } from '../common/soft-delete.js';
 import { databaseNow } from '../common/database-now.js';
 import type { Page } from '../common/pagination.js';
@@ -84,19 +85,21 @@ export class AttachmentsService {
     await this.driver.put(key, file.buffer, { contentType: type.contentType, sha256 });
     let row: Row;
     try {
-      row = await this.prisma.attachment.create({
-        data: {
-          id,
-          workspaceId: ws,
-          [targetKey]: targetId,
-          uploaderId: userId,
-          fileName,
-          contentType: type.contentType,
-          sizeBytes: file.buffer.length,
-          sha256,
-        },
-        select: SELECT,
-      });
+      [row] = await auditedTransaction<[Row]>(this.prisma, userId, [
+        this.prisma.attachment.create({
+          data: {
+            id,
+            workspaceId: ws,
+            [targetKey]: targetId,
+            uploaderId: userId,
+            fileName,
+            contentType: type.contentType,
+            sizeBytes: file.buffer.length,
+            sha256,
+          },
+          select: SELECT,
+        }),
+      ]);
     } catch (err) {
       await this.driver.delete(key).catch((e: unknown) => this.logger.warn(`Could not remove the object of a failed upload ${id}: ${errorName(e)}`));
       throw err;
@@ -151,10 +154,12 @@ export class AttachmentsService {
   async remove(ctx: WorkspaceContext, userId: string, id: string): Promise<void> {
     const ws = ctx.workspaceId;
     const anyUploader = hasRole(ctx.role, 'admin');
-    const { count } = await this.prisma.attachment.updateMany({
-      where: { ...scoped(ws), id, ...this.anyActiveTarget(ws), ...(anyUploader ? {} : { uploaderId: userId }) },
-      data: { deletedAt: new Date() },
-    });
+    const [{ count }] = await auditedTransaction<[{ count: number }]>(this.prisma, userId, [
+      this.prisma.attachment.updateMany({
+        where: { ...scoped(ws), id, ...this.anyActiveTarget(ws), ...(anyUploader ? {} : { uploaderId: userId }) },
+        data: { deletedAt: new Date() },
+      }),
+    ]);
     if (count === 1) return;
     // Error path: 404 unknown / foreign / deleted / target deleted, 403 somebody else's file for a member. A row that was the
     // caller's to delete means a concurrent writer got in between: 404, as if the second statement had run a moment later.
@@ -165,11 +170,10 @@ export class AttachmentsService {
 
   async restore(ctx: WorkspaceContext, id: string): Promise<AttachmentView> {
     const ws = ctx.workspaceId;
-    const rows = await this.prisma.attachment.updateManyAndReturn({
-      where: { ...scoped(ws, 'deleted'), ...(await this.restorable()), id, ...this.anyActiveTarget(ws) },
-      data: { deletedAt: null },
-      select: SELECT,
-    });
+    const where = { ...scoped(ws, 'deleted'), ...(await this.restorable()), id, ...this.anyActiveTarget(ws) };
+    const [rows] = await auditedTransaction<[Row[]]>(this.prisma, ctx.userId, [
+      this.prisma.attachment.updateManyAndReturn({ where, data: { deletedAt: null }, select: SELECT }),
+    ]);
     if (rows.length !== 1) throw notFound();
     return (await this.views(ws, rows))[0]!;
   }

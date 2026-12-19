@@ -1,5 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { auditAllow } from '../../test/support/audit-fake.js';
 import { expectScopedCalls, guardedPrisma, type PrismaCall } from '../../test/support/prisma-fake.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -14,8 +15,8 @@ const ME = '23232323-2323-4323-8323-232323232323';
 const C = '44444444-4444-4444-8444-444444444444';
 const O = '55555555-5555-4555-8555-555555555555';
 const D = '66666666-6666-4666-8666-666666666666';
-const member: WorkspaceContext = { workspaceId: WS, role: 'member' };
-const admin: WorkspaceContext = { workspaceId: WS, role: 'admin' };
+const member: WorkspaceContext = { workspaceId: WS, role: 'member', userId: '00000000-0000-4000-8000-0000000000aa' };
+const admin: WorkspaceContext = { workspaceId: WS, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
 const T0 = new Date('2026-12-17T10:00:00.000Z');
 const row = {
   id: T, title: 'Call', description: null as string | null, dueAt: null as Date | null, completedAt: null as Date | null,
@@ -37,7 +38,7 @@ function setup() {
   const company: Record<string, unknown> = { findFirst: { id: O }, findMany: [{ id: O, name: 'Acme' }] };
   const deal: Record<string, unknown> = { findFirst: { id: D }, findMany: [{ id: D, title: 'Big deal' }] };
   const membership: Record<string, unknown> = { findFirst: { userId: U }, findMany: [{ userId: U, user: { email: 'u@x.test' } }] };
-  const { prisma, calls } = guardedPrisma({ task, contact, company, deal, membership });
+  const { prisma, calls } = guardedPrisma({ task, contact, company, deal, membership }, { allow: auditAllow().allow });
   return { service: new TasksService(prisma), calls: calls as PrismaCall[], task, contact, company, deal, membership };
 }
 type H = ReturnType<typeof setup>;
@@ -216,6 +217,7 @@ describe('TasksService writes', () => {
     await h.service.create(member, CreateTaskBody.parse({ title: ' T ', description: 'd', dueAt: '2027-01-31T15:00:00+02:00', contactId: C }));
     expect(models(h).slice(0, 2)).toEqual(['contact', 'task']); // no company/deal/membership read
     expect(h.calls.find((c) => c.method === 'create')!.args.data).toEqual({
+      id: expect.any(String),
       workspaceId: WS, title: 'T', description: 'd', dueAt: new Date('2027-01-31T13:00:00.000Z'), assigneeId: null, contactId: C, companyId: null, dealId: null,
     });
     const refs = h.calls.find((c) => c.model === 'contact')!;

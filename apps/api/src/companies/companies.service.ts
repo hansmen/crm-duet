@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import { escapeLike } from '../common/escape-like.js';
 import type { Page } from '../common/pagination.js';
 import { scoped } from '../common/soft-delete.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hasRole } from '../workspaces/min-role.decorator.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -63,18 +66,27 @@ export class CompaniesService {
     return { items: rows.map(toView), total, limit: q.limit, offset: q.offset };
   }
 
-  async create(ctx: WorkspaceContext, b: CreateCompanyBody): Promise<CompanyView> {
-    const row = await this.prisma.company.create({
-      data: {
-        workspaceId: ctx.workspaceId,
-        name: b.name,
-        website: b.website ?? null,
-        industry: b.industry ?? null,
-        phone: b.phone ?? null,
-        notes: b.notes ?? null,
-      },
-      select: SELECT,
-    });
+  async create(ctx: WorkspaceContext, b: CreateCompanyBody, idem?: IdempotencyClaim): Promise<CompanyView> {
+    const id = randomUUID(); // generated here so that the idempotency commit knows it without a read (ADR 0014)
+    const [row] = await auditedTransaction<[CompanyRow]>(
+      this.prisma,
+      ctx.userId,
+      [
+        this.prisma.company.create({
+          data: {
+            id,
+            workspaceId: ctx.workspaceId,
+            name: b.name,
+            website: b.website ?? null,
+            industry: b.industry ?? null,
+            phone: b.phone ?? null,
+            notes: b.notes ?? null,
+          },
+          select: SELECT,
+        }),
+      ],
+      { idempotency: idem && { claim: idem, entity: 'company', resourceId: id } },
+    );
     return toView(row);
   }
 
@@ -88,29 +100,24 @@ export class CompaniesService {
     // Explicit data from the whitelist and only the present keys (absent = no change, null = clear); never a spread.
     const data: Prisma.CompanyUpdateManyMutationInput = {};
     for (const key of UPDATABLE) if (b[key] !== undefined) Object.assign(data, { [key]: b[key] });
-    const rows = await this.prisma.company.updateManyAndReturn({
-      where: { ...scoped(ctx.workspaceId), id },
-      data,
-      select: SELECT,
-    });
+    const [rows] = await auditedTransaction<[CompanyRow[]]>(this.prisma, ctx.userId, [
+      this.prisma.company.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId), id }, data, select: SELECT }),
+    ]);
     if (rows.length !== 1) throw notFound();
     return toView(rows[0]!);
   }
 
   async remove(ctx: WorkspaceContext, id: string): Promise<void> {
-    const { count } = await this.prisma.company.updateMany({
-      where: { ...scoped(ctx.workspaceId), id },
-      data: { deletedAt: new Date() },
-    });
+    const [{ count }] = await auditedTransaction<[{ count: number }]>(this.prisma, ctx.userId, [
+      this.prisma.company.updateMany({ where: { ...scoped(ctx.workspaceId), id }, data: { deletedAt: new Date() } }),
+    ]);
     if (count !== 1) throw notFound();
   }
 
   async restore(ctx: WorkspaceContext, id: string): Promise<CompanyView> {
-    const rows = await this.prisma.company.updateManyAndReturn({
-      where: { ...scoped(ctx.workspaceId, 'deleted'), id },
-      data: { deletedAt: null },
-      select: SELECT,
-    });
+    const [rows] = await auditedTransaction<[CompanyRow[]]>(this.prisma, ctx.userId, [
+      this.prisma.company.updateManyAndReturn({ where: { ...scoped(ctx.workspaceId, 'deleted'), id }, data: { deletedAt: null }, select: SELECT }),
+    ]);
     if (rows.length !== 1) throw notFound();
     return toView(rows[0]!);
   }

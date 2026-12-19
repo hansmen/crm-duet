@@ -12,7 +12,10 @@ import {
   ApiPayloadTooLargeResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { CurrentIdempotency, Idempotent } from '../idempotency/idempotency.decorator.js';
+import { IDEMPOTENCY_CONFLICT_DOC, IDEMPOTENCY_MISMATCH_DOC, REPLAYED_HEADER_DOC, type IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { UuidOrNotFoundPipe } from '../common/uuid-or-not-found.pipe.js';
 import { CurrentWorkspace } from '../workspaces/current-workspace.decorator.js';
 import { MinRole } from '../workspaces/min-role.decorator.js';
@@ -60,18 +63,24 @@ export class PipelinesController {
   }
 
   @Post()
+  @Idempotent('pipelines.create', PipelinesService, 'get')
   @MinRole('admin')
   @ApiOperation({
     summary:
       'Create a pipeline (admin or owner). Without `stages` it gets the default six: Lead, Qualified, Proposal, Negotiation, Won (won), Lost (lost)',
   })
-  @ApiCreatedResponse({ standardSchema: PipelineView })
-  @ApiBadRequestResponse({ description: 'Invalid body (`stages` must have 1-20 distinct names)' })
+  @ApiCreatedResponse({ standardSchema: PipelineView, headers: REPLAYED_HEADER_DOC })
+  @ApiUnprocessableEntityResponse({ description: IDEMPOTENCY_MISMATCH_DOC })
+  @ApiBadRequestResponse({ description: 'Invalid body (`stages` must have 1-20 distinct names), or invalid `Idempotency-Key`' })
   @ApiForbiddenResponse({ description: ROLE_OR_CSRF })
-  @ApiConflictResponse({ description: LIMIT_OR_NAME })
+  @ApiConflictResponse({ description: `${LIMIT_OR_NAME}; ${IDEMPOTENCY_CONFLICT_DOC}` })
   @ApiPayloadTooLargeResponse({ description: 'Request body is larger than 100 KB' })
-  create(@CurrentWorkspace() ws: WorkspaceContext, @Body({ schema: CreatePipelineBody }) body: CreatePipelineBody) {
-    return this.pipelines.create(ws, body);
+  create(
+    @CurrentWorkspace() ws: WorkspaceContext,
+    @Body({ schema: CreatePipelineBody }) body: CreatePipelineBody,
+    @CurrentIdempotency() idem: IdempotencyClaim | undefined,
+  ) {
+    return this.pipelines.create(ws, body, idem);
   }
 
   @Get(':pipelineId')

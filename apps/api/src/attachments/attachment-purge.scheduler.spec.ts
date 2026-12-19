@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
 import type { QueueOptions } from '../queue/queue.options.js';
 import { JOB_ATTACHMENT_PURGE, JOB_ATTACHMENT_SWEEP, MAINTENANCE_QUEUE } from '../queue/queue.constants.js';
+import { MaintenanceJobs } from '../queue/maintenance-jobs.js';
 import { AttachmentPurgeScheduler } from './attachment-purge.scheduler.js';
 import type { AttachmentPurgeService } from './attachment-purge.service.js';
 
@@ -103,5 +104,35 @@ describe('AttachmentPurgeScheduler (CRM-042, ADR 0011)', () => {
     await running;
     await closing;
     expect(workerClose).toHaveBeenCalled();
+  });
+
+  describe('registered maintenance jobs (CRM-046)', () => {
+    const withJobs = (env: Partial<Env> = {}, queue: Partial<QueueOptions> = {}) => {
+      const jobs = new MaintenanceJobs();
+      const run = vi.fn().mockResolvedValue(undefined);
+      jobs.register({ name: 'idempotency-cleanup', everyMs: 120_000, run });
+      const config = new ConfigService<Env, true>({ NODE_ENV: 'production', ATTACHMENT_PURGE_ENABLED: false, ATTACHMENT_PURGE_INTERVAL_MINUTES: 60, ATTACHMENT_SWEEP_INTERVAL_MINUTES: 360, ...env });
+      const purge = { purgeExpired: vi.fn(), sweepOrphans: vi.fn() };
+      return { run, scheduler: new AttachmentPurgeScheduler(purge as unknown as AttachmentPurgeService, config, { ...options, ...queue }, jobs) };
+    };
+
+    it('runs the worker for registered jobs even with ATTACHMENT_PURGE_ENABLED=false, and schedules only them', () => {
+      const { scheduler } = withJobs();
+      scheduler.onApplicationBootstrap();
+      expect(scheduler.enabled).toBe(true);
+      expect(upsertJobScheduler).toHaveBeenCalledTimes(1);
+      expect(upsertJobScheduler).toHaveBeenCalledWith('idempotency-cleanup', { every: 120_000 }, expect.objectContaining({ name: 'idempotency-cleanup' }));
+    });
+
+    it('stays off under NODE_ENV=test or without a worker', () => {
+      expect(withJobs({ NODE_ENV: 'test' }).scheduler.enabled).toBe(false);
+      expect(withJobs({}, { workerEnabled: false }).scheduler.enabled).toBe(false);
+    });
+
+    it('dispatches a registered job by name', async () => {
+      const { scheduler, run } = withJobs();
+      await scheduler.handle('idempotency-cleanup');
+      expect(run).toHaveBeenCalledTimes(1);
+    });
   });
 });

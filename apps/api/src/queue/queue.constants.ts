@@ -11,3 +11,5 @@ export const passwordResetJobId = (requestId: string): string => `pwreset-${requ
 export const MAINTENANCE_QUEUE = 'maintenance';
 export const JOB_ATTACHMENT_PURGE = 'attachment-purge';
 export const JOB_ATTACHMENT_SWEEP = 'attachment-orphan-sweep';
+export const JOB_IDEMPOTENCY_CLEANUP = 'idempotency-cleanup';
+export const JOB_AUDIT_RETENTION = 'audit-retention';

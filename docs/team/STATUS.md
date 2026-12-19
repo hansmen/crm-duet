@@ -340,8 +340,16 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 16:51 | [CRM-042] [@backend-developer] [DONE] PR #21 fix round: orphan sweep off by default + circuit breaker, DB clock for the retention cutoff, shutdown waits for job, quota limitation documented, README env → next: @code-reviewer re-review fix diff
 2026-12-19 16:52 | [CRM-042] [@code-reviewer] [APPROVED] PR #21 fix round 713568d..0c38dd3: major (sweep flag off + breaker) closed, m1 DB clock, m3 shutdown fixed, m2 recorded; 2 new nits (10% breaker on small buckets, cursor after breaker) → next: @orchestrator
 2026-12-19 | [CRM-042] [@orchestrator] [APPROVED] re-review APPROVED; 2 nits deferred → next: CI, merge PR #21
+2026-12-19 | [CRM-042,043] [@orchestrator] [MERGED] PR #21 → main 64e4d17
+2026-12-19 | [CRM-046] [@orchestrator] [IN-PROGRESS] M9: idempotency keys + audit log → next: @solution-architect
+2026-12-19 | [CRM-046] [@solution-architect] [DONE] design.md (30 AC) + ADR 0014: idempotency keys in PG committed in the business batch; audit via row triggers → next: @database-engineer (spike: set_config in batch + db:drift)
+2026-12-19 | [CRM-046] [@backend-developer] [IN-PROGRESS] implementing design.md: migration + triggers, audit module, idempotency interceptor, tests
+2026-12-19 | [CRM-046] [@backend-developer] [DONE] spike a/b PASS; migration 20261219140000 + audit/idempotency modules; unit 1677, e2e 1356 pass, drift clean; not committed → next: @qa-engineer ∥ @code-reviewer
 2026-12-19 17:30 | [CRM-045] [@code-reviewer] [APPROVED] PR #22 code+[security]: no blocker/major; 4 minor (seed --reset by workspace name, notes email/URL tokenization, misleading test name, no deal-move search test), 4 nit → next: @orchestrator
 2026-12-19 17:11 | [CRM-045] [@qa-engineer] [DONE] +69 e2e in search-qa.e2e-spec.ts (hostile q, Cyrillic, email/website, trash, pagination, types, ranking, trigger scope), all pass, no bugs → next: @code-reviewer
 2026-12-19 | [CRM-045] [@orchestrator] [APPROVED] review APPROVED, QA PASS (+69); 2 minors fixed by orchestrator, rest deferred → next: CI, merge PR #22
 2026-12-19 17:47 | [CRM-047] [@backend-developer] [IN-PROGRESS] OpenAPI export + Redis throttler storage + external-api.md
 2026-12-19 17:57 | [CRM-047] [@backend-developer] [DONE] openapi.json + additive CI check, Redis ThrottlerStorage (login/password-reset fail-closed 503, writes/register/refresh/logout fail-open), external-api.md; build/typecheck/lint/test 1724/e2e 1408/drift green → next: @code-reviewer
+2026-12-19 18:00 | [CRM-046] [@qa-engineer] [DONE] +20 e2e (idempotency-qa 11, audit-qa 9) closing AC4/6/8/22-26 gaps, all pass, no bugs → next: @code-reviewer
+2026-12-19 18:30 | [CRM-046] [@code-reviewer] [APPROVED] PR #23 code+[security]: no blocker/major; 3 minor (audit DELETE/TRUNCATE not guarded in DB, write-path perf/stage trigger WHEN, replay status hard-coded 201), 4 nit → next: @orchestrator
+2026-12-19 | [CRM-046] [@orchestrator] [APPROVED] review APPROVED, QA PASS (+20); minors deferred to next ticket S0 → next: CI, merge PR #23

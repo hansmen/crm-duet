@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { auditedTransaction } from '../audit/audited-transaction.js';
 import { pipelineStagesLock, workspacePipelinesLock } from '../common/advisory-locks.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { scoped } from '../common/soft-delete.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { IdempotencyClaim } from '../idempotency/idempotency.constants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hasRole } from '../workspaces/min-role.decorator.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -71,16 +74,19 @@ export class PipelinesService {
     return (await this.withStages(ctx, [row]))[0]!;
   }
 
-  async create(ctx: WorkspaceContext, b: CreatePipelineBody): Promise<PipelineView> {
+  async create(ctx: WorkspaceContext, b: CreatePipelineBody, idem?: IdempotencyClaim): Promise<PipelineView> {
     const stages = stageArrays(b.stages ?? DEFAULT_PIPELINE.stages);
+    const id = randomUUID(); // generated here so that the idempotency commit knows it without a read (ADR 0014)
     const [, rows] = await this.writeWithNameConflict(
-      this.prisma.$transaction(
+      // readCommitted is explicit: in REPEATABLE READ/SERIALIZABLE the snapshot would be taken by the first statement, before the lock.
+      auditedTransaction<[number, CreatePipelineResult[]]>(
+        this.prisma,
+        ctx.userId,
         [
           workspacePipelinesLock(this.prisma, ctx.workspaceId),
-          this.prisma.$queryRaw<CreatePipelineResult[]>(createPipelineSql(ctx.workspaceId, b.name, stages, new Date())),
+          this.prisma.$queryRaw<CreatePipelineResult[]>(createPipelineSql(ctx.workspaceId, b.name, stages, new Date(), id)),
         ],
-        // Explicit: in REPEATABLE READ/SERIALIZABLE the snapshot would be taken by the first statement, before the lock.
-        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+        { readCommitted: true, idempotency: idem && { claim: idem, entity: 'pipeline', resourceId: id } },
       ),
     );
     const f = rows[0]!;
@@ -93,7 +99,9 @@ export class PipelinesService {
 
   async rename(ctx: WorkspaceContext, id: string, b: UpdatePipelineBody): Promise<PipelineView> {
     const [, rows] = await this.writeWithNameConflict(
-      this.prisma.$transaction(
+      auditedTransaction<[number, PipelineRecord[]]>(
+        this.prisma,
+        ctx.userId,
         [
           workspacePipelinesLock(this.prisma, ctx.workspaceId),
           this.prisma.pipeline.updateManyAndReturn({
@@ -102,7 +110,7 @@ export class PipelinesService {
             select: PIPELINE_SELECT,
           }),
         ],
-        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+        { readCommitted: true },
       ),
     );
     if (rows.length !== 1) throw pipelineNotFound();
@@ -115,12 +123,14 @@ export class PipelinesService {
    * pipeline; deal writers hold the same key shared, so a deal cannot slip in between the fact and the update (CRM-040).
    */
   async remove(ctx: WorkspaceContext, id: string): Promise<void> {
-    const [, rows] = await this.prisma.$transaction(
+    const [, rows] = await auditedTransaction<[number, DeletePipelineResult[]]>(
+      this.prisma,
+      ctx.userId,
       [
         pipelineStagesLock(this.prisma, ctx.workspaceId, { pipelineId: id }),
         this.prisma.$queryRaw<DeletePipelineResult[]>(deletePipelineSql(ctx.workspaceId, id, new Date())),
       ],
-      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      { readCommitted: true },
     );
     const f = rows[0]!;
     if (!f.found) throw pipelineNotFound();
@@ -129,12 +139,14 @@ export class PipelinesService {
 
   async restore(ctx: WorkspaceContext, id: string): Promise<PipelineView> {
     const [, rows] = await this.writeWithNameConflict(
-      this.prisma.$transaction(
+      auditedTransaction<[number, RestorePipelineResult[]]>(
+        this.prisma,
+        ctx.userId,
         [
           workspacePipelinesLock(this.prisma, ctx.workspaceId),
           this.prisma.$queryRaw<RestorePipelineResult[]>(restorePipelineSql(ctx.workspaceId, id, new Date())),
         ],
-        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+        { readCommitted: true },
       ),
     );
     const f = rows[0]!;

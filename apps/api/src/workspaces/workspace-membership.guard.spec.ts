@@ -28,10 +28,10 @@ function setup(opts: { role?: string | null; min?: string; classMin?: string; au
 }
 
 describe('WorkspaceMembershipGuard', () => {
-  it('AC5.1 puts { workspaceId, role } read from memberships on the request', async () => {
+  it('AC5.1 puts { workspaceId, role, userId } read from memberships on the request', async () => {
     const { guard, ctx, request, findUnique } = setup({ role: 'admin' });
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
-    expect(request.workspace).toEqual({ workspaceId: WS, role: 'admin' });
+    expect(request.workspace).toEqual({ workspaceId: WS, role: 'admin', userId: USER });
     expect(findUnique).toHaveBeenCalledWith({
       where: { workspaceId_userId: { workspaceId: WS, userId: USER } },
       select: { role: true },

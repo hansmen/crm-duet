@@ -9,10 +9,11 @@ const O = '55555555-5555-4555-8555-555555555555';
 const ME = '23232323-2323-4323-8323-232323232323';
 const NOW = new Date('2026-12-17T10:00:00.000Z');
 const HOSTILE = "x'; DROP TABLE deals;--";
+const NEWID = '99999999-9999-4999-8999-999999999999';
 const NEW: NewDeal = { title: HOSTILE, stageId: S, amountMinor: 999_999_999_999_999, currency: 'USD', contactId: C, companyId: O, expectedCloseDate: '2027-01-31', notes: HOSTILE };
 
 const built: [string, Prisma.Sql, unknown[]][] = [
-  ['createDealSql', createDealSql(WS, NEW, NOW, ME), [WS, S, HOSTILE, '999999999999999', 'USD', C, O, '2027-01-31', NOW, ME]],
+  ['createDealSql', createDealSql(WS, NEW, NOW, ME, NEWID), [WS, S, HOSTILE, '999999999999999', 'USD', C, O, '2027-01-31', NOW, ME]],
   ['moveDealSql', moveDealSql(WS, D, S, NOW, ME), [WS, D, S, NOW, ME]],
   ['restoreDealSql (stage)', restoreDealSql(WS, D, S, NOW), [WS, D, S, NOW]],
   ['restoreDealSql (saved stage)', restoreDealSql(WS, D, null, NOW), [WS, D, null, NOW]],
@@ -76,10 +77,10 @@ describe.each(built)('%s (AC2.5 AC5.x, D2)', (_name, sql, values) => {
 });
 
 describe('createDealSql', () => {
-  const t = text(createDealSql(WS, NEW, NOW, ME));
+  const t = text(createDealSql(WS, NEW, NOW, ME, NEWID));
 
   it('the pipeline comes from the ACTIVE stage of an ACTIVE pipeline, never from the caller; the insert is gated by all three facts', () => {
-    expect(t).toMatch(/SELECT \?::uuid, st\.pipeline_id, st\.id, /);
+    expect(t).toMatch(/SELECT \?::uuid, \?::uuid, st\.pipeline_id, st\.id, /);
     expect(t).toMatch(/FROM st, facts f\s+WHERE f\."stageFound" AND f\."contactFound" AND f\."companyFound"/);
     expect(t).toMatch(/AND EXISTS \(SELECT 1 FROM pipelines WHERE workspace_id = \?::uuid AND id = stages\.pipeline_id AND deleted_at IS NULL\)/);
   });
@@ -91,14 +92,14 @@ describe('createDealSql', () => {
 
   it('the amount goes through the driver as a string and is cast to bigint (full precision); nulls stay nulls', () => {
     expect(t).toContain('?::bigint');
-    const empty = createDealSql(WS, { ...NEW, amountMinor: null, currency: null, contactId: null, companyId: null, expectedCloseDate: null, notes: null }, NOW, ME);
+    const empty = createDealSql(WS, { ...NEW, amountMinor: null, currency: null, contactId: null, companyId: null, expectedCloseDate: null, notes: null }, NOW, ME, NEWID);
     expect(empty.values).toEqual(expect.arrayContaining([null]));
     expect(empty.values.filter((v) => v === null).length).toBe(10); // amount, currency, date, notes + contact and company (each used in the fact and in the insert)
   });
 });
 
 describe('createDealSql event (AC3.1)', () => {
-  const t = text(createDealSql(WS, NEW, NOW, ME));
+  const t = text(createDealSql(WS, NEW, NOW, ME, NEWID));
 
   it('writes ONE deal_created event from the inserted row (no ins row, no event), with the actor and a snapshot of the stage', () => {
     expect(t).toMatch(/ev AS \(\s*INSERT INTO activities \(workspace_id, type, payload, author_id, deal_id, contact_id, company_id, created_at, updated_at\)/);

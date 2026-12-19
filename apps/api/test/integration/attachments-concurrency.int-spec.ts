@@ -45,8 +45,8 @@ describe('attachments races against PostgreSQL (CRM-008, ADR 0006)', () => {
     uploaderId = (await prisma.user.create({ data: { email: `up-${randomUUID()}@race.test` } })).id;
     adminId = (await prisma.user.create({ data: { email: `ad-${randomUUID()}@race.test` } })).id;
     await prisma.membership.createMany({ data: [{ workspaceId, userId: uploaderId, role: 'member' }, { workspaceId, userId: adminId, role: 'admin' }] });
-    ctx = { workspaceId, role: 'member' };
-    adminCtx = { workspaceId, role: 'admin' };
+    ctx = { workspaceId, role: 'member', userId: '00000000-0000-4000-8000-0000000000aa' };
+    adminCtx = { workspaceId, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
     const p = await seedPipeline(prisma, workspaceId, `P-${randomUUID()}`, ['A']);
     dealId = (await createDeal(prisma, workspaceId, p.stages[0]!.id)).id;
   });

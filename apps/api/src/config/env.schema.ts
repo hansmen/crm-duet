@@ -170,6 +170,12 @@ export const envSchema = z
     ATTACHMENT_ORPHAN_SWEEP_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('false'),
     ATTACHMENT_ORPHAN_SWEEP_MAX_PER_RUN: intEnv(1, 100_000, 100),
     ATTACHMENT_PURGE_BATCH_SIZE: intEnv(1, 1000, 100),
+    // CRM-046 (ADR 0014): idempotency keys of the create routes and the audit log.
+    IDEMPOTENCY_TTL_HOURS: intEnv(1, 168, 24),
+    IDEMPOTENCY_LEASE_SECONDS: intEnv(10, 300, 30),
+    IDEMPOTENCY_CLEANUP_INTERVAL_MINUTES: intEnv(1, 1440, 60),
+    AUDIT_RETENTION_DAYS: intEnv(30, 3650, 365),
+    AUDIT_RETENTION_INTERVAL_MINUTES: intEnv(1, 10_080, 1440),
     // BullMQ job schedulers (ADR 0011); need QUEUE_WORKER_ENABLED too, and never run when NODE_ENV=test.
     ATTACHMENT_PURGE_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('true'),
     ATTACHMENT_PURGE_INTERVAL_MINUTES: intEnv(1, 10_080, 60),

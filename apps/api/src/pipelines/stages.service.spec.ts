@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { vi } from 'vitest';
+import { isActorStatement } from '../../test/support/audit-fake.js';
 import { expectScopedCalls, guardedPrisma, type PrismaCall } from '../../test/support/prisma-fake.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -10,8 +11,8 @@ import { StagesService } from './stages.service.js';
 const WS = '8c0e1b9a-1f2d-4c3b-8a4e-5f6a7b8c9d0e';
 const P = '11111111-1111-4111-8111-111111111111';
 const S = '33333333-3333-4333-8333-333333333333';
-const member: WorkspaceContext = { workspaceId: WS, role: 'member' };
-const admin: WorkspaceContext = { workspaceId: WS, role: 'admin' };
+const member: WorkspaceContext = { workspaceId: WS, role: 'member', userId: '00000000-0000-4000-8000-0000000000aa' };
+const admin: WorkspaceContext = { workspaceId: WS, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
 const T0 = new Date('2026-12-14T10:00:00.000Z');
 const stageRow = { id: S, pipelineId: P, name: 'Lead', type: 'open', position: 0, createdAt: T0, updatedAt: T0, deletedAt: null };
 const stageJson = { ...stageRow, createdAt: T0.toISOString(), updatedAt: T0.toISOString() };
@@ -84,8 +85,9 @@ describe('StagesService tenant guard (T5, ADR 0007/0008, AC11.21)', () => {
     await h.service.update(admin, P, S, UpdateStageBody.parse({ name: 'X' }));
     expect(h.transaction).toHaveBeenCalledTimes(5);
     // the lock is the FIRST element of every batch, keyed by the workspace AND the pipeline (security review #2)
-    expect(h.executeRaw).toHaveBeenCalledTimes(5);
-    for (const [sql] of h.executeRaw.mock.calls as [Prisma.Sql][]) {
+    const locks = (h.executeRaw.mock.calls as [Prisma.Sql][]).filter(([sql]) => !isActorStatement(sql));
+    expect(locks).toHaveLength(5);
+    for (const [sql] of locks) {
       // CRM-040 S0: the key is read in SQL from the pipeline's OWN row of this workspace; EXCLUSIVE for stage writes
       expect(sql.strings.join('?')).toBe(
         "SELECT pg_advisory_xact_lock(?, hashtext(?::uuid::text || ':' || (SELECT id FROM pipelines WHERE workspace_id = ?::uuid AND id = ?::uuid)::text))",
@@ -93,7 +95,7 @@ describe('StagesService tenant guard (T5, ADR 0007/0008, AC11.21)', () => {
       expect(sql.values).toEqual([6137, WS, WS, P]);
     }
     for (const [ops, options] of h.transaction.mock.calls) {
-      expect(ops).toHaveLength(2);
+      expect(ops).toHaveLength(3); // [auditActor, lock, statement]
       expect(options).toEqual({ isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     }
     h.transaction.mockClear();

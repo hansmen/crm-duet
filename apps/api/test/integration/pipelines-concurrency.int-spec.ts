@@ -36,7 +36,7 @@ describe('pipelines and stages races against PostgreSQL (CRM-037, ADR 0008)', ()
   beforeEach(async () => {
     await resetDatabase(prisma);
     workspaceId = (await prisma.workspace.create({ data: { name: 'W' } })).id;
-    ctx = { workspaceId, role: 'admin' };
+    ctx = { workspaceId, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
   });
 
   const settle = (promises: Promise<unknown>[]) => Promise.allSettled(promises);
@@ -385,8 +385,8 @@ describe('pipelineStagesLock takes no lock for a foreign or unknown id (CRM-040 
     await lockTaken;
     const timeout = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('waited for a foreign lock')), 3_000))]);
     try {
-      await expect(timeout(stages.create({ workspaceId: a, role: 'admin' }, pB, CreateStageBody.parse({ name: 'Hack' })))).rejects.toEqual(new NotFoundException('Pipeline not found'));
-      await expect(timeout(pipelines.remove({ workspaceId: a, role: 'admin' }, pB))).rejects.toEqual(new NotFoundException('Pipeline not found'));
+      await expect(timeout(stages.create({ workspaceId: a, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' }, pB, CreateStageBody.parse({ name: 'Hack' })))).rejects.toEqual(new NotFoundException('Pipeline not found'));
+      await expect(timeout(pipelines.remove({ workspaceId: a, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' }, pB))).rejects.toEqual(new NotFoundException('Pipeline not found'));
     } finally {
       release();
       await holder;
@@ -396,7 +396,7 @@ describe('pipelineStagesLock takes no lock for a foreign or unknown id (CRM-040 
   });
 
   it('DELETE of a pipeline with a deal is 409 Pipeline has deals; of a stage with a deal 409 Stage has deals; both leave the rows', async () => {
-    const ctx: WorkspaceContext = { workspaceId: a, role: 'admin' };
+    const ctx: WorkspaceContext = { workspaceId: a, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
     await expect(pipelines.remove(ctx, pA)).rejects.toEqual(new ConflictException('Pipeline has deals'));
     await expect(stages.remove(ctx, pA, sA)).rejects.toEqual(new ConflictException('Stage has deals'));
     expect((await prisma.pipeline.findUniqueOrThrow({ where: { id: pA } })).deletedAt).toBeNull();

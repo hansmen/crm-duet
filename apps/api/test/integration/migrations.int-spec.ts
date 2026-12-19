@@ -33,9 +33,11 @@ describe('migrations (S2)', () => {
       '_prisma_migrations',
       'activities',
       'attachments',
+      'audit_events',
       'companies',
       'contacts',
       'deals',
+      'idempotency_keys',
       'memberships',
       'password_reset_tokens',
       'pipelines',
@@ -104,6 +106,7 @@ describe('migrations (S2)', () => {
       { constraint_name: 'attachments_workspace_id_contact_id_fkey', delete_rule: 'NO ACTION' },
       { constraint_name: 'attachments_workspace_id_deal_id_fkey', delete_rule: 'NO ACTION' },
       { constraint_name: 'attachments_workspace_id_fkey', delete_rule: 'CASCADE' },
+      { constraint_name: 'audit_events_workspace_id_fkey', delete_rule: 'CASCADE' },
       {
         constraint_name: 'companies_workspace_id_fkey',
         delete_rule: 'CASCADE',
@@ -126,6 +129,8 @@ describe('migrations (S2)', () => {
         constraint_name: 'deals_workspace_id_pipeline_id_stage_id_fkey',
         delete_rule: 'NO ACTION',
       },
+      { constraint_name: 'idempotency_keys_user_id_fkey', delete_rule: 'CASCADE' },
+      { constraint_name: 'idempotency_keys_workspace_id_fkey', delete_rule: 'CASCADE' },
       { constraint_name: 'memberships_user_id_fkey', delete_rule: 'CASCADE' },
       {
         constraint_name: 'memberships_workspace_id_fkey',

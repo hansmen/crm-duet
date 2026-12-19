@@ -43,7 +43,7 @@ export class WorkspaceMembershipGuard implements CanActivate {
     );
     if (!hasRole(membership.role, min)) throw new ForbiddenException('Insufficient role');
 
-    request.workspace = { workspaceId, role: membership.role };
+    request.workspace = { workspaceId, role: membership.role, userId: auth.userId };
     return true;
   }
 }

@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { auditAllow } from '../../test/support/audit-fake.js';
 import { expectScopedCalls, guardedPrisma } from '../../test/support/prisma-fake.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
@@ -9,8 +10,8 @@ const WS = '8c0e1b9a-1f2d-4c3b-8a4e-5f6a7b8c9d0e';
 const ID = '11111111-1111-4111-8111-111111111111';
 const CO = '22222222-2222-4222-8222-222222222222';
 const CO2 = '33333333-3333-4333-8333-333333333333';
-const member: WorkspaceContext = { workspaceId: WS, role: 'member' };
-const admin: WorkspaceContext = { workspaceId: WS, role: 'admin' };
+const member: WorkspaceContext = { workspaceId: WS, role: 'member', userId: '00000000-0000-4000-8000-0000000000aa' };
+const admin: WorkspaceContext = { workspaceId: WS, role: 'admin', userId: '00000000-0000-4000-8000-0000000000aa' };
 const T0 = new Date('2026-12-14T10:00:00.000Z');
 const row = {
   id: ID, firstName: 'Олена', lastName: null, email: null, phone: null, jobTitle: null, notes: null,
@@ -32,7 +33,7 @@ function setup() {
     findMany: [row], count: 1, findFirst: row, create: row, updateManyAndReturn: [row], updateMany: { count: 1 },
   };
   const company: Record<string, unknown> = { findFirst: { id: CO }, findMany: [{ id: CO, name: 'Acme' }] };
-  const { prisma, calls, delegates } = guardedPrisma({ contact, company });
+  const { prisma, calls, delegates } = guardedPrisma({ contact, company }, { allow: auditAllow().allow });
   return { service: new ContactsService(prisma), calls, contact, company, delegates };
 }
 const callsOf = (calls: { model: string; method: string; args: any }[], model: string, method: string) =>
@@ -179,6 +180,7 @@ describe('ContactsService.create', () => {
     const { service, calls } = setup();
     await service.create(member, { firstName: 'A' });
     expect(callsOf(calls, 'contact', 'create')[0]!.args.data).toEqual({
+      id: expect.any(String),
       workspaceId: WS, firstName: 'A', lastName: null, email: null, phone: null, jobTitle: null, notes: null, companyId: null,
     });
     expect(callsOf(calls, 'company', 'findFirst')).toHaveLength(0);
