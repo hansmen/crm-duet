@@ -463,7 +463,13 @@ pnpm lint
 
 ## Continuous integration
 
-GitHub Actions ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs on every pull request and on pushes to `main`: `pnpm install --frozen-lockfile`, then `build`, `typecheck`, `lint`, `db:test:migrate`, `db:drift`, `test`, and `test:e2e` on Node.js 24. The job runs a `postgres:17-alpine` service container (waits for `pg_isready`); the migration step fails the job before any test starts, and the drift step fails if `schema.prisma` and the migrations disagree. CI has no `.env` file; it provides test-only environment variables in the workflow (no real secrets).
+GitHub Actions ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs on every pull request and on pushes to `main`: `pnpm install --frozen-lockfile`, then `build`, `typecheck`, `lint`, `db:test:migrate`, `db:drift`, `test`, and `test:e2e` on Node.js 24. Further jobs: production `docker build`, `pnpm audit --prod`, dependency review (PRs; needs the repository's Dependency graph and the variable `DEPENDENCY_REVIEW_ENABLED=true`), the backup/restore smoke test, and CodeQL in [`codeql.yml`](./.github/workflows/codeql.yml). The job runs a `postgres:17-alpine` service container (waits for `pg_isready`); the migration step fails the job before any test starts, and the drift step fails if `schema.prisma` and the migrations disagree. CI has no `.env` file; it provides test-only environment variables in the workflow (no real secrets).
+
+## Deployment and operations
+
+- [docs/deployment.md](./docs/deployment.md): production image (`Dockerfile`), `deploy/docker-compose.prod.yml`, configuration, migrations, readiness.
+- [docs/backup-restore.md](./docs/backup-restore.md): `scripts/backup.sh`, `scripts/restore.sh`, `scripts/smoke-deploy.sh` (also run in CI).
+- [docs/architecture.md](./docs/architecture.md) and [docs/known-limitations.md](./docs/known-limitations.md).
 
 ## Adding dependencies
 

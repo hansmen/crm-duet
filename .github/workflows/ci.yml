@@ -103,3 +103,97 @@ jobs:
       - run: pnpm db:drift
       - run: pnpm test
       - run: pnpm test:e2e
+
+  # CRM-049: the production image must build (no push, no run: the runner's Docker is only used to prove the Dockerfile).
+  docker-build:
+    name: docker build (runtime + migrate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the runtime image
+        run: docker build --target runtime --tag crm-api:ci .
+      - name: Build the migration image
+        run: docker build --target migrate --tag crm-migrate:ci .
+      - name: Runtime image runs as non-root with NODE_ENV=production
+        run: |
+          test "$(docker image inspect crm-api:ci --format '{{.Config.User}}')" = node
+          docker image inspect crm-api:ci --format '{{json .Config.Env}}' | grep -q 'NODE_ENV=production'
+          docker image inspect crm-api:ci --format '{{json .Config.Healthcheck.Test}}' | grep -q '/health'
+      - name: Production compose file is valid with the example env file
+        run: |
+          cp deploy/.env.prod.example "$RUNNER_TEMP/crm.env"
+          CRM_ENV_FILE="$RUNNER_TEMP/crm.env" docker compose --env-file "$RUNNER_TEMP/crm.env" -f deploy/docker-compose.prod.yml config --quiet
+
+  # CRM-049: known vulnerabilities in production dependencies (high and critical fail the build).
+  audit:
+    name: pnpm audit (prod, high+)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm audit --prod --audit-level high
+
+  # CRM-049: new dependencies in a PR are checked against the advisory database (free for public repositories).
+  # Needs "Dependency graph" enabled in the repository settings (Security → Code security); until then it is skipped.
+  # Turn it on with the repository variable DEPENDENCY_REVIEW_ENABLED=true.
+  dependency-review:
+    name: dependency review
+    if: github.event_name == 'pull_request' && vars.DEPENDENCY_REVIEW_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+  # CRM-049: the same flow as scripts/smoke-deploy.sh on a clean database: migrate deploy -> seed data -> backup ->
+  # restore into a new database -> API on the restored data. The helper tools must match the server's major version.
+  backup-restore:
+    name: backup / restore smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: crm
+          POSTGRES_PASSWORD: crm_ci_password
+          POSTGRES_DB: crm_smoke_admin
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U crm -d crm_smoke_admin"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: PostgreSQL 17 client tools (pg_dump must match the server's major version)
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Smoke test (migrate, backup, restore, readiness, data check)
+        env:
+          DATABASE_URL: postgresql://crm:crm_ci_password@localhost:5432/crm_smoke_admin?schema=public
+          REDIS_URL: redis://localhost:6379
+        run: scripts/smoke-deploy.sh
