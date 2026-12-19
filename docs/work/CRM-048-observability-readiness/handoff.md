@@ -18,3 +18,17 @@
 - `crm` (dev) database still needs `pnpm db:migrate` for the new migration.
 
 Next: @qa-engineer ∥ @code-reviewer
+
+## Deferred minors / nits (from code review + QA, CRM-048)
+
+Fixed in this PR: distinct-secret floor lowered 16 → 10 (random hex secrets no longer rejected); readiness warn line logs Prisma errors via `describeForLog` (QA bug); `errorStack` masked for e-mails.
+
+Deferred (S0 of the next ticket):
+- Worker final-failure line is missing for `UnrecoverableError`.
+- Double `app.close()` when SIGTERM and a fatal error coincide.
+- Idempotency snapshots stored before this change keep status 201.
+- No `requestId` on the per-attempt job warn line.
+- Aborted requests are not access-logged.
+- 6 oxlint warnings in `idempotency.interceptor.spec.ts` (await-thenable, unbound-method).
+- ALS request ID is captured by lazily created resources.
+- Use Nest's exported `HTTP_CODE_METADATA` instead of the `'__httpCode__'` literal; the bare `secret` placeholder match is deliberate.

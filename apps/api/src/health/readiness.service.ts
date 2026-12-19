@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { describeForLog } from '../common/all-exceptions.filter.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QueueService } from '../queue/queue.service.js';
 
@@ -79,7 +80,7 @@ export class ReadinessService {
       return 'ok';
     } catch (err) {
       const reason =
-        err instanceof ReadinessTimeoutError ? `timed out after ${READINESS_TIMEOUT_MS} ms` : err instanceof Error ? err.message : String(err);
+        err instanceof ReadinessTimeoutError ? `timed out after ${READINESS_TIMEOUT_MS} ms` : err instanceof Error && !err.name.startsWith('PrismaClient') ? err.message : describeForLog(err);
       this.logger.warn(`Readiness check failed (${name}): ${reason}`);
       return 'down';
     }

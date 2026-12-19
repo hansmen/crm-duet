@@ -39,7 +39,13 @@ describe('validateEnv', () => {
       expect(validateEnv(prod).NODE_ENV).toBe('production');
     });
 
-    it('AC18 rejects a JWT secret with fewer than 16 distinct characters and never echoes it', () => {
+    it('AC18 accepts a random hex secret that happens to lack one hex digit', () => {
+      const hexMissingF = '0123456789abcde'.repeat(5).slice(0, 64);
+      expect(new Set(hexMissingF).size).toBe(15);
+      expect(validateEnv({ ...prod, JWT_ACCESS_SECRET: hexMissingF }).JWT_ACCESS_SECRET).toBe(hexMissingF);
+    });
+
+    it('AC18 rejects a JWT secret with fewer than 10 distinct characters and never echoes it', () => {
       const lowVariety = 'abab'.repeat(8);
       for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
         const other = key === 'JWT_ACCESS_SECRET' ? { JWT_REFRESH_SECRET: valid.JWT_REFRESH_SECRET } : { JWT_ACCESS_SECRET: valid.JWT_ACCESS_SECRET };
@@ -49,7 +55,7 @@ describe('validateEnv', () => {
         } catch (err) {
           message = (err as Error).message;
         }
-        expect(message).toMatch(new RegExp(`${key}: must contain at least 16 distinct characters`));
+        expect(message).toMatch(new RegExp(`${key}: must contain at least 10 distinct characters`));
         expect(message).not.toContain(lowVariety);
       }
       expect(validateEnv({ ...valid, JWT_ACCESS_SECRET: 'abab'.repeat(8) }).JWT_ACCESS_SECRET).toBe('abab'.repeat(8)); // outside production

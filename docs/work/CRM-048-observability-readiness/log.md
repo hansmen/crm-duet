@@ -29,3 +29,13 @@ Scope: S0 (CRM-046 deferrals) + logging, request IDs, redaction, readiness (DB +
 **Environment note:** Postgres/Redis/Mailpit were down after the session restart and were restarted (Redis with `--dir /tmp`).
 
 Next: @qa-engineer ∥ @code-reviewer
+
+## QA
+
+[CRM-048] [@qa-engineer] [CHANGES-REQUESTED] — 2026-12-19
+
+- Added `apps/api/test/observability-qa.e2e-spec.ts`: 15 tests (14 pass, 1 fails on purpose = bug repro). Gaps closed: hostile `X-Request-Id` (128/129 chars, whitespace/tab, CRLF/LF/CR injection via raw socket, percent-encoded CRLF, Cyrillic/emoji/RTL/fullwidth/zero-width, repeated header), header == error-body ID on 400/401/403/404, no `requestId` in success bodies, access-log field whitelist (no query/e-mail/token/cookie/XFF/UA), Prisma error log without values, audit guard (GUC is transaction-local, `off`/empty/`true` do not unlock, workspace cascade with actors), `PUT stages/order` via API writes no audit event while rename does, replay uses the stored `response_status`, `/ready` with DB **and** Redis down (503, sanitized body, `/health` 200).
+- Already covered, not duplicated: Redis-only down and DB-only down `/ready` (`ready.e2e-spec.ts`), DELETE/TRUNCATE guard and retention (`audit-triggers.int-spec.ts`).
+- Ran: the new file (e2e config) and `test/unit/source-hygiene.spec.ts` (15 green); no other suites.
+- **Bug (minor):** `ReadinessService.state()` logs `err.message` verbatim (`apps/api/src/health/readiness.service.ts:82-83`); for a Prisma error that is the full "Invalid `prisma.$queryRaw()` invocation … Can't reach database server at host:port" text, against the CRM-030 rule (class + codes only; D6). No credentials leak in the observed case (asserted), but host/port and query text do. Failing test: "the readiness warning logs no raw Prisma message". Fix: use `describeForLog(err)` for non-timeout errors.
+- Next: @backend-developer fix, then the test goes green.

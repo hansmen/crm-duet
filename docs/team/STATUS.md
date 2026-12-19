@@ -363,3 +363,6 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 | [CRM-047] [@orchestrator] [DONE] fix round 2 (outage reply errors → unavailable) → next: @code-reviewer re-review
 2026-12-19 22:48 | [CRM-047] [@code-reviewer] [APPROVED] re-review 7c0d597..6d7cf8c: ReplyError major closed (outage replies → Unavailable, READONLY reconnect, bug log throttled, int test); 1 nit (stale catch comment) → next: @orchestrator
 2026-12-19 | [CRM-047] [@orchestrator] [APPROVED] re-review round 2 APPROVED; comment nit fixed → next: CI, merge PR #24
+2026-12-19 23:05 | [CRM-048] [@code-reviewer] [CHANGES-REQUESTED] PR #25 review: 1 major [security] (MIN_DISTINCT_SECRET_CHARS=16 = hex alphabet → ~3% of recommended hex secrets / ~26% openssl -hex 32 fail prod boot), 4 minor (placeholder regex vs design, UnrecoverableError final log, double close SIGTERM+fatal, errorStack not masked), 5 nit → next: @backend-developer
+2026-12-19 23:10 | [CRM-048] [@qa-engineer] [CHANGES-REQUESTED] observability-qa.e2e-spec.ts +15 tests (14 pass); 1 minor bug: readiness.service.ts:82-83 logs raw Prisma message (CRM-030) → next: @backend-developer
+2026-12-19 | [CRM-048] [@orchestrator] [DONE] review major (secret floor 16→10) + QA bug (readiness Prisma log) fixed, QA tests committed → next: @code-reviewer re-review

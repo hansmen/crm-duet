@@ -26,7 +26,7 @@ const resetUrl = z
 /** Values that look copied from an example file (CRM-048 D8). Case-insensitive; the error messages never echo the secret. */
 export const PLACEHOLDER_SECRET = /replace_me|changeme|change_me|example|secret|password/i;
 /** A cheap entropy floor for production secrets: `aaaa...` and `abab...` have few distinct characters. */
-export const MIN_DISTINCT_SECRET_CHARS = 16;
+export const MIN_DISTINCT_SECRET_CHARS = 10;
 
 const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86_400 } as const;
 

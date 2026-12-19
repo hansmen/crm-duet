@@ -40,7 +40,8 @@ export class AppLogger extends ConsoleLogger {
     const safeMessages = messages.map((message) => (typeof message === 'string' ? maskEmails(message) : redact(message)));
     const fields = params === undefined ? undefined : (redact(params) as Record<string, unknown>);
     const withId = requestId === undefined ? fields : { requestId, ...fields };
-    super.printMessages(safeMessages, context, logLevel, writeStreamType, errorStack, withId);
+    const safeStack = typeof errorStack === 'string' ? maskEmails(errorStack) : errorStack;
+    super.printMessages(safeMessages, context, logLevel, writeStreamType, safeStack, withId);
   }
 }
 
