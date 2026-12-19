@@ -64,10 +64,23 @@
             "description": ""
           },
           "503": {
-            "description": "Database is not reachable"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "checks": {
+                      "database": "ok",
+                      "redis": "down"
+                    },
+                    "status": "error"
+                  }
+                }
+              }
+            },
+            "description": "A dependency is not reachable; names which one, nothing else"
           }
         },
-        "summary": "Readiness probe (checks the database)",
+        "summary": "Readiness probe (checks the database and Redis)",
         "tags": [
           "health"
         ]
