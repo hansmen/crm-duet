@@ -3,7 +3,7 @@
 Branch `feature/CRM-045-full-text-search`, not committed (the orchestrator commits). Design: `design.md` (21 AC), ADR 0013 (now accepted), measurements: `perf.md`, log: `log.md`.
 
 Done:
-- **Migration** `20261219110000_add_full_text_search`: `search_vector tsvector` on `contacts`/`companies`/`deals`, GIN index each, `BEFORE INSERT OR UPDATE OF <indexed columns>` trigger per table (weights A-D, `'simple'`), backfill by re-assigning an indexed column. Prisma: `Unsupported("tsvector")?` + `@@index(..., type: Gin)`.
+- **Migration** `20261219130000_add_full_text_search`: `search_vector tsvector` on `contacts`/`companies`/`deals`, GIN index each, `BEFORE INSERT OR UPDATE OF <indexed columns>` trigger per table (weights A-D, `'simple'`), backfill by re-assigning an indexed column. Prisma: `Unsupported("tsvector")?` + `@@index(..., type: Gin)`.
 - **API** `GET /v1/workspaces/:ws/search?q=&types=&limit=&offset=` (`src/search/`): any member; `buildTsQuery` (letters/digits runs, lower case, >= 2 code points, <= 8 terms, prefix `:*`, AND) bound into `to_tsquery('simple', $1)`; one `UNION ALL` statement per request, `ts_rank DESC, updated_at DESC, type, id`; `count(*) OVER ()` for `total` (a separate `count` only for a page past the end). List `q` is unchanged.
 - **Perf tooling** `apps/api/scripts/seed-search-perf.ts` (outside `src`/`test`, not run by vitest; guarded and unit-tested by `test/unit/perf-seed-guard.spec.ts`; `--reset` removes only `perf-*` data) and `perf.md`.
 

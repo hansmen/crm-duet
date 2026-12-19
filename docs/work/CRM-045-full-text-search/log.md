@@ -10,7 +10,7 @@
   `search_vector tsvector` + тригер `BEFORE INSERT OR UPDATE OF <індексовані колонки>` + backfill у міграції
   (`UPDATE t SET col = col`, що запускає тригер). `db:drift` чистий. Міграція, застосована першою (generated), відкочена на dev і test БД
   вручну (DROP COLUMN/INDEX + DELETE з `_prisma_migrations` лише свого запису) і перероблена; `migrate reset` не запускався.
-- Міграція `20261219110000_add_full_text_search` (24 с на 200k/40k/80k рядків), `schema.prisma` (`Unsupported("tsvector")?` + GIN ×3).
+- Міграція `20261219130000_add_full_text_search` (24 с на 200k/40k/80k рядків), `schema.prisma` (`Unsupported("tsvector")?` + GIN ×3).
 - `src/search/` (`buildTsQuery`, схеми, сервіс на одному `$queryRaw` з `UNION ALL`, контролер, модуль), підключено в `AppModule`.
 - Seed `apps/api/scripts/seed-search-perf.ts` (guard: local host, не CI, `PERF_SEED=1`, не `*_test`; `--reset`) + `perf.md` (до/після).
   Після вимірів `--reset`: dev БД `crm` повернулась до 4 workspaces / 5 users / 0 contacts, нічого іншого не видалено.

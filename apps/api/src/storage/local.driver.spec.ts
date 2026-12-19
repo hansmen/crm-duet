@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm, stat, symlink, writeFile, mkdir } from 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { LocalDriver } from './local.driver.js';
-import { attachmentKey, StorageObjectNotFoundError } from './storage.driver.js';
+import { attachmentKey, StorageError, StorageObjectNotFoundError } from './storage.driver.js';
 
 const read = async (stream: NodeJS.ReadableStream) => {
   const chunks: Buffer[] = [];
@@ -102,5 +102,55 @@ describe('attachmentKey', () => {
     expect(attachmentKey(a, b)).toBe(`ws/${a}/${b}`);
     expect(() => attachmentKey('../x', b)).toThrow('Invalid storage key');
     expect(() => attachmentKey(a, 'file.pdf')).toThrow('Invalid storage key');
+  });
+});
+
+describe('LocalDriver errors and list (CRM-042)', () => {
+  let root: string;
+  let driver: LocalDriver;
+  const meta = { contentType: 'application/pdf', sha256: 'a'.repeat(64) };
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'crm-local-driver-'));
+    driver = await LocalDriver.create(root);
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('a file-system error of put becomes a StorageError with the error code only: no path anywhere', async () => {
+    const ws = randomUUID();
+    await mkdir(path.join(root, 'ws'), { recursive: true });
+    await writeFile(path.join(root, 'ws', ws), 'a FILE where the workspace directory must be'); // mkdir -> ENOTDIR / EEXIST
+    const err = await driver.put(attachmentKey(ws, randomUUID()), Buffer.from('x'), meta).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StorageError);
+    expect(String((err as Error).message) + String((err as Error).stack)).not.toContain(root);
+    expect((err as Error).message).toMatch(/^Storage put failed: [A-Z]+$/);
+  });
+
+  it('list: only keys of the pattern, ascending, pages with a cursor, lastModified = mtime; stray and temporary files are skipped', async () => {
+    const ws = randomUUID();
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    for (const id of ids) await driver.put(attachmentKey(ws, id), Buffer.from('x'), meta);
+    await writeFile(path.join(root, 'ws', ws, `${ids[0]}.${randomUUID()}.tmp`), 'x');
+    await writeFile(path.join(root, 'ws', ws, 'notes.txt'), 'x');
+    const keys = ids.map((id) => attachmentKey(ws, id)).sort();
+    const first = await driver.list('ws/', { limit: 2 });
+    expect(first.objects.map((o) => o.key)).toEqual(keys.slice(0, 2));
+    expect(first.nextCursor).toBe(keys[1]);
+    expect(first.objects[0]!.lastModified).toBeInstanceOf(Date);
+    const second = await driver.list('ws/', { limit: 2, cursor: first.nextCursor });
+    expect(second.objects.map((o) => o.key)).toEqual([keys[2]]);
+    expect(second.nextCursor).toBeUndefined();
+    expect((await driver.list(`ws/${randomUUID()}/`, { limit: 5 })).objects).toEqual([]);
+  });
+
+  it('list of an empty store is empty, and the cursor skips earlier workspaces', async () => {
+    expect(await driver.list('ws/', { limit: 5 })).toEqual({ objects: [] });
+    const [w1, w2] = [randomUUID(), randomUUID()].sort() as [string, string];
+    await driver.put(attachmentKey(w1, randomUUID()), Buffer.from('x'), meta);
+    const k2 = attachmentKey(w2, randomUUID());
+    await driver.put(k2, Buffer.from('x'), meta);
+    const page = await driver.list('ws/', { limit: 5, cursor: `ws/${w1}/ffffffff-ffff-ffff-ffff-ffffffffffff` });
+    expect(page.objects.map((o) => o.key)).toEqual([k2]);
   });
 });

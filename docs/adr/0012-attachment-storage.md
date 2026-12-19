@@ -1,6 +1,6 @@
 # ADR 0012: Attachment storage — `StorageDriver` (local filesystem / S3), server-generated keys, streaming through the API
 
-- Status: accepted (CRM-008, implemented 2026-12-18)
+- Status: accepted (CRM-008, implemented 2026-12-18); point 7 amended by CRM-042/CRM-043 (2026-12-19)
 - Date: 2026-12-18
 - Driver choice (local filesystem for dev/tests, S3 via AWS SDK v3 for production, no cloud bucket now, no MinIO) was
   made by the user: `docs/work/M8-decisions.md` point 3. The rest was decided by the solution architect; the retention
@@ -38,11 +38,15 @@ instance today.
    made consistent with the detected type.
 6. **Database ↔ storage consistency without transactions:** bytes are written first, then the row is inserted; on any
    failure after the write the request deletes the object (best effort). Objects without a row (only after a crash
-   between the two steps) are harmless and invisible; a periodic sweep removes them (CRM-042). A row without bytes is
+   between the two steps) are harmless and invisible; a periodic sweep removes them (CRM-042, implemented). A row without bytes is
    treated as a server error, never served partially.
-7. **Soft delete keeps the bytes** (restore must work). Quotas per workspace count rows and bytes **including** soft-deleted
-   rows, because their bytes still occupy storage. Physical removal after a retention period is a separate decision of the
-   user (ADR 0006 point 8) and a separate ticket (CRM-042).
+7. **Soft delete keeps the bytes, for a limited time.** Restore must work, so the bytes stay while the row is in the trash.
+   **Temporary policy (user decision 2026-12-19, to be revisited: CRM-044):** after `ATTACHMENT_TRASH_RETENTION_DAYS` (30) a
+   file is purged for good (object first, then row; BullMQ job scheduler, ADR 0011) and restore answers 404; the trash list
+   shows `purgeAt`. The user approved ONLY the purge of the trash. Objects without a row older than 24 h are swept by a second scheduled job (`StorageDriver.list`), which is a separate deletion path and **stays off by default** (`ATTACHMENT_ORPHAN_SWEEP_ENABLED=false`: dry-run, it only logs the candidates); when enabled it has a circuit breaker (more than `ATTACHMENT_ORPHAN_SWEEP_MAX_PER_RUN` candidates or more than 10% of the old objects scanned: nothing is deleted, an error is logged).
+   Quotas count rows and bytes **including** soft-deleted rows until they are purged, per workspace
+   (`QUOTA_ATTACHMENT_BYTES`) and per account, i.e. the oldest owner of the workspace (`QUOTA_OWNER_ATTACHMENT_BYTES`, CRM-043).
+   Design: `docs/work/CRM-042-attachment-purge/design.md`.
 8. **Memory is bounded by upload slots (security review, fix round).** Uploads are buffered in memory (multer), so the
    number of uploads being READ at once is limited by a route guard that runs before the body is read: per user
    `ATTACHMENT_UPLOADS_PER_USER` (default 2, over it: 429) and per instance `ATTACHMENT_UPLOADS_PER_INSTANCE` (default 8,

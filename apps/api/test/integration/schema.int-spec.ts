@@ -1817,7 +1817,9 @@ describe('schema (S1)', () => {
       expect(fks).toHaveLength(5);
       const idx = await prisma.$queryRaw<{ indexname: string }[]>`SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'attachments' ORDER BY indexname`;
       expect(idx.map((i) => i.indexname)).toEqual([
+        'attachments_deleted_at_idx',
         'attachments_pkey',
+        'attachments_uploader_id_idx',
         'attachments_workspace_id_company_id_created_at_id_idx',
         'attachments_workspace_id_contact_id_created_at_id_idx',
         'attachments_workspace_id_deal_id_created_at_id_idx',

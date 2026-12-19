@@ -14,7 +14,7 @@ This is a learning project and is not production-ready.
 - The API loads `.env` and validates it with Zod at startup; invalid or missing values stop the process with a readable error.
 - PostgreSQL, Redis, and Mailpit are available through Docker Compose.
 - The API connects to PostgreSQL only; it does not yet use Redis, email, or object storage.
-- MinIO image references in Compose currently cannot be pulled; start only the available services listed below.
+- Attachments are stored on the local disk or in S3 (no MinIO: it was removed from Compose, ADR 0012).
 - See [PROJECT_STATUS.md](./PROJECT_STATUS.md) for completed work, checks, limitations, and next milestones.
 - See the [backend learning roadmap](./docs/backend-learning-roadmap.md) for the longer implementation sequence.
 
@@ -79,7 +79,7 @@ pnpm install
 
 ### 3. Start local infrastructure
 
-The MinIO images currently referenced in Compose are unavailable. Start the services needed for the current stage explicitly:
+Start the services the API needs:
 
 ```powershell
 docker compose up -d postgres redis mailpit
@@ -104,7 +104,7 @@ Mailpit has no apt package; download the release binary for your platform from <
 mailpit   # SMTP on localhost:1025, web UI on http://localhost:8025
 ```
 
-Point the API at them with these variables in `.env` (names only; values are in `.env.example`): `REDIS_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `MAIL_FROM`, and `PASSWORD_RESET_URL` (the link base used in reset emails). Background work uses `QUEUE_PREFIX`, `QUEUE_WORKER_ENABLED`, `QUEUE_ENQUEUE_TIMEOUT_MS`, `EMAIL_JOB_ATTEMPTS`, and `EMAIL_JOB_BACKOFF_MS`. Set `PASSWORD_RESET_SECRET` to a dedicated value (it falls back to `JWT_REFRESH_SECRET` when unset). Attachments use `STORAGE_DRIVER` (`local` or `s3`), `STORAGE_LOCAL_DIR`, `ATTACHMENT_MAX_BYTES`, `ATTACHMENT_UPLOADS_PER_USER`, `ATTACHMENT_UPLOADS_PER_INSTANCE`, `QUOTA_ATTACHMENTS`, and `QUOTA_ATTACHMENT_BYTES`; the S3 driver reads `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, and `S3_FORCE_PATH_STYLE`, and its AWS credentials come from the SDK's default provider chain, not from `.env`.
+Point the API at them with these variables in `.env` (names only; values are in `.env.example`): `REDIS_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `MAIL_FROM`, and `PASSWORD_RESET_URL` (the link base used in reset emails). Background work uses `QUEUE_PREFIX`, `QUEUE_WORKER_ENABLED`, `QUEUE_ENQUEUE_TIMEOUT_MS`, `EMAIL_JOB_ATTEMPTS`, and `EMAIL_JOB_BACKOFF_MS`. Set `PASSWORD_RESET_SECRET` to a dedicated value (it falls back to `JWT_REFRESH_SECRET` when unset). Attachments use `STORAGE_DRIVER` (`local` or `s3`), `STORAGE_LOCAL_DIR`, `ATTACHMENT_MAX_BYTES`, `ATTACHMENT_UPLOADS_PER_USER`, `ATTACHMENT_UPLOADS_PER_INSTANCE`, `QUOTA_ATTACHMENTS`, `QUOTA_ATTACHMENT_BYTES`, and `QUOTA_OWNER_ATTACHMENT_BYTES` (per workspace-owner account); the trash purge (a temporary policy, CRM-044) uses `ATTACHMENT_TRASH_RETENTION_DAYS`, `ATTACHMENT_PURGE_ENABLED`, `ATTACHMENT_PURGE_INTERVAL_MINUTES`, and `ATTACHMENT_PURGE_BATCH_SIZE`; the orphan sweep is off unless `ATTACHMENT_ORPHAN_SWEEP_ENABLED=true` (it only logs candidates otherwise) and also uses `ATTACHMENT_ORPHAN_SWEEP_MAX_PER_RUN`, `ATTACHMENT_ORPHAN_MIN_AGE_HOURS`, and `ATTACHMENT_SWEEP_INTERVAL_MINUTES`; the S3 driver reads `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, and `S3_FORCE_PATH_STYLE`, and its AWS credentials come from the SDK's default provider chain, not from `.env`.
 
 ### 4. Create the database schema and demo data
 
@@ -141,7 +141,6 @@ The API listens on port `3000` by default. Verify it at <http://localhost:3000/h
 | Redis | `localhost:6379` | BullMQ queues (password reset email job); not part of `/ready` |
 | Mailpit SMTP | `localhost:1025` | Password reset emails are sent here locally |
 | Mailpit web UI | <http://localhost:8025> | View captured emails (for example, password reset links) |
-| MinIO | `localhost:9000` / `localhost:9001` | Not available until its container image is replaced or licensed AIStor is configured |
 
 The API loads `.env` (from the repository root) and validates it at startup; `DATABASE_URL` (a `postgresql://` or `postgres://` URL), `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` are required, including for `test:e2e`, which also needs `TEST_DATABASE_URL` (see below). Compose also reads `.env` for its own service settings.
 

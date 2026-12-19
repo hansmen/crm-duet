@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
@@ -71,3 +71,34 @@ describe('S3Driver (CRM-008 AC28, mocked client: no network)', () => {
     expect(s3.calls()).toHaveLength(0);
   });
 });
+
+describe('S3Driver.list (CRM-042, mocked client)', () => {
+  const s3 = mockClient(S3Client);
+  const client = new S3Client({ region: 'eu-central-1', credentials: { accessKeyId: 'test', secretAccessKey: 'test' } });
+  const driver = new S3Driver({ bucket: 'bucket-1', region: 'eu-central-1' }, client);
+  beforeEach(() => s3.reset());
+  afterAll(() => s3.restore());
+
+  it('sends prefix, MaxKeys and the continuation token; returns keys of the pattern with their date and the next token', async () => {
+    const key = attachmentKey(randomUUID(), randomUUID());
+    const date = new Date('2026-12-01T00:00:00Z');
+    s3.on(ListObjectsV2Command).resolves({
+      Contents: [{ Key: key, LastModified: date }, { Key: 'ws/not-a-key', LastModified: date }, { Key: `${key}.tmp`, LastModified: date }],
+      IsTruncated: true,
+      NextContinuationToken: 'tok2',
+    });
+    const page = await driver.list('ws/', { limit: 50, cursor: 'tok1' });
+    expect(s3.commandCalls(ListObjectsV2Command)[0]!.args[0].input).toEqual({ Bucket: 'bucket-1', Prefix: 'ws/', MaxKeys: 50, ContinuationToken: 'tok1' });
+    expect(page).toEqual({ objects: [{ key, lastModified: date }], nextCursor: 'tok2' });
+  });
+
+  it('the last page has no cursor; an empty bucket is an empty page; an SDK error is reduced to name and status', async () => {
+    s3.on(ListObjectsV2Command).resolves({ IsTruncated: false });
+    expect(await driver.list('ws/', { limit: 5 })).toEqual({ objects: [] });
+    s3.on(ListObjectsV2Command).rejects(Object.assign(new Error('arn:aws:s3:::bucket-1 secret'), { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } }));
+    const err = await driver.list('ws/', { limit: 5 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StorageError);
+    expect((err as Error).message).toBe('Storage list failed: AccessDenied (HTTP 403)');
+  });
+});
+

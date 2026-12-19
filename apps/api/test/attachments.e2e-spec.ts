@@ -70,6 +70,7 @@ describe('attachments (CRM-008)', () => {
         uploader: { userId: actors.memberA.userId, email: actors.memberA.email },
         createdAt: expect.any(String),
         deletedAt: null,
+        purgeAt: null,
       });
       const key = `ws/${fx.A.id}/${res.body.id}`;
       expect(await stored()).toEqual([key]); // AC7: the path is the key, nothing else
