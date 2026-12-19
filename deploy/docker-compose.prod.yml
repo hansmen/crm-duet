@@ -37,6 +37,8 @@ services:
   redis:
     image: redis:7.4-alpine
     restart: unless-stopped
+    # sh stays PID 1 because of the pipeline below; init forwards SIGTERM so Redis shuts down cleanly (AOF flush).
+    init: true
     # Queues and rate-limit counters; AOF so queued jobs survive a restart.
     # The password is fed through a config on stdin, so it never appears in argv (`ps`, `docker inspect`).
     command: ["sh", "-c", "printf 'appendonly yes\\nrequirepass %s\\n' \"$$REDIS_PASSWORD\" | exec redis-server -"]

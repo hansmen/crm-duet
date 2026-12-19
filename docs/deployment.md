@@ -84,5 +84,5 @@ After a rollout: `curl -fsS http://127.0.0.1:3000/ready`.
 ## CI gates added by CRM-049
 
 `docker build` (both targets, no push), `pnpm audit --prod --audit-level high` (passes today, no exceptions), dependency review on
-PRs, CodeQL (separate workflow; free for public repositories; set the repository variable `CODEQL_ENABLED=false` for a private
+PRs (enable the repository's Dependency graph and set the variable `DEPENDENCY_REVIEW_ENABLED=true`; skipped otherwise), CodeQL (separate workflow; free for public repositories; set the repository variable `CODEQL_ENABLED=false` for a private
 repository without GitHub Code Security) and the `backup-restore` smoke job.

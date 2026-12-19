@@ -140,9 +140,11 @@ jobs:
       - run: pnpm audit --prod --audit-level high
 
   # CRM-049: new dependencies in a PR are checked against the advisory database (free for public repositories).
+  # Needs "Dependency graph" enabled in the repository settings (Security → Code security); until then it is skipped.
+  # Turn it on with the repository variable DEPENDENCY_REVIEW_ENABLED=true.
   dependency-review:
     name: dependency review
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && vars.DEPENDENCY_REVIEW_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
