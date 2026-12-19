@@ -1,6 +1,6 @@
 import { INestApplication, StandardSchemaValidationPipe, VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
@@ -35,18 +35,28 @@ export function setupApp(app: INestApplication): void {
   app.enableCsrfProtection({ trustedOrigins: origins });
 
   // Routes become /v1/...; /health and /ready are version-neutral.
-  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+  enableApiVersioning(app);
 
   // Validates every @Body/@Query/@Param that declares a Zod schema.
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.useGlobalFilters(new AllExceptionsFilter());
   app.enableShutdownHooks();
 
+  SwaggerModule.setup('docs', app, () => createOpenApiDocument(app));
+}
+
+/** `/v1/...` URI versioning; shared with the OpenAPI export, which must see the same paths as the real server. */
+export function enableApiVersioning(app: INestApplication): void {
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+}
+
+/** The OpenAPI document of the running API (served at /docs-json) and of docs/api/openapi.json (CRM-047). */
+export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('CRM API')
     .setVersion('1')
     .addCookieAuth('access_token', undefined, 'access_token')
     .addCookieAuth('refresh_token', undefined, 'refresh_token')
     .build();
-  SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, swaggerConfig));
+  return SwaggerModule.createDocument(app, swaggerConfig);
 }

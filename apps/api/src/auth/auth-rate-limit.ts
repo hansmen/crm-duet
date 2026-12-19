@@ -1,7 +1,8 @@
-import { applyDecorators, ExecutionContext, Injectable, UseGuards } from '@nestjs/common';
+import { applyDecorators, ExecutionContext, Injectable, SetMetadata, UseGuards } from '@nestjs/common';
 import { hours, minutes, SkipThrottle, Throttle, ThrottlerGuard, type ThrottlerLimitDetail } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { normalizeEmail } from '../common/normalize-email.js';
+import { onStorageFailure } from '../rate-limit/storage-failure.js';
 
 /**
  * Throttler names registered in AuthModule: one counter by client IP, one by (normalized) email.
@@ -11,7 +12,7 @@ import { normalizeEmail } from '../common/normalize-email.js';
 export const IP_THROTTLER = 'default';
 export const EMAIL_THROTTLER = 'email';
 
-/** `ttl` in milliseconds. Counters are per route and per application instance (in-memory storage). */
+/** `ttl` in milliseconds. Counters are per route and per application instance (in-memory storage) unless RATE_LIMIT_STORAGE=redis. */
 export const AUTH_RATE_LIMITS = {
   login: {
     [IP_THROTTLER]: { limit: 10, ttl: minutes(1) },
@@ -29,6 +30,13 @@ export const AUTH_RATE_LIMITS = {
 } as const;
 
 export type AuthRateLimitedRoute = keyof typeof AUTH_RATE_LIMITS;
+
+/**
+ * CRM-047: routes that answer 503 when the throttler storage (Redis) is down, because their limit is what protects
+ * credentials and inboxes. Every other limited route fails open (request allowed, outage logged).
+ */
+export const FAIL_CLOSED_ROUTES: readonly AuthRateLimitedRoute[] = ['login', 'register', 'passwordResetRequest', 'passwordResetConfirm'];
+const FAIL_CLOSED_KEY = 'auth-rate-limit:fail-closed';
 
 /** Longest address the schema accepts after normalization (see `Email` in auth.schemas.ts). */
 const MAX_EMAIL_LENGTH = 254;
@@ -55,6 +63,16 @@ export function emailTracker(req: { body?: unknown; ip?: string }): string {
  */
 @Injectable()
 export class AuthThrottlerGuard extends ThrottlerGuard {
+  override async canActivate(context: ExecutionContext): Promise<boolean> {
+    try {
+      return await super.canActivate(context);
+    } catch (err) {
+      const closed = this.reflector.getAllAndOverride<boolean>(FAIL_CLOSED_KEY, [context.getHandler(), context.getClass()]);
+      onStorageFailure(err, closed ? 'closed' : 'open', `auth:${context.getHandler().name}`);
+      return true;
+    }
+  }
+
   protected override async throwThrottlingException(
     context: ExecutionContext,
     detail: ThrottlerLimitDetail,
@@ -71,6 +89,7 @@ export class AuthThrottlerGuard extends ThrottlerGuard {
 export function AuthRateLimit(route: AuthRateLimitedRoute): MethodDecorator {
   return applyDecorators(
     UseGuards(AuthThrottlerGuard),
+    SetMetadata(FAIL_CLOSED_KEY, FAIL_CLOSED_ROUTES.includes(route)),
     Throttle(AUTH_RATE_LIMITS[route]),
     SkipThrottle({ [EMAIL_THROTTLER]: route !== 'login' && route !== 'passwordResetRequest' }),
   ) as MethodDecorator;
