@@ -1,0 +1,88 @@
+# Production-like stack for one host (CRM-049). Secrets come from an env file kept OUTSIDE Git:
+#   cp deploy/.env.prod.example /secure/place/crm.env   # then edit every CHANGE_ME
+#   export CRM_ENV_FILE=/secure/place/crm.env
+#   docker compose --env-file "$CRM_ENV_FILE" -f deploy/docker-compose.prod.yml build
+#   docker compose --env-file "$CRM_ENV_FILE" -f deploy/docker-compose.prod.yml up -d
+# `migrate` is a one-shot job: the API starts only after it exits 0 (and never migrates by itself).
+# TLS termination / reverse proxy is NOT part of this file (see docs/deployment.md); the API port is bound to localhost.
+
+name: crm-prod
+
+# Settings the stack itself derives (service host names, fixed paths). Everything else the API needs (CORS_ORIGIN, JWT_*,
+# SMTP_*, MAIL_FROM, PASSWORD_RESET_URL, TRUST_PROXY, S3_* ...) is read from the env file via `env_file` below.
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: 3000
+  DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?schema=public
+  REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+  RATE_LIMIT_STORAGE: redis
+  STORAGE_LOCAL_DIR: /var/lib/crm/attachments
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    # Queues and rate-limit counters; AOF so queued jobs survive a restart.
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?}"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+
+  migrate:
+    build:
+      context: ..
+      target: migrate
+    image: crm-migrate:${IMAGE_TAG:-local}
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ..
+      target: runtime
+    image: crm-api:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    env_file:
+      - ${CRM_ENV_FILE:?set CRM_ENV_FILE to the same env file as --env-file}
+    environment: *api-env
+    ports:
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+    volumes:
+      - attachments:/var/lib/crm/attachments
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  attachments:

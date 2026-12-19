@@ -359,3 +359,5 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 | [CRM-047] [@orchestrator] [DONE] fix round 2 (outage reply errors → unavailable) → next: @code-reviewer re-review
 2026-12-19 22:48 | [CRM-047] [@code-reviewer] [APPROVED] re-review 7c0d597..6d7cf8c: ReplyError major closed (outage replies → Unavailable, READONLY reconnect, bug log throttled, int test); 1 nit (stale catch comment) → next: @orchestrator
 2026-12-19 | [CRM-047] [@orchestrator] [APPROVED] re-review round 2 APPROVED; comment nit fixed → next: CI, merge PR #24
+2026-12-19 23:10 | [CRM-049] [@devops-engineer] [IN-PROGRESS] production Dockerfile, prod compose, CI (audit/dep-review/CodeQL/docker build/backup-restore), backup/restore/smoke scripts, deployment docs
+2026-12-19 23:15 | [CRM-049] [@devops-engineer] [DONE] Dockerfile+prod compose, CI (docker build/audit/dep-review/CodeQL/backup-restore), backup/restore/smoke scripts, docs; smoke OK, build/typecheck/lint/test 1749 green; docker build only in CI → next: @code-reviewer

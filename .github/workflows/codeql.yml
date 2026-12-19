@@ -1,0 +1,32 @@
+name: CodeQL
+
+# CRM-049: static security analysis. Free for public repositories; a private repository needs GitHub Code Security,
+# in which case set the repository variable CODEQL_ENABLED to 'false' (or delete this file) to skip it.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: analyze (javascript-typescript)
+    if: ${{ vars.CODEQL_ENABLED != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:javascript-typescript
