@@ -6,7 +6,7 @@ import { createTestApp } from './support/app.js';
 import { resetDatabase } from './support/db.js';
 import { createTenantFixture, expectWorkspaceNotFound, type TenantFixture, workspaceRequest } from './support/tenancy.js';
 
-const ERROR_KEYS = ['error', 'message', 'path', 'statusCode', 'timestamp'];
+const ERROR_KEYS = ['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp'];
 
 /** QA gap-fillers for CRM-007 (added by @qa-engineer): behaviour the dev suites assert only indirectly. */
 describe('companies QA gaps (CRM-007)', () => {

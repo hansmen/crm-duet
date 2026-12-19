@@ -353,6 +353,10 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 18:00 | [CRM-046] [@qa-engineer] [DONE] +20 e2e (idempotency-qa 11, audit-qa 9) closing AC4/6/8/22-26 gaps, all pass, no bugs → next: @code-reviewer
 2026-12-19 18:30 | [CRM-046] [@code-reviewer] [APPROVED] PR #23 code+[security]: no blocker/major; 3 minor (audit DELETE/TRUNCATE not guarded in DB, write-path perf/stage trigger WHEN, replay status hard-coded 201), 4 nit → next: @orchestrator
 2026-12-19 | [CRM-046] [@orchestrator] [APPROVED] review APPROVED, QA PASS (+20); minors deferred to next ticket S0 → next: CI, merge PR #23
+2026-12-19 | [CRM-046] [@orchestrator] [MERGED] PR #23 → main 02f04e4
+2026-12-19 | [CRM-048] [@orchestrator] [IN-PROGRESS] M10 slice 1 → next: @solution-architect
+2026-12-19 17:56 | [CRM-048] [@backend-developer] [IN-PROGRESS] S0 + logging/request-id/readiness/env checks
+2026-12-19 22:59 | [CRM-048] [@backend-developer] [DONE] S0 + logging/request IDs/readiness/env checks; build/typecheck/lint/test 1749/e2e 1507/drift ok → next: @qa-engineer ∥ @code-reviewer
 2026-12-19 18:05 | [CRM-047] [@code-reviewer] [CHANGES-REQUESTED] PR #24 code+[security]: 2 major (register fail-open → enumeration/argon2 CPU while Redis is down; compat gate misses nullable/anyOf/constraints), 4 minor (hung-Redis command replay, Lua/WRONGTYPE → silent fail-open, external-api.md §4 citations, login-503 test without a real user), 4 nit → next: @backend-developer
 2026-12-19 22:46 | [CRM-047] [@backend-developer] [DONE] PR #24 fix round: register fail-closed, compat checker (nullable/anyOf/constraints), ReplyError not 'unavailable', timeout reset, citations; typecheck/lint/test 1749 green → next: @code-reviewer re-review fix diff
 2026-12-19 22:47 | [CRM-047] [@code-reviewer] [CHANGES-REQUESTED] re-review 0c6e50d..7c0d597: both previous majors closed, minors/nits done; NEW major: every ReplyError → 500 (READONLY/OOM/LOADING after failover = 500 on all writes instead of fail-open, unthrottled error log); 3 nit → next: @backend-developer
@@ -361,3 +365,7 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-19 | [CRM-047] [@orchestrator] [APPROVED] re-review round 2 APPROVED; comment nit fixed → next: CI, merge PR #24
 2026-12-19 23:10 | [CRM-049] [@devops-engineer] [IN-PROGRESS] production Dockerfile, prod compose, CI (audit/dep-review/CodeQL/docker build/backup-restore), backup/restore/smoke scripts, deployment docs
 2026-12-19 23:15 | [CRM-049] [@devops-engineer] [DONE] Dockerfile+prod compose, CI (docker build/audit/dep-review/CodeQL/backup-restore), backup/restore/smoke scripts, docs; smoke OK, build/typecheck/lint/test 1749 green; docker build only in CI → next: @code-reviewer
+2026-12-19 23:05 | [CRM-048] [@code-reviewer] [CHANGES-REQUESTED] PR #25 review: 1 major [security] (MIN_DISTINCT_SECRET_CHARS=16 = hex alphabet → ~3% of recommended hex secrets / ~26% openssl -hex 32 fail prod boot), 4 minor (placeholder regex vs design, UnrecoverableError final log, double close SIGTERM+fatal, errorStack not masked), 5 nit → next: @backend-developer
+2026-12-19 23:10 | [CRM-048] [@qa-engineer] [CHANGES-REQUESTED] observability-qa.e2e-spec.ts +15 tests (14 pass); 1 minor bug: readiness.service.ts:82-83 logs raw Prisma message (CRM-030) → next: @backend-developer
+2026-12-19 | [CRM-048] [@orchestrator] [DONE] review major (secret floor 16→10) + QA bug (readiness Prisma log) fixed, QA tests committed → next: @code-reviewer re-review
+2026-12-19 | [CRM-048] [@code-reviewer] [APPROVED] fix a9243bd re-reviewed; PR #25 merged → next: @orchestrator

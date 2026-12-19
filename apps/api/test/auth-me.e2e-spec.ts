@@ -79,7 +79,7 @@ describe('GET /v1/auth/me (e2e)', () => {
     for (const [name, token] of Object.entries(tokens)) {
       const res = await withToken(token);
       expect(res.status, name).toBe(401);
-      expect({ ...res.body, timestamp: undefined }, name).toEqual({ ...first.body, timestamp: undefined });
+      expect({ ...res.body, timestamp: undefined, requestId: undefined }, name).toEqual({ ...first.body, timestamp: undefined, requestId: undefined });
       expect(setCookies(res), name).toEqual([]);
     }
     await withToken(good).expect(200);

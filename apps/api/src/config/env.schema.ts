@@ -23,6 +23,11 @@ const resetUrl = z
   .url({ protocol: /^https?$/, hostname: /^.+$/, error: 'must be an http:// or https:// URL' })
   .refine((value) => !value.includes('#'), 'must not contain a fragment (#)');
 
+/** Values that look copied from an example file (CRM-048 D8). Case-insensitive; the error messages never echo the secret. */
+export const PLACEHOLDER_SECRET = /replace_me|changeme|change_me|example|secret|password/i;
+/** A cheap entropy floor for production secrets: `aaaa...` and `abab...` have few distinct characters. */
+export const MIN_DISTINCT_SECRET_CHARS = 10;
+
 const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86_400 } as const;
 
 /** "900", "15m", "30d" -> seconds. Units: s, m, h, d; no unit means seconds. */
@@ -84,6 +89,9 @@ export const envSchema = z
     NODE_ENV: z
       .enum(['development', 'test', 'production'])
       .default('development'),
+    // CRM-048: log line format (default: json in production, text otherwise) and the lowest level that is written.
+    LOG_FORMAT: z.enum(['json', 'text']).optional(),
+    LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug']).prefault('log'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     // Comma-separated list of allowed browser origins, e.g. "http://localhost:5173,https://app.example.com"
     CORS_ORIGIN: originList.default('http://localhost:5173'),
@@ -199,6 +207,20 @@ export const envSchema = z
     if (env.NODE_ENV === 'production' && !env.PASSWORD_RESET_URL.startsWith('https://')) {
       ctx.addIssue({ code: 'custom', path: ['PASSWORD_RESET_URL'], message: 'must be an https:// URL in production' });
     }
+    if (env.NODE_ENV === 'production') {
+      for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'PASSWORD_RESET_SECRET', 'SMTP_PASS'] as const) {
+        const value = env[key];
+        if (value === undefined) continue;
+        if (PLACEHOLDER_SECRET.test(value)) {
+          ctx.addIssue({ code: 'custom', path: [key], message: 'must not be a placeholder value in production' });
+        } else if (key !== 'SMTP_PASS' && new Set(value).size < MIN_DISTINCT_SECRET_CHARS) {
+          ctx.addIssue({ code: 'custom', path: [key], message: `must contain at least ${MIN_DISTINCT_SECRET_CHARS} distinct characters in production` });
+        }
+      }
+      if (env.CORS_ORIGIN.split(',').some((origin) => !origin.trim().startsWith('https://'))) {
+        ctx.addIssue({ code: 'custom', path: ['CORS_ORIGIN'], message: 'every origin must be an https:// origin in production' });
+      }
+    }
     if (env.STORAGE_DRIVER === 's3') {
       for (const key of ['S3_BUCKET', 'S3_REGION'] as const) {
         if (env[key] === undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'is required when STORAGE_DRIVER=s3' });
@@ -230,16 +252,6 @@ export function validateEnv(raw: Record<string, unknown>): Env {
       .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
       .join('\n');
     throw new Error(`Invalid environment configuration:\n${details}`);
-  }
-  if (
-    result.data.NODE_ENV === 'production' &&
-    /replace_me/.test(
-      result.data.JWT_ACCESS_SECRET + result.data.JWT_REFRESH_SECRET,
-    )
-  ) {
-    throw new Error(
-      'Invalid environment configuration: JWT secrets still contain placeholder values',
-    );
   }
   return result.data;
 }

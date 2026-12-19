@@ -205,7 +205,7 @@ describe('contacts (CRM-036)', () => {
       for (const companyId of [randomUUID(), foreign.id, foreignDeleted.id, own.id]) {
         for (const email of [undefined, 'a@b.test']) {
           const res = await api('memberA', 'post').send({ firstName: 'A', companyId, email }).expect(404);
-          bodies.push({ ...res.body, path: undefined, timestamp: undefined });
+          bodies.push({ ...res.body, path: undefined, timestamp: undefined, requestId: undefined });
         }
       }
       for (const b of bodies) expect(b).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Company not found' });
@@ -261,7 +261,7 @@ describe('contacts (CRM-036)', () => {
       const bodies = [];
       for (const id of [randomUUID(), ...MALFORMED_IDS.map(encodeURIComponent), del.id]) {
         const res = await api('ownerA', 'get', `/${id}`).expect(404);
-        bodies.push({ ...res.body, path: undefined, timestamp: undefined });
+        bodies.push({ ...res.body, path: undefined, timestamp: undefined, requestId: undefined });
       }
       for (const b of bodies) expect(b).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Contact not found' });
     });

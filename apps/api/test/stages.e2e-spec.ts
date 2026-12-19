@@ -54,11 +54,11 @@ describe('stages (CRM-037)', () => {
   const dense = (ns: string[]) => ns.map((n, i) => [n, i]);
   const stageNotFound = (res: { status: number; body: any }) => {
     expect(res.status).toBe(404);
-    expect({ ...res.body, path: undefined, timestamp: undefined }).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Stage not found' });
+    expect({ ...res.body, path: undefined, timestamp: undefined, requestId: undefined }).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Stage not found' });
   };
   const pipelineNotFound = (res: { status: number; body: any }) => {
     expect(res.status).toBe(404);
-    expect({ ...res.body, path: undefined, timestamp: undefined }).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Pipeline not found' });
+    expect({ ...res.body, path: undefined, timestamp: undefined, requestId: undefined }).toEqual({ statusCode: 404, error: 'NOT_FOUND', message: 'Pipeline not found' });
   };
   /** A fresh pipeline of A with the given stages (direct insert, dense positions). */
   const pipelineWith = (stageNames: string[], name = `P-${randomUUID()}`) => seedPipeline(prisma, W, name, stageNames);
@@ -293,7 +293,7 @@ describe('stages (CRM-037)', () => {
       const bodies = [];
       for (const bad of [ids.slice(1), ids.slice(0, 3), [...ids, other.stages[0]!.id], [...ids, foreignB.id], [...ids, gone.id], [...ids, randomUUID()], [...ids.slice(1), foreignB.id], [...ids.slice(1), other.stages[0]!.id]]) {
         const res = await order(bad).expect(400);
-        bodies.push({ ...res.body, path: undefined, timestamp: undefined });
+        bodies.push({ ...res.body, path: undefined, timestamp: undefined, requestId: undefined });
       }
       for (const b of bodies) expect(b).toEqual(bodies[0]);
       expect(bodies[0]).toMatchObject({ statusCode: 400, message: ['stageIds: must list every active stage of the pipeline exactly once; reload the stages and retry'] });

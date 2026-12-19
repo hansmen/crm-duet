@@ -23,7 +23,26 @@ export async function resetDatabase(prisma: PrismaService): Promise<void> {
   await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS crm_test_attachment_fault()');
   await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS crm_test_stage_fault ON stages');
   await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS crm_test_stage_fault()');
-  await prisma.$executeRaw`TRUNCATE TABLE idempotency_keys, audit_events, password_reset_tokens, refresh_tokens, sessions, attachments, activities, tasks, deals, stages, pipelines, contacts, companies, memberships, users, workspaces CASCADE`;
+  // audit_events refuses TRUNCATE unless crm.audit_purge is on (CRM-048 S0); a batch (not an interactive transaction)
+  // keeps the setting and the statement in one transaction.
+  await prisma.$transaction([
+    prisma.$executeRaw`SELECT set_config('crm.audit_purge', 'on', true)`,
+    prisma.$executeRaw`TRUNCATE TABLE idempotency_keys, audit_events, password_reset_tokens, refresh_tokens, sessions, attachments, activities, tasks, deals, stages, pipelines, contacts, companies, memberships, users, workspaces CASCADE`,
+  ]);
+}
+
+/**
+ * Deletes audit events the way the retention job does (CRM-048 S0: a plain DELETE is refused by the database).
+ * Returns the number of deleted rows. `workspaceId` limits it to one workspace.
+ */
+export async function purgeAuditEvents(prisma: PrismaService, workspaceId?: string): Promise<number> {
+  const [, deleted] = await prisma.$transaction([
+    prisma.$executeRaw`SELECT set_config('crm.audit_purge', 'on', true)`,
+    workspaceId === undefined
+      ? prisma.$executeRaw`DELETE FROM audit_events`
+      : prisma.$executeRaw`DELETE FROM audit_events WHERE workspace_id = ${workspaceId}::uuid`,
+  ]);
+  return deleted;
 }
 
 /** SQLSTATE of a failed raw query (Prisma P2010 through the pg driver adapter), e.g. '23505'. */

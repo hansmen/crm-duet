@@ -45,7 +45,7 @@ describe('workspaces tenant isolation (ADR 0004, T1-T10)', () => {
     await prisma.membership.count(),
   ];
   const comparable = (headers: Record<string, unknown>) => {
-    const { date: _d, etag: _e, 'content-length': _l, ...rest } = headers;
+    const { date: _d, etag: _e, 'content-length': _l, 'x-request-id': _r, ...rest } = headers;
     return rest;
   };
   /** The four routes of this ticket as [name, request builder]; `cookie` null = anonymous. */
@@ -74,7 +74,7 @@ describe('workspaces tenant isolation (ADR 0004, T1-T10)', () => {
         for (const r of responses) expect(comparable(r.headers)).toEqual(comparable(responses[0]!.headers));
         for (const r of responses) {
           expect(JSON.stringify(r.body)).not.toContain(fx.B.name);
-          expect(Object.keys(r.body).sort()).toEqual(['error', 'message', 'path', 'statusCode', 'timestamp']);
+          expect(Object.keys(r.body).sort()).toEqual(['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp']);
         }
       } finally {
         await prisma.workspace.delete({ where: { id: former.id } });
@@ -142,7 +142,7 @@ describe('workspaces tenant isolation (ADR 0004, T1-T10)', () => {
       for (const attempt of attempts) {
         const res = await attempt;
         expectForbiddenRole(res);
-        expect(Object.keys(res.body).sort()).toEqual(['error', 'message', 'path', 'statusCode', 'timestamp']);
+        expect(Object.keys(res.body).sort()).toEqual(['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp']);
       }
       expect(await snapshotWorkspace(prisma, fx.A.id)).toEqual(before);
     });

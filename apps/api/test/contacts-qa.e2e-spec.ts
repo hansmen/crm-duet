@@ -6,7 +6,7 @@ import { createTestApp } from './support/app.js';
 import { resetDatabase } from './support/db.js';
 import { createTenantFixture, type TenantFixture, workspaceRequest } from './support/tenancy.js';
 
-const ERROR_KEYS = ['error', 'message', 'path', 'statusCode', 'timestamp'];
+const ERROR_KEYS = ['error', 'message', 'path', 'requestId', 'statusCode', 'timestamp'];
 type View = Record<string, any> & { id: string };
 
 /** QA gap-fillers for CRM-036 (added by @qa-engineer): end-to-end flows through the public API only. */
@@ -43,7 +43,7 @@ describe('contacts QA gaps (CRM-036)', () => {
   const mkCompany = async (name: string) => (await companies('memberA', 'post').send({ name }).expect(201)).body as { id: string; name: string };
   const names = async (q: string) =>
     (await api('memberA', 'get', `?q=${encodeURIComponent(q)}&sort=firstName&order=asc`).expect(200)).body.items.map((i: View) => i.firstName);
-  const strip = (body: Record<string, unknown>) => ({ ...body, path: undefined, timestamp: undefined });
+  const strip = (body: Record<string, unknown>) => ({ ...body, path: undefined, timestamp: undefined, requestId: undefined });
 
   it('email uniqueness on restore, API only: any case/padding of the blocker is a 409, the contact stays in the trash, then it is free', async () => {
     const x = await mk({ firstName: 'X', email: 'dup@qa.test' });

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { constants, createReadStream, type Stats } from 'node:fs';
-import { mkdir, open, readdir, realpath, rename, stat, unlink } from 'node:fs/promises';
+import { access, mkdir, open, readdir, realpath, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { assertStorageKey, KEY_PATTERN, StorageError, StorageObjectNotFoundError, type StorageDriver, type StorageObjectMeta, type StoredObjectPage } from './storage.driver.js';
 
@@ -16,6 +16,8 @@ export class LocalDriver implements StorageDriver {
   static async create(dir: string): Promise<LocalDriver> {
     const absolute = path.resolve(dir);
     await mkdir(absolute, { recursive: true, mode: 0o700 });
+    // Fail at boot, not at the first upload, when the directory exists but cannot be written (CRM-048 D7).
+    await access(absolute, constants.W_OK | constants.X_OK);
     return new LocalDriver(await realpath(absolute));
   }
 

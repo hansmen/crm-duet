@@ -132,7 +132,7 @@ describe('POST /v1/auth/refresh (e2e)', () => {
 
       for (const [name, value] of cases) {
         const res = await refreshWith(server, value).expect(401);
-        const body = { ...res.body, timestamp: undefined } as Record<string, unknown>;
+        const body = { ...res.body, timestamp: undefined, requestId: undefined } as Record<string, unknown>;
         first ??= body;
         expect(body, name).toEqual(first);
         expect(body['message'], name).toBe('Invalid refresh token');
