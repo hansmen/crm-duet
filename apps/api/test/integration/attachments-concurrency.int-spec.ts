@@ -31,7 +31,7 @@ describe('attachments races against PostgreSQL (CRM-008, ADR 0006)', () => {
   beforeAll(async () => {
     prisma = createTestPrisma();
     root = await mkdtemp(path.join(tmpdir(), 'crm-att-race-'));
-    const config = new ConfigService<Env, true>({ QUOTA_ATTACHMENTS: 1000, QUOTA_ATTACHMENT_BYTES: 1_073_741_824 });
+    const config = new ConfigService<Env, true>({ QUOTA_ATTACHMENTS: 1000, QUOTA_ATTACHMENT_BYTES: 1_073_741_824, QUOTA_OWNER_ATTACHMENT_BYTES: 5_368_709_120, ATTACHMENT_TRASH_RETENTION_DAYS: 30 });
     service = new AttachmentsService(prisma, config, await LocalDriver.create(root));
   });
   afterAll(async () => {

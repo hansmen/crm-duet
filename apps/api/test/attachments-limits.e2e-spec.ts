@@ -100,6 +100,7 @@ describe('consistency of the database and the storage (AC11, D8)', () => {
     put: () => Promise.reject(new Error('disk full')),
     get: () => Promise.reject(new Error('unused')),
     delete: () => Promise.resolve(),
+    list: () => Promise.resolve({ objects: [] }),
   };
   let failPut = false;
   let real: StorageDriver;

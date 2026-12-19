@@ -439,5 +439,8 @@ model Attachment {
   @@index([workspaceId, contactId, createdAt, id])
   @@index([workspaceId, companyId, createdAt, id])
   @@index([workspaceId, dealId, createdAt, id])
+  // CRM-042: the purge scans the trash by age; the FK ON DELETE SET NULL (user deleted) looks rows up by uploader.
+  @@index([deletedAt])
+  @@index([uploaderId])
   @@map("attachments")
 }

@@ -14,7 +14,7 @@ This is a learning project and is not production-ready.
 - The API loads `.env` and validates it with Zod at startup; invalid or missing values stop the process with a readable error.
 - PostgreSQL, Redis, and Mailpit are available through Docker Compose.
 - The API connects to PostgreSQL only; it does not yet use Redis, email, or object storage.
-- MinIO image references in Compose currently cannot be pulled; start only the available services listed below.
+- Attachments are stored on the local disk or in S3 (no MinIO: it was removed from Compose, ADR 0012).
 - See [PROJECT_STATUS.md](./PROJECT_STATUS.md) for completed work, checks, limitations, and next milestones.
 - See the [backend learning roadmap](./docs/backend-learning-roadmap.md) for the longer implementation sequence.
 
@@ -79,7 +79,7 @@ pnpm install
 
 ### 3. Start local infrastructure
 
-The MinIO images currently referenced in Compose are unavailable. Start the services needed for the current stage explicitly:
+Start the services the API needs:
 
 ```powershell
 docker compose up -d postgres redis mailpit
@@ -141,7 +141,6 @@ The API listens on port `3000` by default. Verify it at <http://localhost:3000/h
 | Redis | `localhost:6379` | BullMQ queues (password reset email job); not part of `/ready` |
 | Mailpit SMTP | `localhost:1025` | Password reset emails are sent here locally |
 | Mailpit web UI | <http://localhost:8025> | View captured emails (for example, password reset links) |
-| MinIO | `localhost:9000` / `localhost:9001` | Not available until its container image is replaced or licensed AIStor is configured |
 
 The API loads `.env` (from the repository root) and validates it at startup; `DATABASE_URL` (a `postgresql://` or `postgres://` URL), `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` are required, including for `test:e2e`, which also needs `TEST_DATABASE_URL` (see below). Compose also reads `.env` for its own service settings.
 

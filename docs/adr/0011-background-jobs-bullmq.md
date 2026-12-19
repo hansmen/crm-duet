@@ -87,6 +87,14 @@ whatever the connection options, so every enqueue needs its own timeout.
   - A job for an unknown address still costs one queue job and one lookup (D1); bounded by the rate limits.
   - Failed jobs keep the address in Redis for up to 24 hours (`removeOnFail.age`).
 
+## Repeatable jobs (CRM-042)
+
+Housekeeping runs as BullMQ **job schedulers** (`Queue.upsertJobScheduler`) on a separate `maintenance` queue with its own
+worker (`AttachmentPurgeScheduler`): `attachment-purge` and `attachment-orphan-sweep`. Registration is idempotent, so every
+instance calls it on boot; BullMQ hands each tick to one worker. Jobs are idempotent and batched (`LIMIT`), `attempts: 1`
+(the next tick retries). They run only with `QUEUE_WORKER_ENABLED=true` and `ATTACHMENT_PURGE_ENABLED=true`, never under
+`NODE_ENV=test`. The session cleanup (`setInterval`, CRM-028) can move to the same mechanism later.
+
 ## Alternatives
 
 - **`@nestjs/bullmq` decorators.** Less code, but processors register implicitly, which makes the worker flag, the

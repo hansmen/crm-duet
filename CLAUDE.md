@@ -32,7 +32,7 @@ cookie-JWT, мультитенантність через спільні таб�
 ```bash
 cp -n .env.example .env          # один раз
 pnpm install
-docker compose up -d postgres redis mailpit   # MinIO-образи не тягнуться
+docker compose up -d postgres redis mailpit
 pnpm dev | build | test | test:e2e | typecheck | lint
 ```
 

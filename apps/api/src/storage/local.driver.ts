@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { constants, createReadStream, type Stats } from 'node:fs';
-import { mkdir, open, realpath, rename, unlink } from 'node:fs/promises';
+import { mkdir, open, readdir, realpath, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { assertStorageKey, StorageObjectNotFoundError, type StorageDriver, type StorageObjectMeta } from './storage.driver.js';
+import { assertStorageKey, KEY_PATTERN, StorageError, StorageObjectNotFoundError, type StorageDriver, type StorageObjectMeta, type StoredObjectPage } from './storage.driver.js';
 
 /**
  * Files on a local disk (dev, tests, single node). Defence in depth against path traversal (ADR 0012 point 3):
@@ -28,6 +28,14 @@ export class LocalDriver implements StorageDriver {
 
   async put(key: string, body: Buffer, _meta: StorageObjectMeta): Promise<void> {
     const file = this.resolve(key);
+    try {
+      await this.write(file, body);
+    } catch (err) {
+      throw fsError('put', err); // the original error carries absolute paths: reduced to the error code
+    }
+  }
+
+  private async write(file: string, body: Buffer): Promise<void> {
     await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     const tmp = `${file}.${randomUUID()}.tmp`;
     let created = false;
@@ -56,7 +64,7 @@ export class LocalDriver implements StorageDriver {
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       if (code === 'ENOENT' || code === 'ELOOP' || code === 'ENOTDIR') throw new StorageObjectNotFoundError();
-      throw err;
+      throw fsError('get', err);
     }
     let stat: Stats;
     try {
@@ -74,9 +82,52 @@ export class LocalDriver implements StorageDriver {
     try {
       await unlink(file);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw fsError('delete', err);
     }
   }
+
+  /** Walks `ws/<workspace>/<attachment>` in key order; the cursor is the last key of the previous page. Local disk = dev / single node, so a plain walk is enough. */
+  async list(prefix: string, options: { limit: number; cursor?: string }): Promise<StoredObjectPage> {
+    try {
+      const objects: StoredObjectPage['objects'] = [];
+      const workspaces = (await readdirOrEmpty(path.join(this.root, 'ws'))).sort();
+      for (const w of workspaces) {
+        if (!`ws/${w}/`.startsWith(prefix) && !prefix.startsWith(`ws/${w}/`)) continue;
+        if (options.cursor !== undefined && `ws/${w}/` < options.cursor.slice(0, options.cursor.lastIndexOf('/') + 1)) continue;
+        for (const name of (await readdirOrEmpty(path.join(this.root, 'ws', w))).sort()) {
+          const key = `ws/${w}/${name}`;
+          if (!KEY_PATTERN.test(key) || !key.startsWith(prefix) || (options.cursor !== undefined && key <= options.cursor)) continue;
+          let info;
+          try {
+            info = await stat(path.join(this.root, key));
+          } catch {
+            continue; // removed meanwhile
+          }
+          if (!info.isFile()) continue;
+          if (objects.length === options.limit) return { objects, nextCursor: objects[objects.length - 1]!.key };
+          objects.push({ key, lastModified: info.mtime });
+        }
+      }
+      return { objects };
+    } catch (err) {
+      throw fsError('list', err);
+    }
+  }
+}
+
+async function readdirOrEmpty(dir: string): Promise<string[]> {
+  try {
+    return await readdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT' || (err as NodeJS.ErrnoException).code === 'ENOTDIR') return [];
+    throw err;
+  }
+}
+
+/** A file-system error reduced to its code (`ENOSPC`, `EACCES`...): messages and stacks hold absolute paths. */
+function fsError(operation: string, err: unknown): StorageError {
+  const code = (err as { code?: unknown } | null)?.code;
+  return new StorageError(operation, typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? code : 'Error');
 }
 
 /** Makes the rename durable: the directory entry is flushed too (best effort where a directory cannot be opened for fsync). */

@@ -163,6 +163,7 @@ describe('a failing download (CRM-008 fix round, M2/M3)', () => {
           factory: (): StorageDriver => ({
             put: (...a) => real.put(...a),
             delete: (...a) => real.delete(...a),
+            list: (...a) => real.list(...a),
             get: async (key) => {
               const out = await real.get(key);
               if (mode === 'early') {
