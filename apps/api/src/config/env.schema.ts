@@ -155,6 +155,20 @@ export const envSchema = z
     ATTACHMENT_UPLOADS_PER_INSTANCE: intEnv(1, 1000, 8),
     QUOTA_ATTACHMENTS: intEnv(1, 1_000_000, 10_000),
     QUOTA_ATTACHMENT_BYTES: intEnv(1_048_576, 1_099_511_627_776, 1_073_741_824),
+    // CRM-043: bytes of all attachments (deleted ones included until purged) in the workspaces whose owner account is the same.
+    QUOTA_OWNER_ATTACHMENT_BYTES: intEnv(1_048_576, 1_099_511_627_776, 5_368_709_120),
+    // CRM-042 (temporary policy, CRM-044): the trash is purged for good after this many days; orphan objects older than the minimum age are swept.
+    ATTACHMENT_TRASH_RETENTION_DAYS: intEnv(1, 3650, 30),
+    ATTACHMENT_ORPHAN_MIN_AGE_HOURS: intEnv(1, 720, 24),
+    // The orphan sweep is a SEPARATE deletion path (the user approved only the trash purge): off by default = dry-run (counts, logs);
+    // a run that finds more than MAX_PER_RUN candidates, or more than 10% of the old objects it scanned, deletes nothing.
+    ATTACHMENT_ORPHAN_SWEEP_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('false'),
+    ATTACHMENT_ORPHAN_SWEEP_MAX_PER_RUN: intEnv(1, 100_000, 100),
+    ATTACHMENT_PURGE_BATCH_SIZE: intEnv(1, 1000, 100),
+    // BullMQ job schedulers (ADR 0011); need QUEUE_WORKER_ENABLED too, and never run when NODE_ENV=test.
+    ATTACHMENT_PURGE_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').prefault('true'),
+    ATTACHMENT_PURGE_INTERVAL_MINUTES: intEnv(1, 10_080, 60),
+    ATTACHMENT_SWEEP_INTERVAL_MINUTES: intEnv(1, 10_080, 360),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_ACCESS_TTL >= env.JWT_REFRESH_TTL) {

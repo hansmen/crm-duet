@@ -305,6 +305,13 @@ describe('validateEnv: attachment storage (CRM-008, AC29)', () => {
       QUOTA_ATTACHMENT_BYTES: 1_073_741_824,
       ATTACHMENT_UPLOADS_PER_USER: 2,
       ATTACHMENT_UPLOADS_PER_INSTANCE: 8,
+      QUOTA_OWNER_ATTACHMENT_BYTES: 5_368_709_120,
+      ATTACHMENT_TRASH_RETENTION_DAYS: 30,
+      ATTACHMENT_ORPHAN_MIN_AGE_HOURS: 24,
+      ATTACHMENT_PURGE_BATCH_SIZE: 100,
+      ATTACHMENT_PURGE_ENABLED: true,
+      ATTACHMENT_PURGE_INTERVAL_MINUTES: 60,
+      ATTACHMENT_SWEEP_INTERVAL_MINUTES: 360,
     });
   });
 
@@ -322,6 +329,9 @@ describe('validateEnv: attachment storage (CRM-008, AC29)', () => {
       ['ATTACHMENT_UPLOADS_PER_USER', '0'],
       ['ATTACHMENT_UPLOADS_PER_INSTANCE', '1001'],
       ['QUOTA_ATTACHMENT_BYTES', '1000'],
+      ['QUOTA_OWNER_ATTACHMENT_BYTES', '1000'],
+      ['ATTACHMENT_TRASH_RETENTION_DAYS', '0'],
+      ['ATTACHMENT_PURGE_BATCH_SIZE', '1001'],
       ['S3_ENDPOINT', 'ftp://x'],
     ] as const) expect(() => validateEnv({ ...valid, [name]: value }), `${name}=${value}`).toThrow(new RegExp(name));
   });

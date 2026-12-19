@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { MulterModule } from '@nestjs/platform-express';
 import { STORAGE_OPTIONS, type StorageOptions } from '../storage/storage.driver.js';
 import { WorkspaceMembershipGuard } from '../workspaces/workspace-membership.guard.js';
+import { AttachmentPurgeScheduler } from './attachment-purge.scheduler.js';
+import { AttachmentPurgeService } from './attachment-purge.service.js';
 import { AttachmentsController } from './attachments.controller.js';
 import { AttachmentsService } from './attachments.service.js';
 import { UploadSlotsGuard } from './upload-slots.guard.js';
@@ -18,6 +20,6 @@ import { UploadSlotsGuard } from './upload-slots.guard.js';
     }),
   ],
   controllers: [AttachmentsController],
-  providers: [AttachmentsService, WorkspaceMembershipGuard, UploadSlotsGuard],
+  providers: [AttachmentsService, AttachmentPurgeService, AttachmentPurgeScheduler, WorkspaceMembershipGuard, UploadSlotsGuard],
 })
 export class AttachmentsModule {}

@@ -37,6 +37,7 @@ export const AttachmentView = z.object({
   uploader: z.object({ userId: z.uuid(), email: z.string() }).nullable().meta({ description: 'null when the uploader is no longer a member' }),
   createdAt: z.iso.datetime(),
   deletedAt: z.iso.datetime().nullable(),
+  purgeAt: z.iso.datetime().nullable().meta({ description: 'Trash only: from this moment the file is removed for good and cannot be restored (temporary policy, CRM-044); null for an active file' }),
 });
 export type AttachmentView = z.infer<typeof AttachmentView>;
 export const AttachmentPage = pageOf(AttachmentView);

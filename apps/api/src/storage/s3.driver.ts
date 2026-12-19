@@ -1,6 +1,6 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { Readable } from 'node:stream';
-import { assertStorageKey, StorageError, StorageObjectNotFoundError, type StorageDriver, type StorageObjectMeta } from './storage.driver.js';
+import { assertStorageKey, KEY_PATTERN, StorageError, StorageObjectNotFoundError, type StorageDriver, type StorageObjectMeta, type StoredObjectPage } from './storage.driver.js';
 
 export interface S3DriverOptions {
   bucket: string;
@@ -87,6 +87,18 @@ export class S3Driver implements StorageDriver {
       await this.client.send(new DeleteObjectCommand({ Bucket: this.options.bucket, Key: key }));
     } catch (err) {
       throw sanitize('delete', err);
+    }
+  }
+
+  async list(prefix: string, options: { limit: number; cursor?: string }): Promise<StoredObjectPage> {
+    try {
+      const out = await this.client.send(
+        new ListObjectsV2Command({ Bucket: this.options.bucket, Prefix: prefix, MaxKeys: options.limit, ...(options.cursor ? { ContinuationToken: options.cursor } : {}) }),
+      );
+      const objects = (out.Contents ?? []).flatMap((o) => (o.Key !== undefined && o.LastModified !== undefined && KEY_PATTERN.test(o.Key) ? [{ key: o.Key, lastModified: o.LastModified }] : []));
+      return { objects, ...(out.IsTruncated && out.NextContinuationToken ? { nextCursor: out.NextContinuationToken } : {}) };
+    } catch (err) {
+      throw sanitize('list', err);
     }
   }
 }

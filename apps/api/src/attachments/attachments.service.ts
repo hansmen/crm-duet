@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { scoped, type RecordState } from '../common/soft-delete.js';
+import { databaseNow } from '../common/database-now.js';
 import type { Page } from '../common/pagination.js';
 import type { Env } from '../config/env.schema.js';
 import { COMPANY_NOT_FOUND_MESSAGE, CONTACT_NOT_FOUND_MESSAGE, DEAL_NOT_FOUND_MESSAGE } from '../deals/deals.constants.js';
@@ -11,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { attachmentKey, STORAGE_DRIVER, StorageError, StorageObjectNotFoundError, type StorageDriver } from '../storage/storage.driver.js';
 import { hasRole } from '../workspaces/min-role.decorator.js';
 import type { WorkspaceContext } from '../workspaces/workspace-context.js';
+import { purgeAt, trashCutoff } from './attachment-retention.js';
 import { ATTACHMENT_NOT_FOUND_MESSAGE } from './attachments.constants.js';
 import type { AttachmentView, ListAttachmentsQuery, UploadQuery } from './attachments.schemas.js';
 import { sanitizeFileName } from './file-name.js';
@@ -72,6 +74,7 @@ export class AttachmentsService {
     const [targetKey, targetId] = targetOf(query);
     await this.assertTargetActive(ws, targetKey, targetId);
     await this.assertQuota(ws, file.buffer.length);
+    await this.assertOwnerQuota(ws, file.buffer.length);
 
     // read BEFORE anything is stored: after the insert the view is built from memory, so a failure there cannot leave a row behind a 500 (a retry would duplicate the file)
     const uploader = await this.memberViews(ws, [userId]);
@@ -99,7 +102,7 @@ export class AttachmentsService {
       throw err;
     }
     this.logger.log(`Attachment ${id} stored in workspace ${ws}: ${row.sizeBytes} bytes, ${row.contentType}`);
-    return toView(row, uploader);
+    return toView(row, uploader, this.config.get('ATTACHMENT_TRASH_RETENTION_DAYS', { infer: true }));
   }
 
   async list(ctx: WorkspaceContext, q: ListAttachmentsQuery): Promise<Page<AttachmentView>> {
@@ -108,7 +111,8 @@ export class AttachmentsService {
     const state: RecordState = q.deleted === 'only' ? 'deleted' : 'active';
     const ws = ctx.workspaceId;
     const [key, id] = targetOf(q);
-    const where = { ...scoped(ws, state), [key]: id, ...this.activeTarget(ws, key) } as Prisma.AttachmentWhereInput;
+    // The trash lists only what can still be restored: a file past its retention is about to be purged (CRM-042)
+    const where = { ...scoped(ws, state), ...(state === 'deleted' ? await this.restorable() : {}), [key]: id, ...this.activeTarget(ws, key) } as Prisma.AttachmentWhereInput;
     const [rows, total] = await Promise.all([
       this.prisma.attachment.findMany({ where, select: SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: q.limit, skip: q.offset }),
       this.prisma.attachment.count({ where }),
@@ -162,12 +166,17 @@ export class AttachmentsService {
   async restore(ctx: WorkspaceContext, id: string): Promise<AttachmentView> {
     const ws = ctx.workspaceId;
     const rows = await this.prisma.attachment.updateManyAndReturn({
-      where: { ...scoped(ws, 'deleted'), id, ...this.anyActiveTarget(ws) },
+      where: { ...scoped(ws, 'deleted'), ...(await this.restorable()), id, ...this.anyActiveTarget(ws) },
       data: { deletedAt: null },
       select: SELECT,
     });
     if (rows.length !== 1) throw notFound();
     return (await this.views(ws, rows))[0]!;
+  }
+
+  /** CRM-042: past the retention window a file in the trash is as good as gone: restore says 404 (the same answer as after the purge). */
+  private async restorable(): Promise<Prisma.AttachmentWhereInput> {
+    return { AND: [{ deletedAt: { gte: trashCutoff(await databaseNow(this.prisma), this.config.get('ATTACHMENT_TRASH_RETENTION_DAYS', { infer: true })) } }] };
   }
 
   private async findVisible(ws: string, id: string): Promise<Row | null> {
@@ -211,10 +220,36 @@ export class AttachmentsService {
     }
   }
 
+  /**
+   * CRM-043: bytes per ACCOUNT. The account of a workspace is its oldest owner (`memberships.role = 'owner'`, ties by user id);
+   * the usage is the bytes of every attachment, deleted ones included until purged, in all workspaces whose account is
+   * that user. A workspace without an owner (cannot happen: "at least one owner") skips the check. Same tolerance as D10:
+   * check-then-insert without a lock, concurrent uploads can overshoot by the write rate limit.
+   */
+  private async assertOwnerQuota(ws: string, size: number): Promise<void> {
+    const max = this.config.get('QUOTA_OWNER_ATTACHMENT_BYTES', { infer: true });
+    const [usage] = await this.prisma.$queryRaw<{ bytes: bigint | number | string | null }[]>`
+      WITH acct AS (
+        SELECT user_id FROM memberships WHERE workspace_id = ${ws}::uuid AND role = 'owner' ORDER BY created_at, user_id LIMIT 1
+      ), owned AS (
+        SELECT m.workspace_id FROM memberships m, acct
+        WHERE m.user_id = acct.user_id AND m.role = 'owner'
+          AND (SELECT o.user_id FROM memberships o WHERE o.workspace_id = m.workspace_id AND o.role = 'owner' ORDER BY o.created_at, o.user_id LIMIT 1) = acct.user_id
+      )
+      SELECT CASE WHEN EXISTS (SELECT 1 FROM acct) THEN COALESCE(sum(size_bytes), 0)::bigint END AS bytes
+      FROM attachments WHERE workspace_id IN (SELECT workspace_id FROM owned)`;
+    const used = usage?.bytes;
+    if (used === null || used === undefined) return;
+    if (Number(used) + size > max) {
+      throw new ConflictException('Account limit reached: the attachment storage of the workspace owner is full (deleted files count until purged)');
+    }
+  }
+
   /** Views of a page with one membership query (the uploader must still be a member, else `uploader: null`). */
   private async views(ws: string, rows: Row[]): Promise<AttachmentView[]> {
     const byId = await this.memberViews(ws, [...new Set(rows.flatMap((r) => r.uploaderId ?? []))]);
-    return rows.map((r) => toView(r, byId));
+    const days = this.config.get('ATTACHMENT_TRASH_RETENTION_DAYS', { infer: true });
+    return rows.map((r) => toView(r, byId, days));
   }
 
   private async memberViews(ws: string, userIds: string[]): Promise<Map<string, { userId: string; email: string }>> {
@@ -225,7 +260,7 @@ export class AttachmentsService {
   }
 }
 
-const toView = (r: Row, uploaders: Map<string, { userId: string; email: string }>): AttachmentView => ({
+const toView = (r: Row, uploaders: Map<string, { userId: string; email: string }>, retentionDays: number): AttachmentView => ({
   id: r.id,
   fileName: r.fileName,
   contentType: r.contentType,
@@ -238,6 +273,7 @@ const toView = (r: Row, uploaders: Map<string, { userId: string; email: string }
   uploader: r.uploaderId ? (uploaders.get(r.uploaderId) ?? null) : null,
   createdAt: r.createdAt.toISOString(),
   deletedAt: r.deletedAt?.toISOString() ?? null,
+  purgeAt: r.deletedAt ? purgeAt(r.deletedAt, retentionDays).toISOString() : null,
 });
 
 const errorName = (e: unknown): string => (e instanceof Error ? e.name : 'unknown error');

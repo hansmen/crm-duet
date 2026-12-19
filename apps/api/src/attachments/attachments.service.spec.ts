@@ -28,15 +28,18 @@ function setup(over: { quota?: Partial<{ n: number; bytes: number }>; limits?: P
     put: vi.fn().mockResolvedValue(undefined),
     get: vi.fn().mockResolvedValue({ stream: Readable.from([PDF]), size: PDF.length }),
     delete: vi.fn().mockResolvedValue(undefined),
+    list: vi.fn().mockResolvedValue({ objects: [] }),
   } satisfies StorageDriver;
   const attachment: Record<string, unknown> = { findFirst: row, findMany: [row], count: 1, create: row, updateMany: { count: 1 }, updateManyAndReturn: [row] };
   const contact: Record<string, unknown> = { findFirst: { id: C } };
   const company: Record<string, unknown> = { findFirst: { id: O } };
   const deal: Record<string, unknown> = { findFirst: { id: D } };
   const membership: Record<string, unknown> = { findMany: [{ userId: ME, user: { email: 'me@x.test' } }] };
-  const queryRaw = vi.fn().mockResolvedValue([{ n: over.quota?.n ?? 0, bytes: BigInt(over.quota?.bytes ?? 0) }]);
+  const usage = [{ n: over.quota?.n ?? 0, bytes: BigInt(over.quota?.bytes ?? 0) }];
+  // `databaseNow` (restore, trash) asks for the clock; every other raw query is a quota query (indexes in the tests below)
+  const queryRaw = vi.fn((strings: TemplateStringsArray, ..._values: unknown[]): Promise<unknown[]> => Promise.resolve(strings.join('?').includes('now()') ? [{ now: new Date() }] : usage));
   const { prisma, calls } = guardedPrisma({ attachment, contact, company, deal, membership }, { allow: { $queryRaw: queryRaw } });
-  const config = new ConfigService<Env, true>({ QUOTA_ATTACHMENTS: 3, QUOTA_ATTACHMENT_BYTES: 1_000_000, ...over.limits });
+  const config = new ConfigService<Env, true>({ QUOTA_ATTACHMENTS: 3, QUOTA_ATTACHMENT_BYTES: 1_000_000, QUOTA_OWNER_ATTACHMENT_BYTES: 5_000_000, ATTACHMENT_TRASH_RETENTION_DAYS: 30, ...over.limits });
   return { service: new AttachmentsService(prisma, config, driver), driver, calls: calls as PrismaCall[], attachment, contact, deal, queryRaw };
 }
 type H = ReturnType<typeof setup>;
@@ -79,7 +82,7 @@ describe('AttachmentsService tenant guard (AC25, ADR 0006/0007)', () => {
   it('the raw SQL of the quota names workspace_id and binds the workspace', async () => {
     const h = setup();
     await h.service.upload(member, ME, upq({ dealId: D }), file);
-    const [strings, ...values] = h.queryRaw.mock.calls[0]! as [string[], ...unknown[]];
+    const [strings, ...values] = h.queryRaw.mock.calls[0]! as unknown as [string[], ...unknown[]];
     expect(strings.join('?')).toContain('WHERE workspace_id = ?::uuid');
     expect(values).toEqual([WS]);
   });
@@ -265,3 +268,52 @@ describe('roles and errors', () => {
     await expect(h.service.restore(admin, ID)).rejects.toBeInstanceOf(NotFoundException);
   });
 });
+
+describe('owner account quota (CRM-043) and trash retention (CRM-042)', () => {
+  const ownerUsage = (h: ReturnType<typeof setup>, bytes: bigint | number | null) => {
+    h.queryRaw.mockResolvedValueOnce([{ n: 0, bytes: 0n }]).mockResolvedValueOnce([{ bytes }]);
+  };
+
+  it('the second raw query is the owner usage: it names memberships and attachments, binds only the workspace', async () => {
+    const h = setup();
+    await h.service.upload(member, ME, upq({ dealId: D }), file);
+    const [strings, ...values] = h.queryRaw.mock.calls[1]! as unknown as [string[], ...unknown[]];
+    expect(strings.join('?')).toMatch(/FROM memberships[\s\S]*role = 'owner'[\s\S]*FROM attachments WHERE workspace_id IN/);
+    expect(values).toEqual([WS]);
+  });
+
+  it('usage + size > QUOTA_OWNER_ATTACHMENT_BYTES -> 409 Account limit reached, nothing stored; = max passes; no owner (null) skips the check', async () => {
+    const full = setup();
+    ownerUsage(full, 5_000_000 - PDF.length + 1);
+    await expect(full.service.upload(member, ME, upq({ dealId: D }), file)).rejects.toThrow('Account limit reached');
+    expect(full.driver.put).not.toHaveBeenCalled();
+    const exact = setup();
+    ownerUsage(exact, BigInt(5_000_000 - PDF.length));
+    await expect(exact.service.upload(member, ME, upq({ dealId: D }), file)).resolves.toBeTruthy();
+    const none = setup();
+    ownerUsage(none, null);
+    await expect(none.service.upload(member, ME, upq({ dealId: D }), file)).resolves.toBeTruthy();
+  });
+
+  it('restore and the trash list only reach rows deleted within the retention window; purgeAt = deletedAt + retention', async () => {
+    const h = setup();
+    const deletedAt = new Date('2026-12-10T00:00:00.000Z');
+    h.attachment.findMany = [{ ...row, deletedAt }];
+    const page = await h.service.list(admin, q({ contactId: C, deleted: 'only' }));
+    expect(page.items[0]).toMatchObject({ deletedAt: deletedAt.toISOString(), purgeAt: '2027-01-09T00:00:00.000Z' });
+    const restoreWhere = (call: PrismaCall) => JSON.stringify(call.args.where);
+    await h.service.restore(admin, ID);
+    for (const call of h.calls.filter((c) => c.model === 'attachment' && (c.method === 'findMany' || c.method === 'updateManyAndReturn'))) {
+      expect(call.args.where.AND).toEqual([{ deletedAt: { gte: expect.any(Date) } }]);
+      const gte = call.args.where.AND[0].deletedAt.gte as Date;
+      expect(Math.abs(Date.now() - 30 * 86_400_000 - gte.getTime())).toBeLessThan(5000);
+      expect(restoreWhere(call)).toContain('"deletedAt":{"not":null}');
+    }
+  });
+
+  it('an active row has purgeAt null', async () => {
+    const h = setup();
+    expect((await h.service.get(member, ID)).purgeAt).toBeNull();
+  });
+});
+

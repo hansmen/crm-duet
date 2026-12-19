@@ -330,3 +330,10 @@ grep -E '\[(BLOCKED|NEEDS-INPUT)\]' docs/team/STATUS.md    # що чекає
 2026-12-18 | [CRM-008] [@orchestrator] [APPROVED] security re-review APPROVED; minor (idle timeout → absolute body deadline) fixed by orchestrator → next: CI, merge PR #19
 2026-12-18 | [CRM-008] [@orchestrator] [MERGED] PR #19 → main d681485 (M8 complete) → next: @tech-writer PROJECT_STATUS
 2026-12-18 | [M8] [@tech-writer] [DONE] PROJECT_STATUS for end of M8 (tests: unit 1636, e2e 1267+1 todo, db:drift clean); README local setup: Redis/Mailpit without Docker + env var names → next: @orchestrator
+2026-12-19 | [CRM-042] [@orchestrator] [IN-PROGRESS] user decision: purge attachment trash after 30 days (temporary, revisit = CRM-044); bundle: orphan sweep, CRM-043 per-account quota, .env.example cleanup → next: @backend-developer
+2026-12-19 16:31 | [CRM-042] [@backend-developer] [IN-PROGRESS] bundle: attachment trash purge + orphan sweep, CRM-043 owner quota, MINIO cleanup
+2026-12-19 16:47 | [CRM-042] [@backend-developer] [DONE] trash purge (30 d, temporary → CRM-044) + orphan sweep (BullMQ schedulers), CRM-043 owner quota, MinIO cleanup; unit 1659, e2e 1277+1 todo, build/typecheck/lint/db:drift clean → next: @qa-engineer ∥ @code-reviewer
+2026-12-19 16:48 | [CRM-042] [@code-reviewer] [CHANGES-REQUESTED] PR #21: 1 major [security] (orphan sweep has no brake/flag — bucket wipe on DB-restore/misconfig), 3 minor (restore/purge race via clock skew, owner-account reassignment, shutdown not waiting for job), 3 nit → next: @backend-developer
+2026-12-19 16:51 | [CRM-042] [@backend-developer] [DONE] PR #21 fix round: orphan sweep off by default + circuit breaker, DB clock for the retention cutoff, shutdown waits for job, quota limitation documented, README env → next: @code-reviewer re-review fix diff
+2026-12-19 16:52 | [CRM-042] [@code-reviewer] [APPROVED] PR #21 fix round 713568d..0c38dd3: major (sweep flag off + breaker) closed, m1 DB clock, m3 shutdown fixed, m2 recorded; 2 new nits (10% breaker on small buckets, cursor after breaker) → next: @orchestrator
+2026-12-19 | [CRM-042] [@orchestrator] [APPROVED] re-review APPROVED; 2 nits deferred → next: CI, merge PR #21
