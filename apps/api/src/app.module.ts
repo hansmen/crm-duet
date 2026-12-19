@@ -8,6 +8,7 @@ import { AttachmentsModule } from './attachments/attachments.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { DealsModule } from './deals/deals.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
+import { SearchModule } from './search/search.module.js';
 import { PipelinesModule } from './pipelines/pipelines.module.js';
 import { validateEnv } from './config/env.schema.js';
 import { HealthModule } from './health/health.module.js';
@@ -38,6 +39,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module.js';
     TasksModule,
     ActivitiesModule,
     AttachmentsModule,
+    SearchModule,
   ],
 })
 export class AppModule {}

@@ -584,7 +584,7 @@ describe('schema (S1)', () => {
       ).toBe(1);
     });
 
-    it('has exactly the three (workspace_id, sort key, id) indexes, the (workspace_id, id) unique key (CRM-036 FK target) and the primary key', async () => {
+    it('has exactly the three (workspace_id, sort key, id) indexes, the GIN search index, the (workspace_id, id) unique key (CRM-036 FK target) and the primary key', async () => {
       const rows = await prisma.$queryRaw<
         { indexname: string; indexdef: string }[]
       >`
@@ -595,6 +595,7 @@ describe('schema (S1)', () => {
       );
       expect(Object.keys(byName)).toEqual([
         'companies_pkey',
+        'companies_search_vector_idx', // CRM-045 (GIN, see the full-text search block)
         'companies_workspace_id_created_at_id_idx',
         'companies_workspace_id_id_key',
         'companies_workspace_id_name_id_idx',
@@ -752,6 +753,7 @@ describe('schema (S1)', () => {
       );
       expect(Object.keys(byName)).toEqual([
         'contacts_pkey',
+        'contacts_search_vector_idx', // CRM-045 (GIN, see the full-text search block)
         'contacts_workspace_id_company_id_idx',
         'contacts_workspace_id_created_at_id_idx',
         'contacts_workspace_id_email_active_key',
@@ -1347,6 +1349,7 @@ describe('schema (S1)', () => {
       const dealIdx = idx.filter((i) => i.indexname.startsWith('deals_')).map((i) => i.indexname).sort();
       expect(dealIdx).toEqual([
         'deals_pkey',
+        'deals_search_vector_idx', // CRM-045 (GIN, see the full-text search block)
         'deals_workspace_id_amount_minor_id_idx',
         'deals_workspace_id_company_id_idx',
         'deals_workspace_id_contact_id_idx',
@@ -1834,6 +1837,97 @@ describe('schema (S1)', () => {
       await insert({ workspaceId: w2.id, dealId: (await dealOf(w2.id)).id });
       await resetDatabase(prisma);
       expect(await prisma.attachment.count()).toBe(0);
+    });
+  });
+  describe('full-text search (CRM-045, ADR 0013)', () => {
+    const TABLES = [
+      { table: 'contacts', columns: ['first_name', 'last_name', 'email', 'job_title', 'notes'] },
+      { table: 'companies', columns: ['name', 'website', 'industry', 'notes'] },
+      { table: 'deals', columns: ['title', 'notes'] },
+    ] as const;
+
+    it('AC4.1 each table has a nullable tsvector search_vector column and a GIN index on it (and no generated column)', async () => {
+      for (const { table } of TABLES) {
+        const [col] = await prisma.$queryRaw<{ udt_name: string; is_nullable: string; attgenerated: string }[]>`
+          SELECT c.udt_name, c.is_nullable, a.attgenerated::text AS attgenerated
+          FROM information_schema.columns c
+          JOIN pg_attribute a ON a.attrelid = ('public.' || c.table_name)::regclass AND a.attname = c.column_name
+          WHERE c.table_schema = 'public' AND c.table_name = ${table} AND c.column_name = 'search_vector'`;
+        // not GENERATED: Prisma 7 db:drift would report the generation expression as a changed default (risk R1 of the design)
+        expect(col, table).toEqual({ udt_name: 'tsvector', is_nullable: 'YES', attgenerated: '' });
+        const [idx] = await prisma.$queryRaw<{ indexdef: string }[]>`
+          SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = ${`${table}_search_vector_idx`}`;
+        expect(idx!.indexdef, table).toMatch(new RegExp(`USING gin \\(search_vector\\)$`));
+      }
+    });
+
+    it('AC4.1 each table has a BEFORE INSERT OR UPDATE OF <indexed columns> trigger whose function uses the simple config', async () => {
+      for (const { table, columns } of TABLES) {
+        const [trg] = await prisma.$queryRaw<{ def: string; src: string }[]>`
+          SELECT pg_get_triggerdef(t.oid) AS def, p.prosrc AS src
+          FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+          WHERE t.tgrelid = ${`public.${table}`}::regclass AND t.tgname = ${`${table}_search_vector_trg`} AND NOT t.tgisinternal`;
+        expect(trg, table).toBeDefined();
+        expect(trg!.def).toMatch(/BEFORE INSERT OR UPDATE OF /);
+        expect(trg!.def).toMatch(/FOR EACH ROW/);
+        for (const column of columns) expect(trg!.def, `${table}.${column}`).toContain(column);
+        // only the indexed columns: a soft delete or any other update must not recompute the vector
+        const listed = /UPDATE OF (.+) ON /.exec(trg!.def)![1]!.split(', ').sort();
+        expect(listed).toEqual([...columns].sort());
+        expect(trg!.src).toContain("'simple'::regconfig");
+        expect(trg!.src).not.toMatch(/english|unaccent/i);
+      }
+    });
+
+    it('AC4.5 the test database folds Cyrillic to lower case (LC_CTYPE is not plain C), so a prefix search finds it', async () => {
+      const [r] = await prisma.$queryRaw<{ v: string; q: boolean }[]>`
+        SELECT to_tsvector('simple', 'ІВАН Петренко-Ко')::text AS v,
+               to_tsvector('simple', 'ІВАН Петренко-Ко') @@ to_tsquery('simple', '''іван'':* & ''петр'':*') AS q`;
+      expect(r!.v).toContain("'іван'");
+      expect(r!.v).toContain("'петренко'");
+      expect(r!.q).toBe(true);
+    });
+
+    it('AC4.2 rows inserted by any path get a vector (raw SQL too); the migration backfill statement restores a missing one', async () => {
+      const w = await prisma.workspace.create({ data: { name: 'fts' } });
+      await prisma.$executeRaw`INSERT INTO contacts (workspace_id, first_name, email) VALUES (${w.id}::uuid, 'Рулон', 'roll@fts.test')`;
+      const find = async (term: string) =>
+        prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM contacts WHERE workspace_id = ${w.id}::uuid AND search_vector @@ to_tsquery('simple', ${`'${term}':*`})`;
+      expect(Number((await find('рул'))[0]!.n)).toBe(1);
+      expect(Number((await find('roll'))[0]!.n)).toBe(1);
+      // simulate a row from before the migration, then run the migration's backfill statement
+      await prisma.$executeRaw`UPDATE contacts SET search_vector = NULL WHERE workspace_id = ${w.id}::uuid`;
+      expect(Number((await find('рул'))[0]!.n)).toBe(0);
+      await prisma.$executeRaw`UPDATE contacts SET first_name = first_name WHERE workspace_id = ${w.id}::uuid`;
+      expect(Number((await find('рул'))[0]!.n)).toBe(1);
+    });
+
+    it('weights: a name is A, the email B, the job title C and the notes D (ts_rank order)', async () => {
+      const w = await prisma.workspace.create({ data: { name: 'fts-weights' } });
+      await prisma.contact.createMany({
+        data: [
+          { workspaceId: w.id, firstName: 'Needleword' },
+          { workspaceId: w.id, firstName: 'B', email: 'needleword@x.test' },
+          { workspaceId: w.id, firstName: 'C', jobTitle: 'Needleword' },
+          { workspaceId: w.id, firstName: 'D', notes: 'Needleword' },
+        ],
+      });
+      const rows = await prisma.$queryRaw<{ first_name: string }[]>`
+        SELECT first_name FROM contacts WHERE workspace_id = ${w.id}::uuid AND search_vector @@ to_tsquery('simple', '''needleword'':*')
+        ORDER BY ts_rank(search_vector, to_tsquery('simple', '''needleword'':*')) DESC`;
+      expect(rows.map((r) => r.first_name)).toEqual(['Needleword', 'B', 'C', 'D']);
+    });
+
+    it('an update of an indexed column recomputes the vector; an update of another column keeps it', async () => {
+      const w = await prisma.workspace.create({ data: { name: 'fts-update' } });
+      const c = await prisma.contact.create({ data: { workspaceId: w.id, firstName: 'Before' } });
+      const vector = async () => (await prisma.$queryRaw<{ v: string }[]>`SELECT search_vector::text AS v FROM contacts WHERE id = ${c.id}::uuid`)[0]!.v;
+      expect(await vector()).toContain("'before'");
+      await prisma.contact.update({ where: { id: c.id }, data: { phone: '123', deletedAt: new Date() } });
+      expect(await vector()).toContain("'before'");
+      await prisma.contact.update({ where: { id: c.id }, data: { firstName: 'After' } });
+      expect(await vector()).toContain("'after'");
+      expect(await vector()).not.toContain("'before'");
     });
   });
 });
