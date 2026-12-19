@@ -38,13 +38,23 @@ behaviour of a ticket that is not merged yet; its tests are added by that ticket
 | A malformed or hostile cursor is a 400, never a 500; a cursor is only a position inside the caller's own feed | `test/activities-qa.e2e-spec.ts` — "hostile but well-formed cursors never give a 500…"; `test/activities-isolation.e2e-spec.ts` — "a cursor produced in B is only a position in A…" |
 | Search (`/v1/workspaces/{id}/search`): `q` required (2+ characters of a word), tsquery syntax is plain text, `limit`/`offset` as ADR 0005 | `test/search.e2e-spec.ts` — "AC1.1 q is required…", "AC1.2 tsquery syntax in q is just text: no 500", "AC1.4 limit and offset follow ADR 0005" |
 
-## 4. Idempotency — **planned (CRM-046, ADR 0014)**
+## 4. Idempotency (CRM-046, ADR 0014)
 
-Not in `main` yet. Contract once merged: an optional `Idempotency-Key` header on `POST` that creates contacts, companies, deals and tasks.
-The key is scoped to workspace + user + method + path; a repeat within 24 h returns the stored status and body with `Idempotent-Replayed: true`;
-the same key with a different body → 422; a parallel request with the same key still in progress → 409. `PATCH`/`DELETE` are idempotent by
-semantics and take no key. Tests: added by CRM-046; this section will then cite them. Until then clients must not retry a `POST` blindly after a
-timeout (it may have been applied): list first, or retry only requests that failed with a 4xx/503 answered by the server.
+An optional `Idempotency-Key` header (printable ASCII, up to 255 characters) on the `POST` that creates companies, contacts, deals, tasks,
+pipelines and notes. Attachment upload ignores it. The key is scoped to workspace + user + route; it is stored in PostgreSQL and completed in the
+same batch transaction as the business write. `PATCH`/`DELETE` are idempotent by semantics and take no key.
+
+| Behaviour | Test |
+|---|---|
+| A repeat with the same body returns the stored status and body with `Idempotent-Replayed: true`; JSON key order and whitespace do not matter | `test/idempotency.e2e-spec.ts` — "AC2 key order and whitespace of the JSON do not matter" |
+| Parallel requests with one key: exactly one runs, the others get 409 or the replay; one resource | same — "AC4 parallel requests with one key and body: exactly one 201 that ran, the rest 409 or replays; one resource" |
+| The same key with a different body → 422; a pending key with a live lease → 409 | same — "the same body takes it over and runs once; another body is a 422", "a pending key with a live lease is a 409" |
+| A 4xx (validation, unknown target, quota) releases the key | same — "400 validation: the same key then succeeds", "404 unknown stage (a gated create that inserts nothing): not completed, released, the same key then succeeds" |
+| Keys of another user, route or workspace are independent; access is checked before any replay | same — "another user, another route and another workspace use the same key independently", "a non-member and a user who lost access get the guard answers, never a stored body" |
+| A key expires after `IDEMPOTENCY_TTL_HOURS` (24) and then runs as new | same — "AC7 an expired key runs as new" |
+| Crash after the write but before the stored answer: the replay answers with the current view, or 409 if the resource is gone | same — "answers 201 with the current view of the resource; 409 when it is gone" |
+
+Known limitation: a stale pending key whose request body differs answers 422 until it expires (ADR 0014).
 
 ## 5. Rate limits (429, `Retry-After`)
 
@@ -90,4 +100,3 @@ Known gap: the per-email login limit lets an attacker lock a victim out of login
 | Database down | `/ready` 503 (sanitized body, no host or credentials); `/health` stays 200 (it never queries the DB); data routes fail with a generic 500; the API starts without a DB. `/ready` does **not** check Redis or storage | `test/ready.e2e-spec.ts` — "AC4.2 / AC4.3 returns a sanitized 503", "AC4.6 the app starts without a database…", "AC4.7 /health never queries the database", "AC4.4 answers 503 within 3 seconds" |
 | Attachment storage (local disk or S3) fails on upload | Generic 500, no row, no object left; on download a stored object whose size differs from the row → 500 without the file headers; S3 errors are reduced to name + status before they leave the driver (no ARN, key or message) | `test/attachments-limits.e2e-spec.ts` — "a failing INSERT -> 500 and the object is deleted; a failing put -> 500 and no row"; `test/attachments-slots.e2e-spec.ts` — "M3: a stored object whose size differs from the row is a 500 without the headers of the file"; `src/storage/s3.driver.spec.ts` — "SDK errors surface as StorageError with the name and HTTP status ONLY…" |
 | Upload too large / chunked / over the capacity | 413 / 411 / 409 (`storage is full`), before the body is read where possible | `test/attachments-limits.e2e-spec.ts` — "a file over the limit -> 413…", "the 3rd file -> 409…", "sum + new file over the cap -> 409…"; `test/attachments-slots.e2e-spec.ts` — "a request without Content-Length (chunked) is 411…" |
-| Idempotent replay when Redis/DB fails | **planned** (CRM-046) | — |

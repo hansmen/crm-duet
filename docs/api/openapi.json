@@ -1310,6 +1310,15 @@
         "operationId": "ActivitiesController_create_v1",
         "parameters": [
           {
+            "description": "Optional, 1-255 printable ASCII characters. The same key with the same body (within 24 h, same user and workspace) returns the first answer with `Idempotent-Replayed: true` and creates nothing again; the same key with another body is a 422; while the first request is still running it is a 409.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Workspace the request is made in. The caller must be a member, otherwise the answer is 404.",
             "in": "path",
             "name": "workspaceId",
@@ -1598,10 +1607,21 @@
                 }
               }
             },
-            "description": ""
+            "description": "",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored answer of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid body"
+            "description": "Invalid body, or invalid `Idempotency-Key`"
           },
           "401": {
             "description": "Not authenticated\n\nAuthentication required"
@@ -1612,8 +1632,14 @@
           "404": {
             "description": "Workspace not found (not a member), or `Contact not found` / `Company not found` / `Deal not found` (not active in the workspace); checked in this order"
           },
+          "409": {
+            "description": "A request with this `Idempotency-Key` is still in progress (retry later), or its original answer is no longer available"
+          },
           "413": {
             "description": "Request body is larger than 100 KB"
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used with a different request body"
           }
         },
         "security": [
@@ -3184,6 +3210,210 @@
         ]
       }
     },
+    "/v1/workspaces/{workspaceId}/audit-events": {
+      "get": {
+        "operationId": "AuditController_list_v1",
+        "parameters": [
+          {
+            "description": "Page size, 1-100 (default 20)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Page size, 1-100 (default 20)",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque; pass the `nextCursor` of the previous page back unchanged. Absent = the first page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "Opaque; pass the `nextCursor` of the previous page back unchanged. Absent = the first page",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events of this entity type; needs `entityId`",
+            "in": "query",
+            "name": "entityType",
+            "required": false,
+            "schema": {
+              "description": "Only events of this entity type; needs `entityId`",
+              "enum": [
+                "company",
+                "contact",
+                "deal",
+                "task",
+                "pipeline",
+                "stage",
+                "note",
+                "attachment",
+                "member",
+                "workspace"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events of this entity (also after it was deleted); needs `entityType`",
+            "in": "query",
+            "name": "entityId",
+            "required": false,
+            "schema": {
+              "description": "Only events of this entity (also after it was deleted); needs `entityType`",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace the request is made in. The caller must be a member, otherwise the answer is 404.",
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "enum": [
+                              "created",
+                              "updated",
+                              "deleted",
+                              "restored",
+                              "removed"
+                            ],
+                            "type": "string"
+                          },
+                          "actorId": {
+                            "description": "The user who made the change; null = the system (a job, a migration, a seed)",
+                            "format": "uuid",
+                            "nullable": true,
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "changes": {
+                            "additionalProperties": {
+                              "items": {
+                                "anyOf": [
+                                  {},
+                                  {}
+                                ]
+                              },
+                              "maxItems": 2,
+                              "minItems": 2,
+                              "type": "array"
+                            },
+                            "description": "Audited fields only: `{ field: [before, after] }`; `created` has `null` before, `removed` has `null` after",
+                            "type": "object"
+                          },
+                          "createdAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "type": "string"
+                          },
+                          "entityId": {
+                            "description": "For `member` events the user id",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "entityType": {
+                            "enum": [
+                              "company",
+                              "contact",
+                              "deal",
+                              "task",
+                              "pipeline",
+                              "stage",
+                              "note",
+                              "attachment",
+                              "member",
+                              "workspace"
+                            ],
+                            "type": "string"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "action",
+                          "entityType",
+                          "entityId",
+                          "actorId",
+                          "changes",
+                          "createdAt"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "limit": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "nextCursor": {
+                      "description": "`null` on the last page; otherwise pass it as `cursor` for the next page, unchanged",
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor",
+                    "limit"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "Invalid query parameter, only one of `entityType` / `entityId`, or an invalid `cursor`"
+          },
+          "401": {
+            "description": "Not authenticated\n\nAuthentication required"
+          },
+          "403": {
+            "description": "Insufficient role (admin or owner only)"
+          },
+          "404": {
+            "description": "Workspace not found (not a member)\n\nWorkspace not found (also for a workspace the caller is not a member of)"
+          }
+        },
+        "security": [
+          {
+            "access_token": []
+          }
+        ],
+        "summary": "Audit events of the workspace, newest first (admin or owner). Created, updated, deleted, restored and removed records of companies, contacts, deals, tasks, pipelines, stages, notes, attachments and members, with the changed fields `[before, after]` and the actor (`null` = system). Filter by `entityType` + `entityId` (together); events of deleted records stay readable. Pagination is by cursor (pass `nextCursor` back as `cursor`, unchanged). Events are immutable; there is no write endpoint.",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/v1/workspaces/{workspaceId}/companies": {
       "get": {
         "operationId": "CompaniesController_list_v1",
@@ -3410,6 +3640,15 @@
         "operationId": "CompaniesController_create_v1",
         "parameters": [
           {
+            "description": "Optional, 1-255 printable ASCII characters. The same key with the same body (within 24 h, same user and workspace) returns the first answer with `Idempotent-Replayed: true` and creates nothing again; the same key with another body is a 422; while the first request is still running it is a 409.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Workspace the request is made in. The caller must be a member, otherwise the answer is 404.",
             "in": "path",
             "name": "workspaceId",
@@ -3522,10 +3761,21 @@
                 }
               }
             },
-            "description": ""
+            "description": "",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored answer of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid body"
+            "description": "Invalid body, or invalid `Idempotency-Key`"
           },
           "401": {
             "description": "Not authenticated\n\nAuthentication required"
@@ -3536,8 +3786,14 @@
           "404": {
             "description": "Workspace not found (not a member), or company not found\n\nWorkspace not found (also for a workspace the caller is not a member of)"
           },
+          "409": {
+            "description": "A request with this `Idempotency-Key` is still in progress (retry later), or its original answer is no longer available"
+          },
           "413": {
             "description": "Request body is larger than 100 KB"
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used with a different request body"
           }
         },
         "security": [
@@ -3545,7 +3801,7 @@
             "access_token": []
           }
         ],
-        "summary": "Create a company (any member)",
+        "summary": "Create a company (any member); optional `Idempotency-Key`",
         "tags": [
           "companies"
         ]
@@ -4236,6 +4492,15 @@
         "operationId": "ContactsController_create_v1",
         "parameters": [
           {
+            "description": "Optional, 1-255 printable ASCII characters. The same key with the same body (within 24 h, same user and workspace) returns the first answer with `Idempotent-Replayed: true` and creates nothing again; the same key with another body is a 422; while the first request is still running it is a 409.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Workspace the request is made in. The caller must be a member, otherwise the answer is 404.",
             "in": "path",
             "name": "workspaceId",
@@ -4389,10 +4654,21 @@
                 }
               }
             },
-            "description": ""
+            "description": "",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored answer of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid body"
+            "description": "Invalid body, or invalid `Idempotency-Key`"
           },
           "401": {
             "description": "Not authenticated\n\nAuthentication required"
@@ -4404,10 +4680,13 @@
             "description": "Workspace not found (not a member), or company not found (not an active company of the workspace)"
           },
           "409": {
-            "description": "Another active contact of the workspace has this email"
+            "description": "Another active contact of the workspace has this email; A request with this `Idempotency-Key` is still in progress (retry later), or its original answer is no longer available"
           },
           "413": {
             "description": "Request body is larger than 100 KB"
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used with a different request body"
           }
         },
         "security": [
@@ -5348,6 +5627,15 @@
         "operationId": "DealsController_create_v1",
         "parameters": [
           {
+            "description": "Optional, 1-255 printable ASCII characters. The same key with the same body (within 24 h, same user and workspace) returns the first answer with `Idempotent-Replayed: true` and creates nothing again; the same key with another body is a 422; while the first request is still running it is a 409.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Workspace the request is made in. The caller must be a member, otherwise the answer is 404.",
             "in": "path",
             "name": "workspaceId",
@@ -5609,10 +5897,21 @@
                 }
               }
             },
-            "description": ""
+            "description": "",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored answer of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid body"
+            "description": "Invalid body, or invalid `Idempotency-Key`"
           },
           "401": {
             "description": "Not authenticated\n\nAuthentication required"
@@ -5623,8 +5922,14 @@
           "404": {
             "description": "Workspace not found (not a member), stage not found (not an active stage of an active pipeline of the workspace), or contact / company not found (not active in the workspace)"
           },
+          "409": {
+            "description": "A request with this `Idempotency-Key` is still in progress (retry later), or its original answer is no longer available"
+          },
           "413": {
             "description": "Request body is larger than 100 KB"
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used with a different request body"
           }
         },
         "security": [
@@ -7274,6 +7579,15 @@
         "operationId": "PipelinesController_create_v1",
         "parameters": [
           {
+            "description": "Optional, 1-255 printable ASCII characters. The same key with the same body (within 24 h, same user and workspace) returns the first answer with `Idempotent-Replayed: true` and creates nothing again; the same key with another body is a 422; while the first request is still running it is a 409.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Workspace the request is made in. The caller must be a member, otherwise the answer is 404.",
             "in": "path",
             "name": "workspaceId",
@@ -7435,10 +7749,21 @@
                 }
               }
             },
-            "description": ""
+            "description": "",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored answer of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid body (`stages` must have 1-20 distinct names)"
+            "description": "Invalid body (`stages` must have 1-20 distinct names), or invalid `Idempotency-Key`"
           },
           "401": {
             "description": "Not authenticated\n\nAuthentication required"
@@ -7450,10 +7775,13 @@
             "description": "Workspace not found (not a member)\n\nWorkspace not found (also for a workspace the caller is not a member of)"
           },
           "409": {
-            "description": "At most 10 active pipelines per workspace, or another active pipeline of the workspace has this name (case-insensitive)"
+            "description": "At most 10 active pipelines per workspace, or another active pipeline of the workspace has this name (case-insensitive); A request with this `Idempotency-Key` is still in progress (retry later), or its original answer is no longer available"
           },
           "413": {
             "description": "Request body is larger than 100 KB"
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used with a different request body"
           }
         },
         "security": [
@@ -9437,6 +9765,15 @@
         "operationId": "TasksController_create_v1",
         "parameters": [
           {
+            "description": "Optional, 1-255 printable ASCII characters. The same key with the same body (within 24 h, same user and workspace) returns the first answer with `Idempotent-Replayed: true` and creates nothing again; the same key with another body is a 422; while the first request is still running it is a 409.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Workspace the request is made in. The caller must be a member, otherwise the answer is 404.",
             "in": "path",
             "name": "workspaceId",
@@ -9680,10 +10017,21 @@
                 }
               }
             },
-            "description": ""
+            "description": "",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored answer of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid body"
+            "description": "Invalid body, or invalid `Idempotency-Key`"
           },
           "401": {
             "description": "Not authenticated\n\nAuthentication required"
@@ -9694,8 +10042,14 @@
           "404": {
             "description": "Workspace not found (not a member), `Contact not found` / `Company not found` / `Deal not found` (not active in the workspace), or `Assignee not found` (not a member of the workspace); checked in this order"
           },
+          "409": {
+            "description": "A request with this `Idempotency-Key` is still in progress (retry later), or its original answer is no longer available"
+          },
           "413": {
             "description": "Request body is larger than 100 KB"
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used with a different request body"
           }
         },
         "security": [
